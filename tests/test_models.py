@@ -1,0 +1,117 @@
+"""Unit tests for domain models."""
+
+import unittest
+import pandas as pd
+from src.models import (
+    BoundingBox,
+    DocumentElement,
+    DocumentMetadata,
+    ElementType,
+    PageInfo,
+    ParsedDocument,
+)
+
+
+class TestModels(unittest.TestCase):
+    """Test suite for domain models."""
+
+    def test_element_type_mapping(self):
+        """Verify mapping from raw Docling labels to ElementType enum."""
+        self.assertEqual(ElementType.from_docling_label("title"), ElementType.TITLE)
+        self.assertEqual(ElementType.from_docling_label("section_header"), ElementType.SECTION_HEADER)
+        self.assertEqual(ElementType.from_docling_label("paragraph"), ElementType.PARAGRAPH)
+        self.assertEqual(ElementType.from_docling_label("text"), ElementType.PARAGRAPH)
+        self.assertEqual(ElementType.from_docling_label("table"), ElementType.TABLE)
+        self.assertEqual(ElementType.from_docling_label("picture"), ElementType.PICTURE)
+        self.assertEqual(ElementType.from_docling_label("formula"), ElementType.FORMULA)
+        self.assertEqual(ElementType.from_docling_label("reference"), ElementType.REFERENCE)
+        self.assertEqual(ElementType.from_docling_label("unknown_custom_label"), ElementType.UNKNOWN)
+
+    def test_bounding_box_properties(self):
+        """Verify BoundingBox geometry properties."""
+        bbox = BoundingBox(left=50.0, top=700.0, right=250.0, bottom=650.0)
+        self.assertEqual(bbox.width, 200.0)
+        self.assertEqual(bbox.height, 50.0)
+
+    def test_document_metadata_formatting(self):
+        """Verify human-readable file size display."""
+        meta1 = DocumentMetadata(filename="doc.pdf", file_size_bytes=512)
+        self.assertEqual(meta1.file_size_display, "512.0 B")
+
+        meta2 = DocumentMetadata(filename="doc.pdf", file_size_bytes=2048)
+        self.assertEqual(meta2.file_size_display, "2.0 KB")
+
+        meta3 = DocumentMetadata(filename="doc.pdf", file_size_bytes=1048576 * 5)
+        self.assertEqual(meta3.file_size_display, "5.0 MB")
+
+    def test_parsed_document_helpers(self):
+        """Verify helper queries on ParsedDocument."""
+        meta = DocumentMetadata(filename="paper.pdf", file_size_bytes=1024, num_pages=2)
+        elements = [
+            DocumentElement(
+                id="elem_0001",
+                element_type=ElementType.TITLE,
+                raw_label="title",
+                text="Deep Residual Learning",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="elem_0002",
+                element_type=ElementType.SECTION_HEADER,
+                raw_label="section_header",
+                text="1. Introduction",
+                page_no=1,
+                level=2,
+            ),
+            DocumentElement(
+                id="elem_0003",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Deeper neural networks are more difficult to train.",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="elem_0004",
+                element_type=ElementType.TABLE,
+                raw_label="table",
+                text="Table 1: Error rates",
+                page_no=2,
+                table_data=pd.DataFrame({"Model": ["ResNet-50"], "Error": [5.25]}),
+            ),
+            DocumentElement(
+                id="elem_0005",
+                element_type=ElementType.PICTURE,
+                raw_label="picture",
+                caption="Figure 1: Residual block",
+                page_no=2,
+            ),
+            DocumentElement(
+                id="elem_0006",
+                element_type=ElementType.REFERENCE,
+                raw_label="reference",
+                text="[1] He et al., CVPR 2016.",
+                page_no=2,
+            ),
+        ]
+
+        doc = ParsedDocument(
+            metadata=meta,
+            elements=elements,
+            pages={1: PageInfo(page_no=1), 2: PageInfo(page_no=2)},
+        )
+
+        self.assertEqual(len(doc.get_elements_by_page(1)), 3)
+        self.assertEqual(len(doc.get_elements_by_page(2)), 3)
+        self.assertEqual(len(doc.get_tables()), 1)
+        self.assertEqual(len(doc.get_figures()), 1)
+        self.assertEqual(len(doc.get_sections()), 2)
+        self.assertEqual(len(doc.get_references()), 1)
+
+        summary = doc.to_summary_dict()
+        self.assertEqual(summary["tables_count"], 1)
+        self.assertEqual(summary["figures_count"], 1)
+        self.assertEqual(summary["num_pages"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
