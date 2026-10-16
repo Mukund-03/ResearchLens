@@ -36,6 +36,10 @@
   - Investigated and diagnosed Docling's column-based traversal issue on academic papers with side-by-side authors.
   - Implemented `normalize_page1_frontmatter_reading_order` in `src/extractor.py` to restore misplaced author blocks to the front-matter section before the body without hardcoding column counts or impacting single-column layouts.
   - Verified against test paper *"Two-Stage Encryption for Strengthening Data Security in Web-Based Databases: AES-256 and RSA Integration"*.
+- [x] **PDF Ligature & Font Decoding Migration (`PyPdfiumDocumentBackend`)**:
+  - Diagnosed `docling-parse` limitation on embedded Type 1 fonts lacking `/ToUnicode` CMaps that corrupted ligatures (`fi`, `fl`, `ff`, `ffi`) to `\ufffd`.
+  - Migrated `DoclingParser` in `src/parser.py` to `PyPdfiumDocumentBackend`, eliminating `\ufffd` replacement characters across academic papers with zero new dependencies.
+  - Verified 100% test pass rate across the full 12-test suite and validated full extraction, reading order, tables, figures, and headings on the 7-page AES/RSA paper.
 - [x] **Application Health & Server Verification**:
   - Verified Streamlit server startup, health endpoint (`/_stcore/health` returning 200 OK), and HTML rendering.
 

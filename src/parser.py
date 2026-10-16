@@ -16,6 +16,7 @@ from typing import BinaryIO, Optional, Union
 # Silence symlink warnings on Windows platforms without developer mode
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 
+from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
 from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
@@ -84,7 +85,10 @@ class DoclingParser(DocumentParser):
 
             self._converter = DocumentConverter(
                 format_options={
-                    InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options)
+                    InputFormat.PDF: PdfFormatOption(
+                        pipeline_options=pipeline_options,
+                        backend=PyPdfiumDocumentBackend,
+                    )
                 }
             )
         return self._converter

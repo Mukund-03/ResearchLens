@@ -80,3 +80,21 @@ This document records significant technical decisions made during the developmen
   - Any element on Page 1 physically located strictly above this boundary ($bbox.b \ge Y_{body\_start}$) that was scheduled after it in the traversal is identified as an out-of-order header element and restored to its natural position in the header section before the body starts.
   - Completely no-op on single-column documents or documents that are already correctly ordered.
 - **Revisit Conditions**: If future versions of Docling incorporate a dedicated semantic `author_group` cluster or native multi-column header grouping model.
+
+---
+
+## Decision 7: Adoption of PyPdfiumDocumentBackend for PDF Ingestion
+
+- **Decision**: Configure Docling's `PdfFormatOption` to use `PyPdfiumDocumentBackend` rather than the default `ThreadedDoclingParseDocumentBackend`.
+- **Reason**:
+  - Academic papers (e.g. IEEE Access) frequently embed subset PostScript Type 1 / OpenType CFF fonts without `/ToUnicode` CMaps or `/Encoding` dictionaries.
+  - The default `docling-parse` C++ engine fails to decode typographic ligatures (such as `fi`, `fl`, `ff`, `ffi`) in these fonts, substituting them with the Unicode replacement character `\ufffd` (``) across words like `confidentiality` (`condentiality`), `modifications` (`modications`), and `findings` (`ndings`).
+  - `PyPdfiumDocumentBackend` uses Google's Chromium PDFium engine with FreeType and the Adobe Glyph List (AGL), correctly resolving embedded ligature glyphs to clean UTF-8 text without producing `\ufffd`.
+- **Alternatives Considered**:
+  - *Heuristic dictionary/regex replacement*: Brittle, fails on obscure technical terms, and risks improper substitutions.
+  - *OCR-only pipeline*: Drastically slower (3-5x runtime increase per page) and introduces OCR recognition noise.
+- **Trade-offs**:
+  - Marginal increase in processing time (~2s across 7 pages).
+  - Minor tokenization variance where PDFium inserts whitespace around isolated hyphen glyphs (e.g. `Two - Stage` vs `Two-Stage`), but preserves accurate Unicode em-dashes (`U+2014`).
+  - Introduces zero additional dependencies since `pypdfium2` is already a core installed package in the project.
+- **Revisit Conditions**: If upstream `docling-parse` releases a CFF font decoder with native Adobe Glyph List support for embedded Type 1 fonts lacking `/ToUnicode` tables.
