@@ -112,6 +112,49 @@ class TestModels(unittest.TestCase):
         self.assertEqual(summary["figures_count"], 1)
         self.assertEqual(summary["num_pages"], 2)
 
+    def test_retrieved_passage_serialization_and_defaults(self) -> None:
+        """RetrievedPassage correctly initializes defaults and serializes/deserializes."""
+        from src.models import RetrievedPassage
+
+        # 1. Defaults when raw_similarity/ranking_score not explicitly given
+        p1 = RetrievedPassage(
+            chunk_id="c1",
+            document_id="d1",
+            text="Evidence text",
+            similarity_score=0.75,
+        )
+        self.assertEqual(p1.raw_similarity, 0.75)
+        self.assertEqual(p1.ranking_score, 0.75)
+
+        # 2. Serialization with all fields
+        p2 = RetrievedPassage(
+            chunk_id="c2",
+            document_id="d2",
+            text="Evidence text 2",
+            similarity_score=0.85,
+            raw_similarity=0.80,
+            ranking_score=0.85,
+            section_type="abstract",
+            query_intent="overview",
+            page_no=1,
+            page_numbers=[1],
+            section_heading="Abstract",
+            source_identifier="doc.pdf",
+        )
+        d = p2.to_dict()
+        self.assertEqual(d["raw_similarity"], 0.80)
+        self.assertEqual(d["ranking_score"], 0.85)
+        self.assertEqual(d["section_type"], "abstract")
+        self.assertEqual(d["query_intent"], "overview")
+
+        restored = RetrievedPassage.from_dict(d)
+        self.assertEqual(restored.chunk_id, "c2")
+        self.assertEqual(restored.raw_similarity, 0.80)
+        self.assertEqual(restored.ranking_score, 0.85)
+        self.assertEqual(restored.section_type, "abstract")
+        self.assertEqual(restored.query_intent, "overview")
+
 
 if __name__ == "__main__":
     unittest.main()
+

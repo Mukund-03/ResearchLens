@@ -101,5 +101,49 @@ RESEARCHLENS_CSS = """
     font-size: 0.9rem;
     border-radius: 0 4px 4px 0;
 }
+
+/* Evidence Card & Retrieval Badges */
+.evidence-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #3b82f6;
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.06);
+    transition: box-shadow 0.2s ease-in-out;
+}
+
+.evidence-card:hover {
+    box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.08);
+}
+
+.tag-score {
+    background-color: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #6ee7b7;
+    font-weight: 700;
+}
+
+.tag-section {
+    background-color: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+}
+
+.tag-source {
+    background-color: #faf5ff;
+    color: #6b21a8;
+    border: 1px solid #d8b4fe;
+}
+
+.evidence-text {
+    font-size: 0.96rem;
+    line-height: 1.65;
+    color: #1e293b;
+    margin-top: 0.6rem;
+    white-space: pre-wrap;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Georgia, serif;
+}
 </style>
 """

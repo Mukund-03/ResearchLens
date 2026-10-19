@@ -7,16 +7,28 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 from typing import Optional
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 import streamlit as st
 
+from src.embeddings import VoyageEmbeddingService
 from src.models import ElementType, ParsedDocument
 from src.parser import DoclingParser
+from src.retrieval import SemanticRetrievalService
 from src.ui.components import (
     inject_custom_styles,
+    render_evidence_retrieval_tab,
     render_export_tab,
     render_figures_tab,
     render_header,
+    render_indexing_status_card,
     render_metrics_cards,
     render_outline_tab,
     render_structured_reading_view,
@@ -120,6 +132,19 @@ def main() -> None:
     )
 
     st.sidebar.markdown("---")
+    st.sidebar.markdown("### 🔑 Voyage AI Credentials")
+    env_voyage_key = os.environ.get("VOYAGE_API_KEY", "")
+    entered_key = st.sidebar.text_input(
+        "API Key",
+        value=env_voyage_key,
+        type="password",
+        help="Voyage AI API Key for voyage-4-large embeddings. Loaded automatically from .env by default.",
+        key="sidebar_voyage_key",
+    )
+    if entered_key and entered_key != env_voyage_key:
+        os.environ["VOYAGE_API_KEY"] = entered_key.strip()
+
+    st.sidebar.markdown("---")
     st.sidebar.markdown("### 📁 Upload Document")
     uploaded_file = st.sidebar.file_uploader(
         "Choose a PDF research paper",
@@ -206,7 +231,69 @@ def main() -> None:
     # Main Area: Title Banner & Metrics
     st.markdown(f"### 📄 {doc.metadata.title or doc.metadata.filename}")
     render_metrics_cards(doc)
-    st.markdown("<div style='height: 1rem'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 0.5rem'></div>", unsafe_allow_html=True)
+
+    # Document Indexing Lifecycle Management
+    retrieval_service = SemanticRetrievalService(embedding_service=VoyageEmbeddingService())
+    cache_key = retrieval_service.get_cache_key(doc)
+
+    if "last_indexed_key" not in st.session_state:
+        st.session_state.last_indexed_key = None
+    if "indexing_failed" not in st.session_state:
+        st.session_state.indexing_failed = False
+    if "indexing_error" not in st.session_state:
+        st.session_state.indexing_error = None
+
+    # Invalidate indexing state when a new/different document is loaded
+    if st.session_state.last_indexed_key != cache_key:
+        st.session_state.last_indexed_key = cache_key
+        st.session_state.indexing_failed = False
+        st.session_state.indexing_error = None
+
+    is_ready = retrieval_service.is_document_ready(doc)
+
+    # Automatic indexing trigger after extraction: run once if not ready and not failed
+    if not is_ready and not st.session_state.indexing_failed:
+        api_key = os.environ.get("VOYAGE_API_KEY")
+        if not api_key:
+            st.warning(
+                "⚠️ **Voyage API Key Missing**: Semantic retrieval requires `VOYAGE_API_KEY`. "
+                "Please configure your API key in the sidebar or `.env` to enable semantic indexing."
+            )
+        else:
+            status_container = st.container()
+            with status_container:
+                st.markdown("#### ⏳ Document Indexing Lifecycle in Progress")
+                stage_text = st.empty()
+                progress_bar = st.progress(0.1)
+                wait_box = st.empty()
+
+                def progress_cb(completed: int, total: int, status_msg: str) -> None:
+                    pct = completed / max(1, total) if total > 0 else 0.1
+                    progress_bar.progress(min(1.0, max(0.05, pct)))
+                    stage_text.markdown(f"**Stage Progress**: {status_msg}")
+
+                def wait_cb(wait_sec: float, reason: str) -> None:
+                    wait_box.info(f"⏳ **Rate-Limit Pacing Active**: {reason}")
+
+                try:
+                    retrieval_service.index_document(
+                        doc=doc,
+                        progress_callback=progress_cb,
+                        wait_callback=wait_cb,
+                    )
+                    st.session_state.indexing_failed = False
+                    st.session_state.indexing_error = None
+                    st.toast("Document indexed successfully! Semantic search is READY.", icon="✅")
+                    st.rerun()
+                except Exception as exc:
+                    st.session_state.indexing_failed = True
+                    st.session_state.indexing_error = str(exc)
+                    st.error(f"❌ **Indexing Failed**: {exc}")
+
+    # Render indexing status card
+    render_indexing_status_card(doc, retrieval_service=retrieval_service)
+    st.markdown("<div style='height: 0.5rem'></div>", unsafe_allow_html=True)
 
     # Filter elements according to user selection
     filtered_elements = doc.elements
@@ -242,9 +329,10 @@ def main() -> None:
             el for el in filtered_elements if el.element_type == ElementType.REFERENCE
         ]
 
-    # Tabs for distinct views
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    # Tabs for distinct views: Evidence Retrieval + Original 5 Document Views
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
         [
+            "🎯 Find Evidence",
             f"📖 Structured Reading View ({len(filtered_elements)})",
             f"📊 Tables ({len(doc.get_tables())})",
             f"🖼️ Figures ({len(doc.get_figures())})",
@@ -254,6 +342,9 @@ def main() -> None:
     )
 
     with tab1:
+        render_evidence_retrieval_tab(doc, retrieval_service=retrieval_service)
+
+    with tab2:
         if (
             selected_page_str != "All Pages"
             or selected_type_filter != "All Content"
@@ -266,16 +357,16 @@ def main() -> None:
             filtered_elements, show_provenance=show_provenance
         )
 
-    with tab2:
+    with tab3:
         render_tables_tab(doc)
 
-    with tab3:
+    with tab4:
         render_figures_tab(doc)
 
-    with tab4:
+    with tab5:
         render_outline_tab(doc)
 
-    with tab5:
+    with tab6:
         render_export_tab(doc)
 
 
@@ -286,14 +377,15 @@ def render_welcome_state() -> None:
         <div class="doc-card">
             <h3>Welcome to ResearchLens</h3>
             <p>
-                ResearchLens is a high-precision document reader designed specifically for scientific papers.
-                Unlike naive text extractors, ResearchLens leverages <b>Docling</b> to understand complex academic layouts.
+                ResearchLens is a high-precision document reader and evidence retrieval tool designed specifically for scientific papers.
+                Unlike naive text extractors, ResearchLens leverages <b>Docling</b> to understand complex academic layouts and <b>Voyage AI (voyage-4-large)</b> for dense semantic retrieval.
             </p>
             <h4>Key Capabilities</h4>
             <ul>
+                <li><b>Semantic Evidence Retrieval:</b> Retrieve exact evidence passages ranked by cosine similarity with Voyage AI's flagship <code>voyage-4-large</code> model (1024-dim).</li>
                 <li><b>Layout-Aware Reading Order:</b> Correctly navigates two-column IEEE, Springer, and ACM formats without interleaving columns.</li>
                 <li><b>Structured Tables:</b> Detects rows, columns, and headers, rendering them as interactive DataFrames with CSV export.</li>
-                <li><b>Provenance & Citation Tracking:</b> Retains page numbers, element types, and bounding coordinates for future AI citation and RAG.</li>
+                <li><b>Provenance & Citation Tracking:</b> Retains page numbers, element types, and bounding coordinates for citation integrity.</li>
                 <li><b>Multi-Modal Distinctions:</b> Distinguishes section headings, body paragraphs, figures, mathematical formulas, and references.</li>
             </ul>
             <p><i>To get started, upload a PDF paper from the sidebar or click <b>"Load Demo Research Paper"</b>.</i></p>

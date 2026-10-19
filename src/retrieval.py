@@ -1,0 +1,568 @@
+"""Semantic retrieval service for scientific evidence ranking.
+
+Computes cosine similarity between query embeddings and document chunk embeddings,
+returning ranked passages with page numbers, section headers, and exact text.
+"""
+
+from dataclasses import dataclass
+from enum import Enum
+import logging
+import re
+from abc import ABC, abstractmethod
+from typing import Callable, Optional
+
+import numpy as np
+
+from src.chunker import DocumentChunker, LayoutAwareChunker
+from src.embeddings import EmbeddingService
+from src.models import ChunkingConfig, ParsedDocument, RetrievedPassage, TextChunk
+from src.storage import LocalVectorStore, VectorStore
+
+logger = logging.getLogger(__name__)
+
+
+class SectionType(str, Enum):
+    """Canonical section categories for academic papers."""
+
+    ABSTRACT = "abstract"
+    INTRODUCTION = "introduction"
+    METHODOLOGY = "methodology"
+    RESULTS = "results"
+    CONCLUSION = "conclusion"
+    LIMITATIONS = "limitations"
+    REFERENCES = "references"
+    OTHER = "other"
+
+
+class QueryIntent(str, Enum):
+    """Classified user query intentions."""
+
+    OVERVIEW = "overview"
+    METHODOLOGY = "methodology"
+    RESULTS = "results"
+    LIMITATIONS = "limitations"
+    CITATION = "citation"
+    GENERAL = "general"
+
+
+@dataclass
+class RankingConfig:
+    """Configurable scoring adjustments for section-aware retrieval ranking.
+
+    Adjustments are bounded so semantic relevance from cosine similarity remains dominant.
+    """
+
+    enabled: bool = True
+    reference_penalty: float = 0.05
+    reference_citation_boost: float = 0.04
+    abstract_boost: float = 0.03
+    intro_boost: float = 0.015
+    conclusion_boost: float = 0.01
+    methodology_boost: float = 0.03
+    results_boost: float = 0.03
+    limitations_boost: float = 0.03
+
+
+def classify_section_type(
+    heading: Optional[str],
+    text: Optional[str] = None,
+) -> SectionType:
+    """Classify a chunk into a canonical SectionType using heading and text heuristics."""
+    h = (heading or "").strip().lower()
+    t = (text or "").strip().lower()[:150]
+
+    # 1. References / Bibliography
+    if re.search(r"\b(references?|bibliography|works cited|literature cited)\b", h):
+        return SectionType.REFERENCES
+    if not h or h == "other":
+        if t.startswith("references") or t.startswith("bibliography"):
+            return SectionType.REFERENCES
+        if re.match(r"^\[\d+\]\s+[a-z]", t):
+            return SectionType.REFERENCES
+
+    # 2. Abstract
+    if re.search(r"\babstract\b", h):
+        return SectionType.ABSTRACT
+    # In many papers (e.g. IEEE), Abstract is formatted inline or under title
+    if (
+        t.startswith("abstract")
+        or t.startswith("abstract —")
+        or t.startswith("abstract -")
+        or t.startswith("abstract:")
+    ):
+        return SectionType.ABSTRACT
+
+    # 3. Limitations / Future Work
+    if re.search(r"\b(limitation[s]?|future work|open issues?|threats to validity)\b", h):
+        return SectionType.LIMITATIONS
+
+    # 4. Conclusion
+    if re.search(r"\b(conclusion[s]?|concluding remarks?|summary)\b", h):
+        return SectionType.CONCLUSION
+
+    # 5. Results & Experiments
+    if re.search(
+        r"\b(result[s]?|experiment[s]?|evaluation|benchmark[s]?|findings?|empirical analysis|performance analysis)\b",
+        h,
+    ):
+        return SectionType.RESULTS
+
+    # 6. Methodology & System Design
+    if re.search(
+        r"\b(method[s]?|methodology|proposed (system|scheme|model|approach|framework|architecture)|"
+        r"modelling system|system model|architecture|implementation|algorithm[s]?|design)\b",
+        h,
+    ):
+        return SectionType.METHODOLOGY
+
+    # 7. Introduction & Background
+    if re.search(r"\b(introduction|background|motivation|overview of)\b", h):
+        return SectionType.INTRODUCTION
+
+    return SectionType.OTHER
+
+
+def classify_query_intent(query: str) -> QueryIntent:
+    """Classify user query intent into canonical QueryIntent using pattern heuristics."""
+    q = (query or "").strip().lower()
+    if not q:
+        return QueryIntent.GENERAL
+
+    # 1. Citations / References
+    if re.search(
+        r"\b(who (wrote|authored)|cite[ds]?|citation[s]?|references?|prior (work|literature|studies)|bibliography|paper cited)\b",
+        q,
+    ):
+        return QueryIntent.CITATION
+
+    # 2. Limitations / Future Work / Challenges (check before methodology because queries often mention 'limitations of this approach/model')
+    if re.search(
+        r"\b(limitation[s]?|drawback[s]?|weakness(es)?|future work|open challenge[s]?|threats to validity)\b",
+        q,
+    ):
+        return QueryIntent.LIMITATIONS
+
+    # 3. Results / Findings / Evaluation
+    if re.search(
+        r"\b(result[s]?|performance|evaluation|experiment[s]?|benchmark[s]?|throughput|latency|accuracy|findings?)\b",
+        q,
+    ):
+        return QueryIntent.RESULTS
+
+    # 4. Broad Overview / Summary
+    if re.search(
+        r"\b(what is (this|the) (research )?paper about|what does (this|the) paper (do|propose|present)|"
+        r"summary|summarize|overview|main contribution[s]?|objective[s]?|purpose|high[- ]level)\b",
+        q,
+    ):
+        return QueryIntent.OVERVIEW
+
+    # 5. Methodology / System Architecture
+    if re.search(
+        r"\b(how (does|do|is|to)|methodology|method[s]?|algorithm[s]?|architecture|implementation|"
+        r"approach|technique|pipeline|design of)\b",
+        q,
+    ):
+        return QueryIntent.METHODOLOGY
+
+    return QueryIntent.GENERAL
+
+
+
+def compute_section_adjustment(
+    intent: QueryIntent,
+    section: SectionType,
+    config: Optional[RankingConfig] = None,
+) -> float:
+    """Compute additive score adjustment based on query intent and passage section type."""
+    cfg = config or RankingConfig()
+    if not cfg.enabled:
+        return 0.0
+
+    # Handle references separately
+    if section == SectionType.REFERENCES:
+        if intent == QueryIntent.CITATION:
+            return cfg.reference_citation_boost
+        return -abs(cfg.reference_penalty)
+
+    # Section boosts based on query intent
+    if intent == QueryIntent.OVERVIEW:
+        if section == SectionType.ABSTRACT:
+            return cfg.abstract_boost
+        if section == SectionType.INTRODUCTION:
+            return cfg.intro_boost
+        if section == SectionType.CONCLUSION:
+            return cfg.conclusion_boost
+
+    elif intent == QueryIntent.METHODOLOGY:
+        if section == SectionType.METHODOLOGY:
+            return cfg.methodology_boost
+
+    elif intent == QueryIntent.RESULTS:
+        if section == SectionType.RESULTS:
+            return cfg.results_boost
+
+    elif intent == QueryIntent.LIMITATIONS:
+        if section in (SectionType.LIMITATIONS, SectionType.CONCLUSION):
+            return cfg.limitations_boost
+
+    return 0.0
+
+
+class Retriever(ABC):
+    """Abstract interface for passage retrieval."""
+
+    @abstractmethod
+    def retrieve(
+        self,
+        query: str,
+        chunks: list[TextChunk],
+        vectors: list[list[float]],
+        top_k: int = 5,
+        source_identifier: str = "",
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> list[RetrievedPassage]:
+        """Rank and retrieve the top-k passages most similar to the query."""
+        pass
+
+
+class SemanticRetriever(Retriever):
+    """Cosine similarity retriever with intent-driven, section-aware ranking."""
+
+    def __init__(
+        self,
+        embedding_service: EmbeddingService,
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> None:
+        self.embedding_service = embedding_service
+        self.ranking_config = ranking_config or RankingConfig()
+
+    def retrieve(
+        self,
+        query: str,
+        chunks: list[TextChunk],
+        vectors: list[list[float]],
+        top_k: int = 5,
+        source_identifier: str = "",
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> list[RetrievedPassage]:
+        """Rank document chunks by cosine similarity with section-aware intent adjustments."""
+        # 1. Defensive handling for empty query
+        query_text = (query or "").strip()
+        if not query_text:
+            logger.debug("Retrieve called with empty query; returning empty list.")
+            return []
+
+        # 2. Defensive handling for empty document or chunks
+        if not chunks or not vectors or len(chunks) == 0:
+            logger.debug("Retrieve called with empty chunks/vectors; returning empty list.")
+            return []
+
+        if len(chunks) != len(vectors):
+            raise ValueError(
+                f"Mismatch: received {len(chunks)} chunks and {len(vectors)} vectors."
+            )
+
+        # 3. Embed user question with input_type="query"
+        query_vector = self.embedding_service.embed_query(query_text)
+
+        # 4. Compute raw cosine similarity against all chunk vectors
+        q = np.array(query_vector, dtype=np.float32)
+        q_norm = float(np.linalg.norm(q))
+        if q_norm == 0.0:
+            logger.warning("Query vector has zero magnitude.")
+            return []
+
+        doc_matrix = np.array(vectors, dtype=np.float32)
+        doc_norms = np.linalg.norm(doc_matrix, axis=1)
+        doc_norms = np.where(doc_norms == 0.0, 1e-9, doc_norms)
+
+        similarities = np.dot(doc_matrix, q) / (doc_norms * q_norm)
+
+        # 5. Intent and Section-Aware Ranking Adjustment
+        cfg = ranking_config or self.ranking_config
+        query_intent = classify_query_intent(query_text)
+
+        adjusted_scores: list[float] = []
+        section_types: list[SectionType] = []
+
+        for idx, c in enumerate(chunks):
+            raw_sim = float(similarities[idx])
+            sec_type = classify_section_type(c.section_heading, c.text)
+            adjustment = compute_section_adjustment(query_intent, sec_type, config=cfg)
+            final_score = raw_sim + adjustment
+            adjusted_scores.append(final_score)
+            section_types.append(sec_type)
+
+        scores_arr = np.array(adjusted_scores, dtype=np.float32)
+
+        # 6. Rank descending by adjusted ranking score and select top_k
+        k = max(1, min(top_k, len(chunks)))
+        sorted_indices = np.argsort(scores_arr)[::-1][:k]
+
+        passages: list[RetrievedPassage] = []
+        for idx in sorted_indices:
+            c = chunks[idx]
+            raw_score = float(similarities[idx])
+            final_score = float(adjusted_scores[idx])
+            sec_type = section_types[idx]
+            passages.append(
+                RetrievedPassage(
+                    chunk_id=c.chunk_id,
+                    document_id=c.document_id,
+                    text=c.text,
+                    similarity_score=final_score,
+                    raw_similarity=raw_score,
+                    ranking_score=final_score,
+                    section_type=sec_type.value,
+                    query_intent=query_intent.value,
+                    page_no=c.page_no,
+                    page_numbers=c.page_numbers,
+                    section_heading=c.section_heading,
+                    source_identifier=source_identifier or c.document_id,
+                    metadata=c.metadata,
+                )
+            )
+
+        logger.info(
+            "Retrieved top %d evidence passages for query '%s...' (intent=%s)",
+            len(passages),
+            query_text[:40],
+            query_intent.value,
+        )
+        return passages
+
+
+
+class SemanticRetrievalService:
+    """Orchestrator coordinating layout chunking, local vector storage, and semantic retrieval.
+
+    Decouples storage and retrieval while managing caching and invalidation lifecycle.
+    """
+
+    def __init__(
+        self,
+        embedding_service: EmbeddingService,
+        vector_store: Optional[VectorStore] = None,
+        chunker: Optional[DocumentChunker] = None,
+        retriever: Optional[Retriever] = None,
+    ) -> None:
+        self.embedding_service = embedding_service
+        self.vector_store = vector_store or LocalVectorStore()
+        self.chunker = chunker or LayoutAwareChunker()
+        self.retriever = retriever or SemanticRetriever(embedding_service)
+
+    def get_cache_key(
+        self,
+        doc: ParsedDocument,
+        config: Optional[ChunkingConfig] = None,
+    ) -> str:
+        """Compute composite cache key for document content, chunking, and embedding model."""
+        cfg = config or ChunkingConfig()
+        doc_content_hash = doc.compute_content_hash()
+        chunk_config_hash = cfg.compute_config_hash()
+        model_name = self.embedding_service.get_model_name()
+        dimension = self.embedding_service.get_output_dimension()
+
+        return self.vector_store.compute_cache_key(
+            doc_content_hash=doc_content_hash,
+            chunk_config_hash=chunk_config_hash,
+            model_name=model_name,
+            dimension=dimension,
+        )
+
+    def is_document_ready(
+        self,
+        doc: ParsedDocument,
+        config: Optional[ChunkingConfig] = None,
+    ) -> bool:
+        """Return True if complete validated embeddings are persisted in local storage."""
+        doc_id = doc.metadata.filename or "document.pdf"
+        cache_key = self.get_cache_key(doc, config)
+        return self.vector_store.has_cache(doc_id, cache_key)
+
+    def index_document(
+        self,
+        doc: ParsedDocument,
+        config: Optional[ChunkingConfig] = None,
+        progress_callback: Optional[Callable[[int, int, str], None]] = None,
+        wait_callback: Optional[Callable[[float, str], None]] = None,
+    ) -> tuple[list[TextChunk], list[list[float]]]:
+        """Index a document into the local vector store, supporting partial resumption.
+
+        Stages:
+        1. PDF extraction (assumed complete by caller)
+        2. Text chunking
+        3. Document embedding generation (with partial batch caching and rate-limit pacing)
+        4. Saving embeddings
+        5. Ready to search
+
+        Args:
+            doc: Parsed document domain model.
+            config: Chunking configuration.
+            progress_callback: Optional callback(completed_chunks, total_chunks, status_text).
+            wait_callback: Optional callback(wait_seconds, reason_text) for rate limiter pacing.
+        """
+        cfg = config or ChunkingConfig()
+        doc_id = doc.metadata.filename or "document.pdf"
+        cache_key = self.get_cache_key(doc, cfg)
+        model_name = self.embedding_service.get_model_name()
+        dimension = self.embedding_service.get_output_dimension()
+
+        # 1. Check full cache hit
+        cached = self.vector_store.load(doc_id, cache_key)
+        if cached is not None:
+            chunks, vectors, _ = cached
+            if progress_callback:
+                progress_callback(len(chunks), len(chunks), "READY TO SEARCH (cached)")
+            return chunks, vectors
+
+        # 2. Stage 2: Text chunking
+        if progress_callback:
+            progress_callback(0, 0, "Chunking document text into layout-aware passages...")
+        chunks = self.chunker.chunk(doc, cfg)
+        if not chunks:
+            return [], []
+
+        total_chunks = len(chunks)
+
+        # 3. Check for existing partial cache to resume interrupted indexing
+        partial = self.vector_store.load_partial(doc_id, cache_key)
+        vectors: list[list[float]] = []
+        start_idx = 0
+
+        if partial is not None:
+            partial_chunks, partial_vectors, _ = partial
+            # Verify partial chunks match prefix of current chunks
+            if len(partial_chunks) <= len(chunks) and all(
+                pc.chunk_id == c.chunk_id for pc, c in zip(partial_chunks, chunks[: len(partial_chunks)])
+            ):
+                start_idx = len(partial_vectors)
+                vectors = list(partial_vectors)
+                logger.info(
+                    "Resuming indexing for '%s' from chunk %d/%d using partial cache",
+                    doc_id,
+                    start_idx,
+                    total_chunks,
+                )
+
+        # 4. Stage 3: Embedding generation
+        if start_idx < total_chunks:
+            remaining_chunks = chunks[start_idx:]
+            remaining_texts = [c.text for c in remaining_chunks]
+
+            # Batch chunks to persist partial progress regularly and respect rate limits
+            BATCH_CHUNK_SIZE = 50
+            for i in range(0, len(remaining_texts), BATCH_CHUNK_SIZE):
+                batch = remaining_texts[i : i + BATCH_CHUNK_SIZE]
+                if progress_callback:
+                    progress_callback(
+                        len(vectors),
+                        total_chunks,
+                        f"Generating embeddings: chunks {len(vectors) + 1}-{min(total_chunks, len(vectors) + len(batch))} of {total_chunks}...",
+                    )
+
+                batch_embeddings = self.embedding_service.embed_documents(
+                    batch,
+                    wait_callback=wait_callback,
+                )
+                vectors.extend(batch_embeddings)
+
+                # Persist partial progress after each completed batch
+                self.vector_store.save_partial(
+                    doc_id=doc_id,
+                    cache_key=cache_key,
+                    chunks=chunks[: len(vectors)],
+                    vectors=vectors,
+                    metadata={
+                        "title": doc.metadata.title,
+                        "num_pages": doc.metadata.num_pages,
+                        "model": model_name,
+                        "dimension": dimension,
+                    },
+                )
+                if progress_callback:
+                    progress_callback(
+                        len(vectors),
+                        total_chunks,
+                        f"Indexed {len(vectors)}/{total_chunks} chunks",
+                    )
+
+        # 5. Stage 4 & 5: Save final embeddings and mark ready
+        if progress_callback:
+            progress_callback(total_chunks, total_chunks, "Persisting embeddings to storage...")
+
+        self.vector_store.save(
+            doc_id=doc_id,
+            cache_key=cache_key,
+            chunks=chunks,
+            vectors=vectors,
+            metadata={
+                "title": doc.metadata.title,
+                "num_pages": doc.metadata.num_pages,
+                "model": model_name,
+                "dimension": dimension,
+            },
+        )
+        self.vector_store.delete_partial(doc_id, cache_key)
+
+        if progress_callback:
+            progress_callback(total_chunks, total_chunks, "READY TO SEARCH")
+
+        return chunks, vectors
+
+    def get_or_index_document(
+        self,
+        doc: ParsedDocument,
+        config: Optional[ChunkingConfig] = None,
+        progress_callback: Optional[Callable[[int, int, str], None]] = None,
+        wait_callback: Optional[Callable[[float, str], None]] = None,
+    ) -> tuple[list[TextChunk], list[list[float]]]:
+        """Backward-compatible entry point delegating to index_document."""
+        return self.index_document(
+            doc=doc,
+            config=config,
+            progress_callback=progress_callback,
+            wait_callback=wait_callback,
+        )
+
+    def find_evidence(
+        self,
+        query: str,
+        doc: ParsedDocument,
+        top_k: int = 5,
+        config: Optional[ChunkingConfig] = None,
+        require_ready: bool = False,
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> list[RetrievedPassage]:
+        """Find the top-k most relevant evidence passages for a query within a document.
+
+        When the document is ready, loads chunks and vectors from local cache without
+        re-embedding document chunks.
+        """
+        query_text = (query or "").strip()
+        if not query_text:
+            return []
+
+        if not doc.elements:
+            return []
+
+        if require_ready and not self.is_document_ready(doc, config=config):
+            raise RuntimeError(
+                f"Document '{doc.metadata.filename}' is not indexed or indexing has not completed. "
+                "Please index the document first."
+            )
+
+        chunks, vectors = self.get_or_index_document(doc, config=config)
+        if not chunks or not vectors:
+            return []
+
+        return self.retriever.retrieve(
+            query=query_text,
+            chunks=chunks,
+            vectors=vectors,
+            top_k=top_k,
+            source_identifier=doc.metadata.filename,
+            ranking_config=ranking_config,
+        )
+

@@ -1,66 +1,73 @@
 # ResearchLens Development Progress
 
 ## 1. Current Development Stage
-**Stage**: Phase 1 — Document Reader Baseline & Project Context (Completed & Verified)
+**Stage**: Phase 2 — Semantic Retrieval Milestone 1 (Completed & Verified)
 
 ## 2. Completed Work
-- [x] **Project Scaffolding**: Established clean repository structure with `src/`, `tests/`, and modular architecture.
-- [x] **Domain Data Models (`src/models.py`)**:
-  - Implemented `ElementType` enum covering all academic document primitives.
-  - Implemented `BoundingBox`, `ProvenanceInfo`, and `DocumentElement`.
-  - Implemented `DocumentMetadata`, `PageInfo`, and `ParsedDocument` with filtering helpers.
-  - Implemented `ParseResult` contract for robust error reporting.
-- [x] **Extraction & Mapping Engine (`src/extractor.py`)**:
-  - Transformed Docling `ConversionResult` into canonical reading-order `DocumentElement` stream.
-  - Extracted structured tables as pandas `DataFrame` and Markdown.
-  - Extracted figures, captions, formulas, section hierarchies, and page numbers.
-  - Extracted bounding boxes and character spans for fine-grained provenance.
-- [x] **Decoupled Parser Service (`src/parser.py`)**:
-  - Created `DocumentParser` abstract base class.
-  - Implemented `DoclingParser` with configurable OCR, table structure, and image generation.
-  - Added strict validation for 0-byte files, non-PDF file signatures, and nonexistent paths.
-  - Suppressed Windows symlink warnings on unprivileged hosts (`HF_HUB_DISABLE_SYMLINKS_WARNING`).
-- [x] **Streamlit User Interface (`app.py`, `src/ui/`)**:
-  - Designed clean, professional interface with custom styling (`src/ui/styles.py`).
-  - Implemented multi-view tab architecture: Structured Reading View, Tables Explorer, Figures Explorer, Document Outline, and Export.
-  - Added sidebar controls: OCR toggle, page number filtering, element type filtering, provenance badge toggle.
-  - Added interactive DataFrame inspection and per-table CSV downloads.
-  - Added built-in sample demo paper generator for instant testing.
-  - Cached `DoclingParser` using `@st.cache_resource` to avoid reloading model weights on UI reruns.
-- [x] **Automated Testing Suite (`tests/`)**:
-  - `tests/test_models.py`: 4 test cases covering label mapping, geometry, formatting, and filtering.
-  - `tests/test_extractor.py`: 4 test cases verifying bounding box, provenance extraction, Page 1 multi-column front-matter normalization, and no-op on already-ordered layouts.
-  - `tests/test_parser.py`: 4 test cases verifying empty bytes, invalid headers, missing files, and end-to-end PDF parsing.
-  - 100% pass rate achieved across all 12 unit tests.
-- [x] **Page 1 Multi-Column Author Reading-Order Fix**:
-  - Investigated and diagnosed Docling's column-based traversal issue on academic papers with side-by-side authors.
-  - Implemented `normalize_page1_frontmatter_reading_order` in `src/extractor.py` to restore misplaced author blocks to the front-matter section before the body without hardcoding column counts or impacting single-column layouts.
-  - Verified against test paper *"Two-Stage Encryption for Strengthening Data Security in Web-Based Databases: AES-256 and RSA Integration"*.
-- [x] **PDF Ligature & Font Decoding Migration (`PyPdfiumDocumentBackend`)**:
-  - Diagnosed `docling-parse` limitation on embedded Type 1 fonts lacking `/ToUnicode` CMaps that corrupted ligatures (`fi`, `fl`, `ff`, `ffi`) to `\ufffd`.
-  - Migrated `DoclingParser` in `src/parser.py` to `PyPdfiumDocumentBackend`, eliminating `\ufffd` replacement characters across academic papers with zero new dependencies.
-  - Verified 100% test pass rate across the full 12-test suite and validated full extraction, reading order, tables, figures, and headings on the 7-page AES/RSA paper.
-- [x] **Application Health & Server Verification**:
-  - Verified Streamlit server startup, health endpoint (`/_stcore/health` returning 200 OK), and HTML rendering.
+- [x] **Phase 1 Document Reader Baseline**:
+  - Implemented domain models (`ParsedDocument`, `DocumentElement`, `DocumentMetadata`, `ElementType`, `BoundingBox`).
+  - Implemented Docling parsing engine with `PyPdfiumDocumentBackend` for clean ligature decoding.
+  - Implemented Page 1 multi-column front-matter reading-order normalization (`normalize_page1_frontmatter_reading_order`).
+  - Implemented interactive Streamlit interface with 5 core tabs (Reading, Tables, Figures, Outline, Export).
+- [x] **Phase 2 Semantic Retrieval & Rate-Limit Hardening**:
+  - **Voyage AI Embeddings & Rate-Limit Pacing (`src/embeddings.py`)**:
+    - Replaced standard-tier 120,000-token batch assumption with conservative configurable `RateLimitConfig` defaulting to 8,000 tokens/batch.
+    - Implemented `RollingWindowRateLimiter` enforcing rolling-window constraints for both 3 Requests Per Minute (RPM) and 10,000 Tokens Per Minute (TPM) with a safety margin (500 tokens).
+    - Integrated accurate SDK token counting (`count_tokens`) with heuristic fallback.
+    - Added clean recursive text splitting for oversized elements without silently truncating text.
+    - Handled `RateLimitError` separately from `AuthenticationError`, `APIError` (billing/payment), and transient errors.
+    - Extracted and respected `Retry-After` response headers, using configurable fallback (21.0s) and jitter for rate-limit backoff.
+    - Never expose API keys or secrets in logs, representations, or exceptions.
+  - **Automatic Indexing Lifecycle & Partial Batch Persistence (`src/retrieval.py`, `src/storage.py`)**:
+    - Shifted indexing lifecycle from lazy (on first search) to automatic (immediately after PDF extraction and chunking).
+    - Added partial-batch persistence (`save_partial`, `load_partial`, `delete_partial` in `LocalVectorStore`) so interrupted indexing resumes from the last completed batch without re-embedding earlier chunks.
+    - Enforced that `find_evidence` queries only embed the new question (`input_type="query"`) against existing local vectors without re-indexing document chunks.
+    - Added `is_document_ready()` validation preventing search while indexing is in progress or failed.
+  - **Streamlit Indexing Progress UI & Rerun Safety (`app.py`, `src/ui/components.py`)**:
+    - Added dedicated processing status card tracking the 5 stages: (1) PDF extraction, (2) Text chunking, (3) Document embedding generation, (4) Saving embeddings, (5) Ready to search.
+    - Displaying completed chunks, total chunks, progress percentage, and active rate-limit wait notifications.
+    - Secured Streamlit rerun safety: changing widgets or filters does not restart indexing; cached vectors survive reruns.
+    - Failed indexing preserves the extracted document and provides a "🔄 Retry Indexing" action.
+  - **Automated Testing Suite (50 Unit Tests Passing 100%)**:
+    - `tests/test_models.py`: 4 tests
+    - `tests/test_extractor.py`: 4 tests
+    - `tests/test_parser.py`: 4 tests
+    - `tests/test_chunker.py`: 6 tests
+    - `tests/test_embeddings.py`: 15 tests (mocked voyage-4-large, batch limits, rate-limit pacing, Retry-After header, billing error, token counting, key security)
+    - `tests/test_storage.py`: 9 tests (full cache, partial batch persistence, resumption, cache invalidation, deletion)
+    - `tests/test_retrieval.py`: 8 tests (cosine ranking, top-5 limit, lifecycle ready checks, search blocking, partial resumption, query-only embedding)
+    - `tests/test_retrieval_evaluation.py`: 10 tests (section-aware ranking, overview favoring abstract/conclusion over references, citation retrieval, methodology/results queries, missing metadata safety, ranking disabled fallback)
+    - `tests/test_models.py`: 5 tests (RetrievedPassage serialization, defaults, and provenance integrity)
+    - Total: 61 offline unit tests executing in ~4 seconds with zero real API calls or network dependencies.
+- [x] **Phase 2.2 Intent-Driven, Section-Aware Retrieval Quality Optimization**:
+  - **Diagnostic Findings**: Dense citation keywords in academic reference sections artificially elevated raw cosine similarity on broad overview queries, causing References to outrank Abstract/Conclusion.
+  - **Section Classification & Query Intent Classification**:
+    - Implemented heuristic-based canonical section identification (`classify_section_type`) recognizing Abstract (including IEEE title-wrapped headers), Introduction, Methodology, Results, Conclusion, Limitations, and References.
+    - Implemented query intent classification (`classify_query_intent`) identifying Overview, Methodology, Results, Limitations, Citation, and General research queries.
+  - **Configurable Score Adjustment**:
+    - Bounded adjustments (penalty of -0.05 on references for non-citation queries; +0.03 for target section matches).
+    - Ensures genuine high semantic relevance always dominates section bonuses.
+    - Seamless fallback to pure cosine similarity when section metadata is absent.
+  - **Display Transparency**:
+    - Displaying raw cosine similarity alongside final adjusted score in UI badges.
+    - Removed misleading percentage notation (`%`) and false confidence labels.
+    - Provenance expander exposes raw cosine similarity, score adjustment, detected intent, and section category.
 
 ## 3. Work In Progress
-- [ ] No active code edits in progress. Phase 1 baseline is complete and stable.
+- [ ] No active code edits in progress. Retrieval quality optimization verified and complete.
 
 ## 4. Outstanding Tasks (Next Phases)
-- [ ] **Phase 2: Semantic Chunking & Vector Store Preparation**:
-  - Build layout-aware chunking preserving section hierarchy and table integrity.
-  - Evaluate vector database integration (ChromaDB or FAISS).
-- [ ] **Phase 3: LLM Integration & Research Q&A**:
-  - Grounded question-answering with citation back-links to specific pages and bounding boxes.
-  - Section-level and whole-paper executive summary generation.
-- [ ] **Phase 4: Advanced Cross-Referencing**:
+- [ ] **Phase 3: Grounded LLM Synthesis & Research Q&A**:
+  - Synthesize direct answers to user queries grounded exclusively in retrieved evidence passages.
+  - Interactive citation badges linking answers directly to source pages and bounding coordinates.
+- [ ] **Phase 4: Advanced Cross-Referencing & Bibliography Resolution**:
   - Citation resolution linking in-text bracket references to bibliography items.
   - Formula rendering enhancements with KaTeX / MathJax normalization.
 
 ## 5. Known Limitations
-- **First Load Duration**: Initial initialization takes ~3-5 seconds while PyTorch and Docling layout models load from disk.
-- **Scanned PDF Processing Time**: Enabling OCR significantly increases parsing time per page.
-- **Playwright Automated Browser Testing**: Automated browser subagent encountered an upstream CDN 404 driver download issue on Windows; application was verified directly via automated unit tests and HTTP server checks.
+- **Account Tier Limits**: Accounts without a payment method operate under 3 RPM and 10,000 TPM restrictions; automatic pacing pauses indexing between batches to adhere to these limits without errors.
+- **Section Classification Heuristics**: Highly idiosyncratic non-standard section headers may be categorized as `OTHER`, gracefully falling back to pure cosine similarity without adjustments.
 
 ## 6. Immediate Next Step
-- Review Phase 1 deliverables with the user and plan the Phase 2 Semantic Chunking & Retrieval architecture.
+- Solicit user feedback on the improved retrieval ranking for the AES/RSA research paper.
+

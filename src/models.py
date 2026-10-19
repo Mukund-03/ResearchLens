@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+import hashlib
+import json
 from typing import Any, Optional
 import pandas as pd
 from PIL import Image
@@ -207,6 +209,22 @@ class ParsedDocument:
             "status": self.metadata.status,
         }
 
+    def compute_content_hash(self) -> str:
+        """Compute a deterministic SHA-256 hash representing the document's content and structure.
+
+        Used for cache validation and vector store invalidation.
+        """
+        hasher = hashlib.sha256()
+        hasher.update((self.metadata.filename or "").encode("utf-8"))
+        hasher.update(str(self.metadata.num_pages).encode("utf-8"))
+        if self.full_markdown:
+            hasher.update(self.full_markdown.encode("utf-8"))
+        else:
+            for el in self.elements:
+                hasher.update(el.id.encode("utf-8"))
+                hasher.update(el.text.encode("utf-8"))
+        return hasher.hexdigest()
+
 
 @dataclass
 class ParseResult:
@@ -216,3 +234,139 @@ class ParseResult:
     document: Optional[ParsedDocument] = None
     error_message: Optional[str] = None
     error_details: Optional[str] = None
+
+
+@dataclass
+class ChunkingConfig:
+    """Configuration parameters for layout-aware document chunking."""
+
+    max_tokens: int = 500
+    min_tokens: int = 40
+    overlap_tokens: int = 40
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize configuration to dictionary."""
+        return {
+            "max_tokens": self.max_tokens,
+            "min_tokens": self.min_tokens,
+            "overlap_tokens": self.overlap_tokens,
+        }
+
+    def compute_config_hash(self) -> str:
+        """Compute deterministic hash of the chunking configuration."""
+        raw_json = json.dumps(self.to_dict(), sort_keys=True)
+        return hashlib.sha256(raw_json.encode("utf-8")).hexdigest()
+
+
+@dataclass
+class TextChunk:
+    """A semantic text chunk extracted from a ParsedDocument for vector indexing.
+
+    Preserves original text exactly for evidence display, along with structural provenance.
+    """
+
+    chunk_id: str
+    document_id: str
+    text: str
+    page_no: Optional[int] = None
+    page_numbers: list[int] = field(default_factory=list)
+    section_heading: Optional[str] = None
+    element_ids: list[str] = field(default_factory=list)
+    token_count: Optional[int] = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize chunk to a dictionary."""
+        return {
+            "chunk_id": self.chunk_id,
+            "document_id": self.document_id,
+            "text": self.text,
+            "page_no": self.page_no,
+            "page_numbers": self.page_numbers,
+            "section_heading": self.section_heading,
+            "element_ids": self.element_ids,
+            "token_count": self.token_count,
+            "metadata": self.metadata,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> TextChunk:
+        """Instantiate a TextChunk from a dictionary."""
+        return cls(
+            chunk_id=data["chunk_id"],
+            document_id=data["document_id"],
+            text=data["text"],
+            page_no=data.get("page_no"),
+            page_numbers=data.get("page_numbers", []),
+            section_heading=data.get("section_heading"),
+            element_ids=data.get("element_ids", []),
+            token_count=data.get("token_count"),
+            metadata=data.get("metadata", {}),
+        )
+
+
+@dataclass
+class RetrievedPassage:
+    """A retrieved evidence passage ranked by semantic similarity to a user question."""
+
+    chunk_id: str
+    document_id: str
+    text: str
+    similarity_score: float
+    raw_similarity: Optional[float] = None
+    ranking_score: Optional[float] = None
+    section_type: Optional[str] = None
+    query_intent: Optional[str] = None
+    page_no: Optional[int] = None
+    page_numbers: list[int] = field(default_factory=list)
+    section_heading: Optional[str] = None
+    source_identifier: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """Ensure raw_similarity and ranking_score default to similarity_score if not explicitly provided."""
+        if self.raw_similarity is None:
+            self.raw_similarity = self.similarity_score
+        if self.ranking_score is None:
+            self.ranking_score = self.similarity_score
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize passage to dictionary."""
+        return {
+            "chunk_id": self.chunk_id,
+            "document_id": self.document_id,
+            "text": self.text,
+            "similarity_score": self.similarity_score,
+            "raw_similarity": self.raw_similarity,
+            "ranking_score": self.ranking_score,
+            "section_type": self.section_type,
+            "query_intent": self.query_intent,
+            "page_no": self.page_no,
+            "page_numbers": self.page_numbers,
+            "section_heading": self.section_heading,
+            "source_identifier": self.source_identifier,
+            "metadata": self.metadata,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RetrievedPassage:
+        """Instantiate a RetrievedPassage from a dictionary."""
+        sim_score = float(data["similarity_score"])
+        raw_sim = float(data.get("raw_similarity", sim_score))
+        rank_score = float(data.get("ranking_score", sim_score))
+        return cls(
+            chunk_id=data["chunk_id"],
+            document_id=data["document_id"],
+            text=data["text"],
+            similarity_score=sim_score,
+            raw_similarity=raw_sim,
+            ranking_score=rank_score,
+            section_type=data.get("section_type"),
+            query_intent=data.get("query_intent"),
+            page_no=data.get("page_no"),
+            page_numbers=data.get("page_numbers", []),
+            section_heading=data.get("section_heading"),
+            source_identifier=data.get("source_identifier", ""),
+            metadata=data.get("metadata", {}),
+        )
+

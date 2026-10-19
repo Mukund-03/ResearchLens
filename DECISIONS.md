@@ -98,3 +98,73 @@ This document records significant technical decisions made during the developmen
   - Minor tokenization variance where PDFium inserts whitespace around isolated hyphen glyphs (e.g. `Two - Stage` vs `Two-Stage`), but preserves accurate Unicode em-dashes (`U+2014`).
   - Introduces zero additional dependencies since `pypdfium2` is already a core installed package in the project.
 - **Revisit Conditions**: If upstream `docling-parse` releases a CFF font decoder with native Adobe Glyph List support for embedded Type 1 fonts lacking `/ToUnicode` tables.
+
+---
+
+## Decision 8: Adoption of Voyage AI `voyage-4-large` for Dense Semantic Retrieval
+
+- **Decision**: Adopt Voyage AI's `voyage-4-large` embedding model as the core dense semantic representation engine for ResearchLens.
+- **Reason**:
+  - Academic research papers demand high-precision semantic matching across dense domain jargon, mathematical notation, and complex multi-sentence formulations.
+  - `voyage-4-large` is Voyage AI's flagship general-purpose embedding model, natively supporting up to 32,000 tokens per input, asymmetric search (`input_type="document"` vs `input_type="query"`), and high retrieval benchmark accuracy.
+  - Default 1024-dimensional float output provides an optimal balance between retrieval accuracy and local vector memory footprints.
+- **Alternatives Considered**:
+  - *OpenAI text-embedding-3-large / text-embedding-3-small*: Widely used, but Voyage AI models demonstrate superior performance on scientific retrieval benchmarks and support specialized asymmetric document/query prompt semantics.
+  - *Local HuggingFace Transformers (e.g. BGE / E5)*: Completely offline, but introduces substantial GPU/RAM memory footprint requirements (2-4GB VRAM) and slows local execution on consumer CPUs.
+- **Trade-offs**: Requires external API connectivity and a `VOYAGE_API_KEY`. Mitigated by providing strict offline mocking for all automated unit tests and local vector caching to prevent redundant API calls.
+- **Revisit Conditions**: If deployment requirements strictly dictate an air-gapped, zero-network environment.
+
+---
+
+## Decision 9: Local File-Based Vector Storage with Multi-Factor Deterministic Invalidation
+
+- **Decision**: Persist document embeddings, exact text chunks, and metadata in local atomic JSON files under `.cache/embeddings/` rather than introducing a hosted or external vector database.
+- **Reason**:
+  - Avoids introducing heavy vector database dependencies (e.g. ChromaDB, Milvus, Pinecone, Qdrant) for single-document or researcher-focused local workflows.
+  - Researchers typically analyze one paper at a time or in small project collections (~10-100 chunks per paper). A standard 1024-dim float matrix for 50 chunks is ~200 KB in JSON, computing cosine similarities in NumPy in < 1 ms.
+  - Local caching prevents costly re-embedding when the same document is re-opened or re-queried.
+  - Deterministic 4-factor composite cache key: `sha256(content_hash :: config_hash :: model :: dimension)` guarantees automatic cache invalidation whenever the document text changes, chunking parameters change, or embedding model changes.
+- **Alternatives Considered**:
+  - *In-memory only (st.session_state)*: Lost across browser reloads or server restarts, forcing expensive re-embedding.
+  - *Hosted Vector DB (Pinecone, Weaviate)*: Introduces cloud latency, authentication overhead, and recurring costs.
+  - *Local ChromaDB / FAISS*: Additional binary dependencies with SQLite/C++ bindings that complicate cross-platform deployment.
+- **Trade-offs**: Local JSON files are optimized for per-document retrieval rather than cross-collection searches over millions of papers.
+- **Revisit Conditions**: When ResearchLens scales to cross-corpus multi-thousand document discovery in future phases.
+
+---
+
+## Decision 10: Rolling-Window Rate-Limit Pacing, Conservative Token Budgeting, and Partial-Batch Persistence
+
+- **Decision**: Implement a client-side rolling-window rate limiter enforcing both Requests Per Minute (3 RPM default) and Tokens Per Minute (10,000 TPM default with safety margin), paired with conservative batch token budgets (8,000 max) and partial-batch persistence in `LocalVectorStore`.
+- **Reason**:
+  - Voyage AI accounts without an active billing payment method operate under strict rate limits: 3 RPM and 10,000 TPM.
+  - Hardcoded standard-tier batch limits (120,000 tokens) and aggressive sub-second exponential backoffs caused immediate rate-limit rejections on first document indexing runs.
+  - Pacing requests over a rolling 60-second window across both document and query embeddings ensures API calls strictly stay within allowable quotas.
+  - Partial-batch persistence (`save_partial` after each completed batch) ensures that if indexing is interrupted or encounters an error, retrying resumes from the last completed batch without re-embedding earlier chunks.
+  - Automatic indexing shifts execution to immediately follow document extraction, decoupling document indexing from user query submission.
+- **Alternatives Considered**:
+  - *Immediate fail on rate-limit error*: Unacceptable UX; forces researchers to wait and manually retry multiple times without guidance.
+  - *Always require payment method*: Restricts accessibility and ignores the generous 200M free-token allowance provided by Voyage AI.
+- **Trade-offs**: Indexing multi-page documents on the 3 RPM / 10K TPM tier paces batches across several 20-second intervals; mitigated by displaying live stage progress and clear rate-limit wait notifications in the UI.
+- **Revisit Conditions**: When a user configures enterprise credentials or adds a payment method to unlock higher tiers (e.g. 300 RPM / 1M TPM).
+
+---
+
+## Decision 11: Intent-Driven Section-Aware Evidence Ranking & Score Transparency
+
+- **Decision**: Introduce a configurable, intent-driven section adjustment layer in `SemanticRetriever` on top of raw cosine similarity, alongside transparent score presentation without misleading percentage formatting.
+- **Reason**:
+  - Dense academic reference lists cite numerous papers containing domain keywords ("Security Baseline", "SQL Injection", "Cybersecurity", "Database"), which artificially inflates raw cosine similarity against broad overview questions (e.g., *"what is this research paper about?"*), causing References to outrank the Abstract and Conclusion.
+  - Applying a static global filter or deleting references would break citation queries (e.g., *"who authored the paper cited on MySQL security?"*).
+  - Classifying query intent (`QueryIntent`: overview, methodology, results, limitations, citation, general) and canonical section types (`SectionType`: abstract, intro, method, results, conclusion, limitations, references) allows targeted, bounded adjustments (e.g. -0.05 penalty on references for non-citation queries; +0.03 boost for target sections).
+  - Bounding adjustments to small values ($\le 0.05$) ensures that genuine high semantic relevance always dominates section bonuses.
+  - Replacing percentage labels (`f"{score * 100:.1f}%"`) with explicit `Score: {score:.4f} (Cosine: {raw:.4f})` prevents confusing cosine similarities with probabilities or confidence intervals.
+- **Alternatives Considered**:
+  - *Completely filtering out References*: Prevents answering citation queries.
+  - *Large static section boosts (e.g., +0.20 to Abstract)*: Causes irrelevant abstract passages to outrank genuinely relevant methodology or result evidence.
+  - *Using an LLM to re-rank*: Violates zero-additional-latency and offline test constraints, introducing extra API cost.
+- **Trade-offs**: Uses regex and keyword heuristics for section and query intent detection. If section metadata is missing or unrecognized, the system gracefully falls back to pure raw cosine similarity.
+- **Revisit Conditions**: If cross-lingual research papers or complex non-standard academic formats require learned neural re-rankers (e.g., Cohere/Voyage reranker) in future phases.
+
+
+

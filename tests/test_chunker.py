@@ -1,0 +1,205 @@
+"""Unit tests for layout-aware document chunking (src/chunker.py)."""
+
+from __future__ import annotations
+
+import unittest
+from src.chunker import LayoutAwareChunker, split_text_cleanly
+from src.models import (
+    ChunkingConfig,
+    DocumentElement,
+    DocumentMetadata,
+    ElementType,
+    ParsedDocument,
+)
+
+
+class TestLayoutAwareChunker(unittest.TestCase):
+    """Test suite verifying text chunking, metadata preservation, and boundary handling."""
+
+    def setUp(self) -> None:
+        self.chunker = LayoutAwareChunker()
+        self.meta = DocumentMetadata(
+            filename="paper_test.pdf",
+            file_size_bytes=10240,
+            num_pages=3,
+            title="A Test Paper on Cryptography",
+        )
+
+    def test_chunk_empty_document(self) -> None:
+        """Empty documents or documents without textual elements should return an empty list."""
+        doc = ParsedDocument(metadata=self.meta, elements=[])
+        chunks = self.chunker.chunk(doc)
+        self.assertEqual(chunks, [])
+
+    def test_chunk_preserves_original_text_exactly(self) -> None:
+        """Extracted text chunks must match the original element text character-for-character."""
+        exact_text = (
+            "We propose a novel two-stage hybrid encryption architecture combining AES-256 and RSA-4096. "
+            "Our experimental benchmark shows a 34% reduction in decryption overhead."
+        )
+        elements = [
+            DocumentElement(
+                id="sec_1",
+                element_type=ElementType.SECTION_HEADER,
+                raw_label="section_header",
+                text="1. Introduction",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="para_1",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text=exact_text,
+                page_no=1,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0].text, exact_text)
+        self.assertEqual(chunks[0].section_heading, "1. Introduction")
+        self.assertEqual(chunks[0].page_no, 1)
+
+    def test_chunk_metadata_and_stable_ids(self) -> None:
+        """Chunks must preserve page provenance, section headings, and deterministic IDs."""
+        elements = [
+            DocumentElement(
+                id="title_0",
+                element_type=ElementType.TITLE,
+                raw_label="title",
+                text="Quantum Key Distribution",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="para_1",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Paragraph 1 on page 1 discussing BB84 protocol.",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="sec_2",
+                element_type=ElementType.SECTION_HEADER,
+                raw_label="section_header",
+                text="2. Simulation Setup",
+                page_no=2,
+            ),
+            DocumentElement(
+                id="para_2",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Paragraph 2 on page 2 outlining simulation parameters.",
+                page_no=2,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks1 = self.chunker.chunk(doc)
+        chunks2 = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks1), 2)
+        # Verify stable deterministic IDs
+        self.assertEqual(chunks1[0].chunk_id, "paper_test.pdf_chunk_0000")
+        self.assertEqual(chunks1[1].chunk_id, "paper_test.pdf_chunk_0001")
+        self.assertEqual(
+            [c.chunk_id for c in chunks1], [c.chunk_id for c in chunks2]
+        )
+
+        # Verify section headings and pages
+        self.assertEqual(chunks1[0].section_heading, "Quantum Key Distribution")
+        self.assertEqual(chunks1[0].page_no, 1)
+        self.assertIn("para_1", chunks1[0].element_ids)
+
+        self.assertEqual(chunks1[1].section_heading, "2. Simulation Setup")
+        self.assertEqual(chunks1[1].page_no, 2)
+        self.assertIn("para_2", chunks1[1].element_ids)
+
+    def test_split_oversized_elements(self) -> None:
+        """Elements exceeding max_tokens must be split without losing or truncating text."""
+        # Create a 2000-character paragraph
+        sentence = "This is a detailed analysis of distributed database transactions. "
+        long_text = sentence * 30  # ~1980 characters
+
+        elements = [
+            DocumentElement(
+                id="long_p",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text=long_text,
+                page_no=2,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        # Target small max_tokens to force splitting
+        cfg = ChunkingConfig(max_tokens=100)  # ~380 chars
+        chunks = self.chunker.chunk(doc, config=cfg)
+
+        self.assertGreater(len(chunks), 1)
+        # Verify no piece was truncated or empty
+        for c in chunks:
+            self.assertGreater(len(c.text), 0)
+            self.assertEqual(c.page_no, 2)
+            self.assertTrue(c.metadata.get("split_from_oversized", False))
+
+        # Verify that all sentences are preserved across chunks
+        combined = " ".join(c.text for c in chunks)
+        for s in sentence.strip().split("."):
+            if s.strip():
+                self.assertIn(s.strip(), combined)
+
+    def test_tables_and_captions_chunked(self) -> None:
+        """Tables with markdown representation and captions should be chunked properly."""
+        table_md = "| Algorithm | Key Size | Time |\n| --- | --- | --- |\n| AES | 256 | 1.2ms |"
+        elements = [
+            DocumentElement(
+                id="tbl_1",
+                element_type=ElementType.TABLE,
+                raw_label="table",
+                text="Algorithm Key Size Time AES 256 1.2ms",
+                table_markdown=table_md,
+                caption="Performance Comparison",
+                page_no=3,
+            )
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks), 1)
+        self.assertIn("Table: Performance Comparison", chunks[0].text)
+        self.assertIn("| AES | 256 |", chunks[0].text)
+        self.assertEqual(chunks[0].page_no, 3)
+
+    def test_page_header_footer_skipped(self) -> None:
+        """Page headers and footers should be excluded from evidence chunks."""
+        elements = [
+            DocumentElement(
+                id="hdr",
+                element_type=ElementType.PAGE_HEADER,
+                raw_label="page_header",
+                text="IEEE TRANSACTIONS ON COMPUTERS, VOL. 50, NO. 3",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="p1",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Actual document body text.",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="ftr",
+                element_type=ElementType.PAGE_FOOTER,
+                raw_label="page_footer",
+                text="Page 1 of 12",
+                page_no=1,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0].text, "Actual document body text.")
+
+
+if __name__ == "__main__":
+    unittest.main()
