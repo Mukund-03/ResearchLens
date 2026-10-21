@@ -324,7 +324,8 @@ class TestSemanticRetrievalService(unittest.TestCase):
         self.mock_embedding_service.embed_documents.assert_called_once()
         called_texts = self.mock_embedding_service.embed_documents.call_args[0][0]
         self.assertEqual(len(called_texts), 1)
-        self.assertEqual(called_texts[0], all_chunks[1].text)
+        self.assertEqual(called_texts[0], all_chunks[1].get_embedding_text())
+        self.assertEqual(chunks[1].text, all_chunks[1].text)
 
         # Document must now be marked ready and partial cache deleted
         self.assertTrue(self.service.is_document_ready(two_para_doc))

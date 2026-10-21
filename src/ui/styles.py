@@ -145,5 +145,35 @@ RESEARCHLENS_CSS = """
     white-space: pre-wrap;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Georgia, serif;
 }
+
+/* Evaluation Badges */
+.tag-relevant {
+    background-color: #ecfdf5;
+    color: #047857;
+    border: 1px solid #6ee7b7;
+    font-weight: 700;
+}
+
+.tag-partially-relevant {
+    background-color: #fefce8;
+    color: #a16207;
+    border: 1px solid #fde047;
+    font-weight: 700;
+}
+
+.tag-irrelevant {
+    background-color: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fca5a5;
+    font-weight: 700;
+}
+
+.tag-unlabeled {
+    background-color: #f8fafc;
+    color: #64748b;
+    border: 1px solid #cbd5e1;
+    font-weight: 600;
+}
 </style>
 """
+

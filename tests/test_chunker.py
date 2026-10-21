@@ -10,6 +10,7 @@ from src.models import (
     DocumentMetadata,
     ElementType,
     ParsedDocument,
+    TextChunk,
 )
 
 
@@ -194,12 +195,181 @@ class TestLayoutAwareChunker(unittest.TestCase):
                 page_no=1,
             ),
         ]
+    def test_recurring_header_suppression_and_no_heading_overwrite(self) -> None:
+        """Recurring headers across pages must not overwrite section headings or create orphan chunks."""
+        recurring_header = "International Journal of Testing & Science (IJTS)"
+        elements = [
+            DocumentElement(
+                id="sec_1",
+                element_type=ElementType.SECTION_HEADER,
+                raw_label="section_header",
+                text="VI. WORKING METHODOLOGY",
+                page_no=6,
+            ),
+            DocumentElement(
+                id="p1",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Introductory text describing the overall methodology framework.",
+                page_no=6,
+            ),
+            # Running header at top of next page misclassified by Docling as SECTION_HEADER
+            DocumentElement(
+                id="rh_page7",
+                element_type=ElementType.SECTION_HEADER,
+                raw_label="section_header",
+                text=recurring_header,
+                page_no=7,
+            ),
+            DocumentElement(
+                id="p2",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="1) Component One: sensor calibration and integration details.",
+                page_no=7,
+            ),
+            # Running header repeated on page 8
+            DocumentElement(
+                id="rh_page8",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text=recurring_header,
+                page_no=8,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        # There should be exactly 1 merged chunk under VI. WORKING METHODOLOGY
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0].section_heading, "VI. WORKING METHODOLOGY")
+        self.assertIn("Introductory text", chunks[0].text)
+        self.assertIn("1) Component One", chunks[0].text)
+        self.assertNotIn("International Journal", chunks[0].text)
+        self.assertEqual(chunks[0].page_numbers, [6, 7])
+
+    def test_publication_metadata_patterns_suppressed(self) -> None:
+        """Publication stamps (ISSN, DOI, Volume/Issue, Impact Factor) must be suppressed."""
+        elements = [
+            DocumentElement(
+                id="meta_issn",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="ISSN: 2321-9653; IC Value: 45.98; SJ Impact Factor: 7.538",
+                page_no=2,
+            ),
+            DocumentElement(
+                id="meta_vol",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Volume 13 Issue IV Apr 2025- Available at www.ijraset.com",
+                page_no=2,
+            ),
+            DocumentElement(
+                id="p_real",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Real research paragraph discussing ESP32 microcontroller design.",
+                page_no=2,
+            ),
+        ]
         doc = ParsedDocument(metadata=self.meta, elements=elements)
         chunks = self.chunker.chunk(doc)
 
         self.assertEqual(len(chunks), 1)
-        self.assertEqual(chunks[0].text, "Actual document body text.")
+        self.assertEqual(chunks[0].text, "Real research paragraph discussing ESP32 microcontroller design.")
+
+    def test_figure_caption_deduplication(self) -> None:
+        """Consecutive duplicated figure captions from the same figure must be merged into one."""
+        elements = [
+            DocumentElement(
+                id="pic_1",
+                element_type=ElementType.PICTURE,
+                raw_label="picture",
+                caption="Fig.12 . Proto type hardware implementation",
+                text="Fig.12 . Proto type hardware implementation",
+                page_no=7,
+            ),
+            DocumentElement(
+                id="cap_1",
+                element_type=ElementType.CAPTION,
+                raw_label="caption",
+                text="Fig.12 . Proto type hardware implementation",
+                page_no=7,
+            ),
+            DocumentElement(
+                id="pic_2",
+                element_type=ElementType.PICTURE,
+                raw_label="picture",
+                caption="Fig.14. Alert SMS and Mail",
+                text="Fig.14. Alert SMS and Mail",
+                page_no=7,
+            ),
+            DocumentElement(
+                id="cap_2",
+                element_type=ElementType.CAPTION,
+                raw_label="caption",
+                text="Fig.14. Alert SMS and Mail",
+                page_no=7,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks), 1)
+        lines = chunks[0].text.split("\n\n")
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0], "Fig.12 . Proto type hardware implementation")
+        self.assertEqual(lines[1], "Fig.14. Alert SMS and Mail")
+
+    def test_standalone_figure_placeholder_suppressed(self) -> None:
+        """Bare standalone 'Figure' placeholders must not be included in chunks."""
+        elements = [
+            DocumentElement(
+                id="pic_bare",
+                element_type=ElementType.PICTURE,
+                raw_label="picture",
+                caption="",
+                text="Figure",
+                page_no=8,
+            ),
+            DocumentElement(
+                id="p1",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Conclusion section discussing future directions.",
+                page_no=8,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0].text, "Conclusion section discussing future directions.")
+
+    def test_chunk_get_embedding_text(self) -> None:
+        """TextChunk.get_embedding_text() must prepend section heading while text remains clean."""
+        chunk = TextChunk(
+            chunk_id="chunk_01",
+            document_id="doc.pdf",
+            text="Raw evidence text.",
+            section_heading="VI. WORKING METHODOLOGY",
+        )
+        self.assertEqual(chunk.text, "Raw evidence text.")
+        self.assertEqual(
+            chunk.get_embedding_text(),
+            "VI. WORKING METHODOLOGY\n\nRaw evidence text.",
+        )
+
+        chunk_no_sec = TextChunk(
+            chunk_id="chunk_02",
+            document_id="doc.pdf",
+            text="Raw evidence text.",
+            section_heading=None,
+        )
+        self.assertEqual(chunk_no_sec.get_embedding_text(), "Raw evidence text.")
 
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -41,6 +41,7 @@ class VectorStore(ABC):
         chunk_config_hash: str,
         model_name: str,
         dimension: int,
+        embedding_version: str = "v2_section_aware",
     ) -> str:
         """Compute deterministic composite cache key."""
         pass
@@ -125,9 +126,10 @@ class LocalVectorStore(VectorStore):
         chunk_config_hash: str,
         model_name: str,
         dimension: int,
+        embedding_version: str = "v2_section_aware",
     ) -> str:
         """Compute a SHA-256 composite cache key."""
-        composite = f"{doc_content_hash}::{chunk_config_hash}::{model_name}::{dimension}"
+        composite = f"{doc_content_hash}::{chunk_config_hash}::{model_name}::{dimension}::{embedding_version}"
         return hashlib.sha256(composite.encode("utf-8")).hexdigest()
 
     def _get_cache_path(self, doc_id: str, cache_key: str) -> Path:

@@ -38,23 +38,27 @@
     - `tests/test_retrieval.py`: 8 tests (cosine ranking, top-5 limit, lifecycle ready checks, search blocking, partial resumption, query-only embedding)
     - `tests/test_retrieval_evaluation.py`: 10 tests (section-aware ranking, overview favoring abstract/conclusion over references, citation retrieval, methodology/results queries, missing metadata safety, ranking disabled fallback)
     - `tests/test_models.py`: 5 tests (RetrievedPassage serialization, defaults, and provenance integrity)
-    - Total: 61 offline unit tests executing in ~4 seconds with zero real API calls or network dependencies.
-- [x] **Phase 2.2 Intent-Driven, Section-Aware Retrieval Quality Optimization**:
-  - **Diagnostic Findings**: Dense citation keywords in academic reference sections artificially elevated raw cosine similarity on broad overview queries, causing References to outrank Abstract/Conclusion.
-  - **Section Classification & Query Intent Classification**:
-    - Implemented heuristic-based canonical section identification (`classify_section_type`) recognizing Abstract (including IEEE title-wrapped headers), Introduction, Methodology, Results, Conclusion, Limitations, and References.
-    - Implemented query intent classification (`classify_query_intent`) identifying Overview, Methodology, Results, Limitations, Citation, and General research queries.
-  - **Configurable Score Adjustment**:
-    - Bounded adjustments (penalty of -0.05 on references for non-citation queries; +0.03 for target section matches).
-    - Ensures genuine high semantic relevance always dominates section bonuses.
-    - Seamless fallback to pure cosine similarity when section metadata is absent.
-  - **Display Transparency**:
-    - Displaying raw cosine similarity alongside final adjusted score in UI badges.
-    - Removed misleading percentage notation (`%`) and false confidence labels.
-    - Provenance expander exposes raw cosine similarity, score adjustment, detected intent, and section category.
+    - `tests/test_evaluation.py`: 11 tests (EvaluationStore persistence, duplicate prevention, relevance labels, CSV export/import, quote/newline preservation, error handling)
+    - Total: 72 offline unit tests executing in ~5 seconds with zero real API calls or network dependencies.
+- [x] **Phase 2.3 Retrieval Evaluation & Results Export Feature**:
+  - **Isolated Evaluation Layer (`src/evaluation.py`)**:
+    - Built standalone `EvaluationRecord`, `EvaluationRun`, and `EvaluationStore` completely decoupled from core retrieval logic.
+    - Persistent local storage in `data/evaluation/evaluations.json` with atomic file writes.
+    - Deterministic query run signatures (`compute_signature`) preventing duplicate additions upon Streamlit reruns.
+    - Full passage text preservation, page numbers, rank positions, section metadata, raw cosine similarities, and ranking scores.
+  - **Relevance Labeling (0 / 1 / 2)**:
+    - Added `relevance_label` support (2 = directly relevant, 1 = partially relevant, 0 = irrelevant, None = unlabeled).
+    - Interactive in-app selectbox editor updating local storage reactively.
+  - **Standardized CSV Export & Re-Import**:
+    - Downloadable CSV containing all 17 canonical evaluation columns with RFC 4180 quote and newline escaping.
+    - CSV sync uploader safely matching records by ID and updating relevance labels.
+  - **Streamlit Evaluation Tab & Query Action**:
+    - "➕ Add to Evaluation Set" button in the Evidence Search results view.
+    - Dedicated "🧪 Evaluation" tab in Streamlit displaying summary metric cards, action bar (Export, Import, Clear), document/status filters, and run history.
+    - Persistent access across app restarts, also viewable in the welcome state.
 
 ## 3. Work In Progress
-- [ ] No active code edits in progress. Retrieval quality optimization verified and complete.
+- [ ] No active code edits in progress. Evaluation Results Export feature verified and complete.
 
 ## 4. Outstanding Tasks (Next Phases)
 - [ ] **Phase 3: Grounded LLM Synthesis & Research Q&A**:
@@ -69,5 +73,6 @@
 - **Section Classification Heuristics**: Highly idiosyncratic non-standard section headers may be categorized as `OTHER`, gracefully falling back to pure cosine similarity without adjustments.
 
 ## 6. Immediate Next Step
-- Solicit user feedback on the improved retrieval ranking for the AES/RSA research paper.
+- Solicit user feedback on the Evaluation interface and CSV export workflow.
+
 

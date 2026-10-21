@@ -24,6 +24,7 @@ from src.parser import DoclingParser
 from src.retrieval import SemanticRetrievalService
 from src.ui.components import (
     inject_custom_styles,
+    render_evaluation_tab,
     render_evidence_retrieval_tab,
     render_export_tab,
     render_figures_tab,
@@ -329,8 +330,8 @@ def main() -> None:
             el for el in filtered_elements if el.element_type == ElementType.REFERENCE
         ]
 
-    # Tabs for distinct views: Evidence Retrieval + Original 5 Document Views
-    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+    # Tabs for distinct views: Evidence Retrieval + Original 5 Document Views + Evaluation
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
         [
             "🎯 Find Evidence",
             f"📖 Structured Reading View ({len(filtered_elements)})",
@@ -338,6 +339,7 @@ def main() -> None:
             f"🖼️ Figures ({len(doc.get_figures())})",
             f"📑 Document Outline ({len(doc.get_sections())})",
             "💾 Export & Raw Markdown",
+            "🧪 Evaluation",
         ]
     )
 
@@ -369,6 +371,10 @@ def main() -> None:
     with tab6:
         render_export_tab(doc)
 
+    with tab7:
+        render_evaluation_tab(doc)
+
+
 
 def render_welcome_state() -> None:
     """Render helpful initial state when no document is currently loaded."""
@@ -393,6 +399,14 @@ def render_welcome_state() -> None:
         """,
         unsafe_allow_html=True,
     )
+
+    from src.evaluation import EvaluationStore
+
+    if EvaluationStore().get_all_runs():
+        st.markdown("---")
+        with st.expander("🧪 View Previously Saved Evaluation Runs & Export CSV", expanded=False):
+            render_evaluation_tab()
+
 
 
 if __name__ == "__main__":

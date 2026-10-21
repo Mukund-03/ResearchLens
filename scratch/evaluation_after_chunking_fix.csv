@@ -1,0 +1,151 @@
+run_id,record_id,timestamp,document_id,document_filename,query_text,query_intent,rank,chunk_id,passage_text,section_heading,section_type,page_numbers,raw_similarity,ranking_score,relevance_label,retrieval_config
+eval_after_fix_q1_132137,eval_after_fix_q1_132137_p01,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What limitations or challenges does the paper identify?,limitations,1,ReasearchPaper2doc.pdf_chunk_0017,"In conclusion, integrating the IoT-based Blynk app, pump, and filtration system with TDS, pH, and turbidity sensors connected to an ESP32 provides a reliable approach to ensuring access to clean and safe water. By continuously monitoring key water parameters and leveraging IoT technology, this system enables proactive management and intervention to maintain water quality standards. The real - time data display offered by the Blynk app enhances transparency, allowing users to make informed decisions regarding water usage and management. The pump facilitates efficient water distribution, while the filtration system ensures improved water quality before consumption. Additionally, a feedback loop provided by the TDS sensor at the point of use enables continuous monitoring and optimization. Overall, this integrated solution effectively addresses water quality concerns, promotes sustainability, and helps protect both the environment and public health. Advancements in research and development in this field will further enhance our a bility to monitor and manage water resources efficiently, even in the face of evolving environmental and societal challenges.",VIII. CONCLUSION,conclusion,8,0.050851,0.080851,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q1_132137,eval_after_fix_q1_132137_p02,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What limitations or challenges does the paper identify?,limitations,2,ReasearchPaper2doc.pdf_chunk_0010,"Turbidity sensors, also known as turbidity meters, are used to measure the clarity of a liquid. Their accuracy and reliability have improved over time. To obtain precise measurements, it is essential to keep both the sensor and the measuring cell or detector clean.
+
+Fig.7. Turbidity Sensor Module
+
+The detection range for this sensor spans from 0% to 3.5% (0 to 4550 NTU or Nephelometric Turbidity Units) with a tolerance of ±0.5%. It supports two modes of operation, allowing it to function with both analog and digital outputs.",E. Turbidity Sensor Module,other,5,0.079519,0.079519,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q1_132137,eval_after_fix_q1_132137_p03,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What limitations or challenges does the paper identify?,limitations,3,ReasearchPaper2doc.pdf_chunk_0004," The ESP32 continuously evaluates if the collected values fall within safe and acceptable ranges.
+
+ If any reading exceeds its threshold (e.g., too high TDS or very low pH), the system triggers alerts .
+
+ Alert methods may include:
+
+ Smartphone notifications using services like SMS or Mail Alert
+
+Delay Before Next Reading
+
+ To avoid excessive power usage and prevent data flooding, the system waits for a defined interval before restarting the cycle .
+
+ After this pause, it loops back to read new data from the sensors again.",II. FLOW CHART,other,3,0.078038,0.078038,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q1_132137,eval_after_fix_q1_132137_p04,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What limitations or challenges does the paper identify?,limitations,4,ReasearchPaper2doc.pdf_chunk_0016,"The prototype hardware has been successfully developed, and its visual interface is depicted in Figure 10. Accompanying this, the corresponding message and image outputs are illustrated in Figure 11, respectively. Notably, this innovative system extends beyond mere water quality detection, as it effectively displays real-time data on the integrated display and concurrently transmits this information to a mobile application.
+
+Fig.12 . Proto type hardware implementation
+
+Fig.14. Alert SMS and Mail",VII.HARDWARE OUTCOME,other,7,0.072791,0.072791,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q1_132137,eval_after_fix_q1_132137_p05,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What limitations or challenges does the paper identify?,limitations,5,ReasearchPaper2doc.pdf_chunk_0011,"TDS (Total Dissolved Solids) measures the concentration of dissolved solids in water, expressed in milligrams per liter. A higher TDS level indicates a greater presence of dissolved substances, which reduces the water's purity.
+
+Fig.8. TDS Sensor Module",F. TDS Sensor Module,other,5,0.067719,0.067719,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q2_132138,eval_after_fix_q2_132138_p01,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,How did the authors implement or evaluate their proposed approach?,methodology,1,ReasearchPaper2doc.pdf_chunk_0016,"The prototype hardware has been successfully developed, and its visual interface is depicted in Figure 10. Accompanying this, the corresponding message and image outputs are illustrated in Figure 11, respectively. Notably, this innovative system extends beyond mere water quality detection, as it effectively displays real-time data on the integrated display and concurrently transmits this information to a mobile application.
+
+Fig.12 . Proto type hardware implementation
+
+Fig.14. Alert SMS and Mail",VII.HARDWARE OUTCOME,other,7,0.196103,0.196103,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q2_132138,eval_after_fix_q2_132138_p02,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,How did the authors implement or evaluate their proposed approach?,methodology,2,ReasearchPaper2doc.pdf_chunk_0015,"This paper presents the design and functionality of an IoT-based water quality monitoring and filtration system to ensure access to clean and safe water. The proposed methodology includes the following key components:
+
+Sensor Integration: Advanced sensors, including temperature, turbidity, pH, and total dissolved solids (TDS) sensors, are integrated with an ESP32 microcontroller to enable real-time water quality monitoring.
+
+Data Collection and Transmission: Water quality data is continuously gathered and transmitted wirelessly to an IoT application for analysis and visualization. This application serves as a central hub for real-time monitoring and data management.
+
+Smart Pumping and Filtration: The system incorporates smart pumping and multi-stage filtration processes to effectively distribute water while maintaining its quality. These filtration stages help remove impurities and contaminants, ensuring the delivery of clean water.
+
+Feedback Mechanism: Additional TDS sensors placed at water usage points provide continuous feedback on water quality, allowing for ongoing monitoring and improvements across the distribution network.
+
+Blynk Integration: The system utilizes the Blynk IoT platform to enable seamless mobile device connectivity, allowing users to remotely monitor water parameters, control the system, and receive real-time alerts. Notifications about filter damage can be sent via SMS or Mail .
+
+By implementing this IoT-based water monitoring and filtration system, water quality can be continuously tracked, analyzed, and managed. This approach supports the sustainable management of water resources while promoting community health and wellbeing.",VI. WORKING METHODOLOGY,methodology,"6, 7",0.133470,0.163470,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q2_132138,eval_after_fix_q2_132138_p03,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,How did the authors implement or evaluate their proposed approach?,methodology,3,ReasearchPaper2doc.pdf_chunk_0004," The ESP32 continuously evaluates if the collected values fall within safe and acceptable ranges.
+
+ If any reading exceeds its threshold (e.g., too high TDS or very low pH), the system triggers alerts .
+
+ Alert methods may include:
+
+ Smartphone notifications using services like SMS or Mail Alert
+
+Delay Before Next Reading
+
+ To avoid excessive power usage and prevent data flooding, the system waits for a defined interval before restarting the cycle .
+
+ After this pause, it loops back to read new data from the sensors again.",II. FLOW CHART,other,3,0.133735,0.133735,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q2_132138,eval_after_fix_q2_132138_p04,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,How did the authors implement or evaluate their proposed approach?,methodology,4,ReasearchPaper2doc.pdf_chunk_0021,"Dr.R.Manikandan was born in Salem, Tamilnadu, India at 1986. He receivedhis B.E. degree in Electrical and Electronics Engineeringfrom Mahendra Engineering College, Namakkal, India, in2008 and his M.E. degree in Power Electronics and Drivesfrom Sona College of Technology, Salem, India, in 2010 andPh.D in Faculty of Electrical Engineering, Anna University,Chennai, India in 2017. He is currently working as AssistantProfessor,DepartmentofElectricalandElectronics Engineering, Dhirajlal Gandhi College of Technology, Salem. His researchinterest includes special machine drives, fuzzy-based controllers, and dSPACEimplementation. He is a life member of ISTE and IAENG.
+
+Dr.P.SelvakumarwasborninSalem,Tamilnadu, Indiaat1977.He receivedhisB.E. degree in Electrical and Electronics Engineering fromCoimbatore Institute of Technology, Coimbatore, India, in2005 and his M.E. degree in Applied Electronics and DrivesfromBannari Amman Instituteof Technology,Erode, India,in2007 and Ph.D in Faculty ofInformation and CommunicationEngineering, Anna University,Chennai, India in 2014. He iscurrentlyworkingasProfessor&Head, Department of Electrical and Electronics Engineering, Dhirajlal Gandhi College of Technology,Salem. His research interest includes BLDC motor controller design andoptimization techniques. He is a life member of IAEMP and IAENG.",AUTHOR'S BIOGRAPHY,other,9,0.123504,0.123504,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q2_132138,eval_after_fix_q2_132138_p05,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,How did the authors implement or evaluate their proposed approach?,methodology,5,ReasearchPaper2doc.pdf_chunk_0017,"In conclusion, integrating the IoT-based Blynk app, pump, and filtration system with TDS, pH, and turbidity sensors connected to an ESP32 provides a reliable approach to ensuring access to clean and safe water. By continuously monitoring key water parameters and leveraging IoT technology, this system enables proactive management and intervention to maintain water quality standards. The real - time data display offered by the Blynk app enhances transparency, allowing users to make informed decisions regarding water usage and management. The pump facilitates efficient water distribution, while the filtration system ensures improved water quality before consumption. Additionally, a feedback loop provided by the TDS sensor at the point of use enables continuous monitoring and optimization. Overall, this integrated solution effectively addresses water quality concerns, promotes sustainability, and helps protect both the environment and public health. Advancements in research and development in this field will further enhance our a bility to monitor and manage water resources efficiently, even in the face of evolving environmental and societal challenges.",VIII. CONCLUSION,conclusion,8,0.120254,0.120254,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q3_132138,eval_after_fix_q3_132138_p01,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What sensors are used in this research papers?,general,1,ReasearchPaper2doc.pdf_chunk_0012,"A DHT sensor is a device designed to measure the temperature of an environment. It is commonly used in various applications such as air conditioners, water heaters, refrigerators,and for monitoring temperatures in water, and buildings.
+
+Fig.9 . DHT11 Sensor Module",G. DHT11 Sensor Module,other,6,0.404221,0.404221,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q3_132138,eval_after_fix_q3_132138_p02,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What sensors are used in this research papers?,general,2,ReasearchPaper2doc.pdf_chunk_0003,"Fig.1. Flow Chart
+
+System Startup
+
+ The process begins when the ESP32 is powered on.
+
+ Basic initialization routines run to set up the microcontroller for further operations, including preparing connections with sensors and cloud services.
+
+ESP32 Initialization & Wi-Fi Connection
+
+ The ESP32 sets up its hardware modules and begins initializing required libraries.
+
+ It then attempts to connect to a specified Wi-Fi network using saved credentials.
+
+ Establishing this connection is essential for sending data to cloud platforms and enabling remote access.
+
+Sensor Initialization
+
+ All connected sensors, such as those for pH, turbidity, TDS, and dht11, are set up.
+
+ The ESP32 configures the necessary GPIO pins (Analog/digital) and begins communication with each sensor.
+
+ It ensures that all sensors are functioning and ready to provide accurate readings.
+
+Data Acquisition from Sensors
+
+ The ESP32 collects data from the attached sensors.
+
+ Typical sensors include:
+
+ pH sensor – to measure acidity or alkalinity.
+
+ Turbidity sensor – to assess the clarity of the water.
+
+ TDS sensor – to determine the level of dissolved solids.
+
+ DHT11 sensor – to measure the temperature of the environment or water (if waterproofed).
+
+Data Processing & Conversion
+
+ The ESP32 processes the raw sensor output.
+
+ This step involves converting voltage levels or digital values into real-world units (like pH levels, NTU for turbidity, °C for temperature, PPM for TDS.).
+
+ Calibration formulas or correction factors are applied to improve accuracy.
+
+Cloud Transmission / Dashboard Display
+
+ The refined sensor data is uploaded to a cloud platform (such as ThingSpeak).
+
+ This allows users to view real - time water quality stats remotely via apps or web interfaces.
+
+ Optionally, the data can also be shown locally on an LCD screen.
+
+Threshold Monitoring & Alerts",II. FLOW CHART,other,"2, 3",0.388081,0.388081,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q3_132138,eval_after_fix_q3_132138_p03,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What sensors are used in this research papers?,general,3,ReasearchPaper2doc.pdf_chunk_0019,"TDS Overview: TDS sensor-meter-for Arduino
+
+Dr.Sunilkafar khan, Sensor Integration, 2019 .
+
+T. Rajalakshmi and S. S. S. Kumar, ""Real Time Water Quality Monitoring System using IoT"", in Proceedings of the International Conference on Innovations in Information, Embedded and Communication Systems (ICIIECS), IEEE, 2016.[DOI: 10.1109/ ICIIECS.2016.7193142].
+
+Patel, Jayraj, et al. ""IoT based Water Quality Monitoring System."" International Research Journal of Engineering and Technology (IRJET), vol. 5, no. 4, Apr. 2018, pp. 3787–3790.",REFERENCES,references,8,0.432806,0.382806,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q3_132138,eval_after_fix_q3_132138_p04,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What sensors are used in this research papers?,general,4,ReasearchPaper2doc.pdf_chunk_0010,"Turbidity sensors, also known as turbidity meters, are used to measure the clarity of a liquid. Their accuracy and reliability have improved over time. To obtain precise measurements, it is essential to keep both the sensor and the measuring cell or detector clean.
+
+Fig.7. Turbidity Sensor Module
+
+The detection range for this sensor spans from 0% to 3.5% (0 to 4550 NTU or Nephelometric Turbidity Units) with a tolerance of ±0.5%. It supports two modes of operation, allowing it to function with both analog and digital outputs.",E. Turbidity Sensor Module,other,5,0.354757,0.354757,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q3_132138,eval_after_fix_q3_132138_p05,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What sensors are used in this research papers?,general,5,ReasearchPaper2doc.pdf_chunk_0001,"M.Mahendiran 1 , C.Kabilan 2 , R.Santhosh 3 , E.Yathav 4 , Mr.S.Sugumar 5 , Dr.R.Manikandan 6 , Dr.P.Selvakumar 7 1, 2, 3, 4 UG Student, 5 , 6 Assistant Professor, 7 Professor and Head, Department of EEE, Dhirajlal Gandhi College of Technology, Salem, Tamilnadu, India
+
+Abstract: The rapid growth of the human population, combined with environmental degradation and climate changes, is turning clean water into an increasingly scarce resource. As a result, monitoring water quality, especially for drinking purposes, has become crucial. Traditional methods of laboratory testing are time-consuming, costly, and fail to provide real-time results. Moreover, systems based on Wireless Sensor Networks (WSN) technology often face challenges in areas like data security, energy management, and communication coverage. Critical sectors, such as flood warning systems, irrigation networks, power generation, and research, rely heavily on accurate flood-level data. Historically, water levels have been measured manually, but this approach is prone to inaccuracies due to difficulties in accessing the measurement sites and human error. To address this, data can be transmitted to a central server via a web interface for database management. Access to this data is secured by passwords, ensuring that only authorized users can view it. Additionally, customers are billed based on their water consumption, which is monitored through a flow sensor connected to an ESP32, providing measurements in liters per minute or other volumetric units.
+
+Keywords: ESP32, pH Sensor, dht11 Sensor, Turbidity Sensor, TDS Sensor, GSM.",IOT Based Water Quality Monitoring System using ESP32,other,2,0.353630,0.353630,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q4_132139,eval_after_fix_q4_132139_p01,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What is the main problem this paper addresses?,general,1,ReasearchPaper2doc.pdf_chunk_0002,"Access to clean and safe water is essential for environmental sustainability, economic growth, and human health [1-5]. According to the World Health Organization (WHO), water contamination from microbial diseases, chemicals, and pollutants leads to over 5 million deaths annually, posing significant risks to ecosystems and public health [6-9]. To effectively monitor, regulate, and safeguard water quality, there is a pressing need for innovative technologies and solutions [10-11]. This research introduces an IoTbased water quality monitoring and management system aimed at addressing these challenges [12-13]. By leveraging advanced sensors, wireless communication technologies, and IoT platforms, the system provides real-time data on key water quality parameters such as pH, temperature, turbidity, and total dissolved solids (TDS), enabling comprehensive monitoring, analysis, and management of water resources [14-15] .",I. INTRODUCTION,introduction,2,0.187534,0.187534,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q4_132139,eval_after_fix_q4_132139_p02,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What is the main problem this paper addresses?,general,2,ReasearchPaper2doc.pdf_chunk_0005,"Access to clean and safe water is essential for environmental sustainability, economic growth, and human health. According to the World Health Organization (WHO), water contamination from microbial diseases, chemicals, and pollutants leads to over 5 million deaths annually, posing significant risks to ecosystems and public health.
+
+To effectively monitor, regulate, and safeguard water quality, there is a pressing need for innovative technologies and solutions. This research introduces an IoT - based water quality monitoring and management system aimed at addressing these challenges. By leveraging advanced sensors, wireless communication technologies, and IoT platforms, the system provides real-time data on key water quality parameters such as pH, temperature, turbidity, and total dissolved solids (TDS), enabling comprehensive monitoring, analysis, and management of water resources.
+
+Fig.2. Block diagram of proposed system",III. PROPOSED SYSTEM,methodology,"3, 4",0.169616,0.169616,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q4_132139,eval_after_fix_q4_132139_p03,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What is the main problem this paper addresses?,general,3,ReasearchPaper2doc.pdf_chunk_0017,"In conclusion, integrating the IoT-based Blynk app, pump, and filtration system with TDS, pH, and turbidity sensors connected to an ESP32 provides a reliable approach to ensuring access to clean and safe water. By continuously monitoring key water parameters and leveraging IoT technology, this system enables proactive management and intervention to maintain water quality standards. The real - time data display offered by the Blynk app enhances transparency, allowing users to make informed decisions regarding water usage and management. The pump facilitates efficient water distribution, while the filtration system ensures improved water quality before consumption. Additionally, a feedback loop provided by the TDS sensor at the point of use enables continuous monitoring and optimization. Overall, this integrated solution effectively addresses water quality concerns, promotes sustainability, and helps protect both the environment and public health. Advancements in research and development in this field will further enhance our a bility to monitor and manage water resources efficiently, even in the face of evolving environmental and societal challenges.",VIII. CONCLUSION,conclusion,8,0.128827,0.128827,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q4_132139,eval_after_fix_q4_132139_p04,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What is the main problem this paper addresses?,general,4,ReasearchPaper2doc.pdf_chunk_0021,"Dr.R.Manikandan was born in Salem, Tamilnadu, India at 1986. He receivedhis B.E. degree in Electrical and Electronics Engineeringfrom Mahendra Engineering College, Namakkal, India, in2008 and his M.E. degree in Power Electronics and Drivesfrom Sona College of Technology, Salem, India, in 2010 andPh.D in Faculty of Electrical Engineering, Anna University,Chennai, India in 2017. He is currently working as AssistantProfessor,DepartmentofElectricalandElectronics Engineering, Dhirajlal Gandhi College of Technology, Salem. His researchinterest includes special machine drives, fuzzy-based controllers, and dSPACEimplementation. He is a life member of ISTE and IAENG.
+
+Dr.P.SelvakumarwasborninSalem,Tamilnadu, Indiaat1977.He receivedhisB.E. degree in Electrical and Electronics Engineering fromCoimbatore Institute of Technology, Coimbatore, India, in2005 and his M.E. degree in Applied Electronics and DrivesfromBannari Amman Instituteof Technology,Erode, India,in2007 and Ph.D in Faculty ofInformation and CommunicationEngineering, Anna University,Chennai, India in 2014. He iscurrentlyworkingasProfessor&Head, Department of Electrical and Electronics Engineering, Dhirajlal Gandhi College of Technology,Salem. His research interest includes BLDC motor controller design andoptimization techniques. He is a life member of IAEMP and IAENG.",AUTHOR'S BIOGRAPHY,other,9,0.117353,0.117353,,"voyage-4-large, 1024-dim, section-aware-v2"
+eval_after_fix_q4_132139,eval_after_fix_q4_132139_p05,2026-10-19T13:21:37.409846+00:00,ReasearchPaper2doc.pdf,ReasearchPaper2doc.pdf,What is the main problem this paper addresses?,general,5,ReasearchPaper2doc.pdf_chunk_0011,"TDS (Total Dissolved Solids) measures the concentration of dissolved solids in water, expressed in milligrams per liter. A higher TDS level indicates a greater presence of dissolved substances, which reduces the water's purity.
+
+Fig.8. TDS Sensor Module",F. TDS Sensor Module,other,5,0.105636,0.105636,,"voyage-4-large, 1024-dim, section-aware-v2"

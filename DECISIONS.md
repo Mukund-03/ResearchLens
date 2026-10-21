@@ -166,5 +166,24 @@ This document records significant technical decisions made during the developmen
 - **Trade-offs**: Uses regex and keyword heuristics for section and query intent detection. If section metadata is missing or unrecognized, the system gracefully falls back to pure raw cosine similarity.
 - **Revisit Conditions**: If cross-lingual research papers or complex non-standard academic formats require learned neural re-rankers (e.g., Cohere/Voyage reranker) in future phases.
 
+---
+
+## Decision 12: Decoupled Retrieval Evaluation Storage & Standardized CSV Export
+
+- **Decision**: Isolate the retrieval evaluation subsystem (`src/evaluation.py`) from the core retrieval pipeline (`src/retrieval.py`), using a standalone persistent `EvaluationStore` in `data/evaluation/evaluations.json` with duplicate-prevention hashing and RFC 4180 CSV export/import.
+- **Reason**:
+  - Research evaluation is temporary tooling designed to measure and calibrate retrieval quality across diverse academic papers.
+  - Keeping evaluation data models (`EvaluationRecord`, `EvaluationRun`) and persistence decoupled ensures that experimental evaluation features can be removed or modified without touching the core retrieval, chunking, or embedding infrastructure.
+  - Using deterministic query signatures (`sha256(doc_id :: query :: chunk_ids)`) prevents duplicate records when Streamlit reruns on user interaction.
+  - Storing complete passage text, page numbers, rank positions, raw similarities, and ranking scores provides a faithful audit trail for offline metrics computation (e.g. MRR@k, NDCG@k).
+  - Explicit `relevance_label` (2 = directly relevant, 1 = partially relevant, 0 = irrelevant) allows both in-app labeling and external spreadsheet annotation via bidirectional CSV sync.
+  - Evaluation files are persisted in `data/evaluation/` (gitignored), completely separate from embedding caches in `.cache/embeddings/`.
+- **Alternatives Considered**:
+  - *Coupling evaluation metadata into `RetrievedPassage`*: Tightly couples production domain models to temporary testing workflows.
+  - *Storing evaluation runs in SQLite/PostgreSQL*: Violates the zero-external-dependencies principle and complicates local portability.
+- **Trade-offs**: Local JSON storage requires in-memory deserialization, which is ideal for research workloads of hundreds of evaluation queries.
+- **Revisit Conditions**: If evaluation sets grow to tens of thousands of continuous queries across distributed benchmark clusters.
+
+
 
 

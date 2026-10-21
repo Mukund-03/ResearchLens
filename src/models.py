@@ -275,6 +275,16 @@ class TextChunk:
     token_count: Optional[int] = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
+    def get_embedding_text(self) -> str:
+        """Return contextualized text for embedding, prefixing section heading if present.
+
+        The raw text attribute remains untouched for exact evidence display and provenance.
+        """
+        heading = (self.section_heading or "").strip()
+        if heading:
+            return f"{heading}\n\n{self.text}"
+        return self.text
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize chunk to a dictionary."""
         return {

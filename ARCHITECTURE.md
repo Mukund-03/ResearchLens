@@ -155,12 +155,21 @@ ResearchLens is designed around a strictly decoupled, layered architecture. Inge
   - Guarantees that query execution never triggers document re-indexing for an already ready document.
 
 
+### Retrieval Evaluation & Results Export Subsystem (`src/evaluation.py`)
+- **`EvaluationRecord` & `EvaluationRun`**:
+  - Independent data models capturing query, intent, complete passage text, rank position, page numbers, section metadata, raw cosine similarity, ranking score, and ground-truth relevance label (0, 1, 2, or None).
+- **`EvaluationStore`**:
+  - Thread-safe local persistence in `data/evaluation/evaluations.json` with atomic file writes.
+  - Deterministic signature generation (`compute_signature`) preventing duplicate records on Streamlit reruns.
+  - Bidirectional RFC 4180 CSV export and import/sync preserving labels and multiline quoted passage text.
+
 ### Presentation Layer (`app.py`, `src/ui/`)
-- **`app.py`**: Entry point managing session state, sidebar controls, and multi-view navigation.
+- **`app.py`**: Entry point managing session state, sidebar controls, and multi-view navigation across 7 tabs (including `🧪 Evaluation`).
 - **`src/ui/components.py`**:
-  - `render_evidence_retrieval_tab`: Question input, "Find Evidence" action, top-k slider, and evidence cards with similarity badges and provenance expanders.
+  - `render_evidence_retrieval_tab`: Question input, "Find Evidence" action, top-k slider, evidence cards with similarity badges, and "➕ Add to Evaluation Set" action.
+  - `render_evaluation_tab`: Evaluation metrics dashboard, CSV export download, CSV sync uploader, clear-all action, document/status filters, and in-app relevance label selectbox editor.
   - Existing reading, table, figure, outline, and export tabs preserved completely.
-- **`src/ui/styles.py`**: Custom CSS classes for evidence cards, tags, and badges.
+- **`src/ui/styles.py`**: Custom CSS classes for evidence cards, tags, badges, and relevance label indicators.
 
 ---
 

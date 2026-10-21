@@ -449,7 +449,7 @@ class SemanticRetrievalService:
         # 4. Stage 3: Embedding generation
         if start_idx < total_chunks:
             remaining_chunks = chunks[start_idx:]
-            remaining_texts = [c.text for c in remaining_chunks]
+            remaining_texts = [c.get_embedding_text() for c in remaining_chunks]
 
             # Batch chunks to persist partial progress regularly and respect rate limits
             BATCH_CHUNK_SIZE = 50

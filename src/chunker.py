@@ -174,17 +174,116 @@ class DocumentChunker(ABC):
         pass
 
 
+_PUBLICATION_METADATA_PATTERNS = [
+    re.compile(r"^\s*ISS[BN](?:\s*Online)?\s*:\s*[\d\s\-X]+", re.IGNORECASE),
+    re.compile(r"^\s*(?:DOI\s*:\s*|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/", re.IGNORECASE),
+    re.compile(r"^\s*Volume\s+\d+\s+Issue\s+[\w\d]+.*Available\s+at\b", re.IGNORECASE),
+    re.compile(r"^\s*Vol\.\s*\d+,\s*No\.\s*\d+", re.IGNORECASE),
+    re.compile(
+        r"(?:IC\s*Value|SJ\s*Impact\s*Factor|ISRA\s*Journal\s*Impact\s*Factor|Impact\s*Factor)\s*:\s*[\d\.]+",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^\s*(?:©|\(c\)|copyright)\s*[\w\s&.,|:;–\-]+(?:all\s+rights\s+reserved|reserved)", re.IGNORECASE),
+    re.compile(r"^\s*\d{4}\s*;\s*IC\s*Value", re.IGNORECASE),
+    re.compile(r"^\s*[-–—]\s*$", re.IGNORECASE),
+    re.compile(r"^\s*Call\s*:\s*[\d\s+()\-]+.*E-?mail", re.IGNORECASE),
+    re.compile(
+        r"^\s*\d+\s+[IVXLCDM]+\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}",
+        re.IGNORECASE,
+    ),
+]
+
+
+def is_publication_metadata(text: str) -> bool:
+    """Detect whether a text fragment matches known academic publication/journal metadata patterns."""
+    if not text:
+        return False
+    clean = text.strip()
+    for pattern in _PUBLICATION_METADATA_PATTERNS:
+        if pattern.search(clean):
+            return True
+    return False
+
+
+def find_recurring_headers_and_footers(
+    doc: ParsedDocument,
+    min_page_occurrences: int = 2,
+    max_len: int = 300,
+) -> set[str]:
+    """Identify text recurring across multiple distinct pages as running headers/footers.
+
+    Academic journals routinely place running headers (journal name, issue, running title)
+    and footers (copyright, ISSN, page numbers) at the margins of multiple pages.
+    Detecting these across pages allows layout-agnostic suppression.
+    """
+    from collections import defaultdict
+
+    text_to_pages: dict[str, set[int]] = defaultdict(set)
+    for el in doc.elements:
+        t = " ".join((el.text or "").strip().split()).lower()
+        if 0 < len(t) <= max_len:
+            p = el.page_no or (el.provenance[0].page_no if el.provenance else 1)
+            text_to_pages[t].add(p)
+
+    recurring: set[str] = set()
+    for t, pages in text_to_pages.items():
+        if len(pages) >= min_page_occurrences:
+            recurring.add(t)
+
+    return recurring
+
+
+def is_standalone_figure_placeholder(text: str) -> bool:
+    """Return True if text is a meaningless standalone figure placeholder like 'Figure'."""
+    t = (text or "").strip().lower()
+    return t in ("figure", "fig", "fig.", "image", "picture") or bool(re.match(r"^(?:figure|fig\.?)\s*$", t))
+
+
+def normalize_caption_text(text: str) -> str:
+    """Normalize figure caption text for robust duplicate comparison."""
+    if not text:
+        return ""
+    cleaned = re.sub(r"^(?:Figure|Fig)\s*[:.]?\s*(?:Fig\s*[:.]?\s*\d+[\w.]*\s*[:.]?)?", "", text, flags=re.IGNORECASE)
+    cleaned = re.sub(r"^Fig(?:ure)?\.?\s*\d+[\w.]*\s*[:.]?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"[^\w\s]", " ", cleaned).lower()
+    return " ".join(cleaned.split())
+
+
 class LayoutAwareChunker(DocumentChunker):
     """Layout-aware chunker that respects document structure, headings, and tables.
 
     - Reuses extracted document representation without re-parsing.
     - Retains page numbers, section headings, document ID, and stable chunk IDs.
     - Preserves exact original text for citation and evidence display.
+    - Suppresses recurring publication headers, journal stamps, and repeated footers.
+    - Deduplicates consecutive figure captions and removes meaningless figure placeholders.
     - Splits oversized elements cleanly without truncation.
     """
 
     def __init__(self, default_config: Optional[ChunkingConfig] = None) -> None:
         self.default_config = default_config or ChunkingConfig()
+
+    def _is_running_header_or_metadata(
+        self,
+        el: DocumentElement,
+        recurring_headers: set[str],
+    ) -> bool:
+        """Check if an element is a running header, footer, or publication metadata."""
+        if el.element_type in (ElementType.PAGE_HEADER, ElementType.PAGE_FOOTER):
+            return True
+
+        raw_text = (el.text or "").strip()
+        if not raw_text:
+            return False
+
+        t_clean = " ".join(raw_text.split()).lower()
+        if t_clean in recurring_headers:
+            return True
+
+        if is_publication_metadata(raw_text):
+            return True
+
+        return False
 
     def _extract_element_text(self, el: DocumentElement) -> Optional[str]:
         """Extract representative original text from an element, or None if non-textual."""
@@ -197,6 +296,10 @@ class LayoutAwareChunker(DocumentChunker):
         if el.element_type in (ElementType.SECTION_HEADER, ElementType.TITLE):
             return None
 
+        # Check for publication metadata patterns
+        if el.text and is_publication_metadata(el.text):
+            return None
+
         # Table elements: prefer markdown representation or caption + markdown
         if el.element_type == ElementType.TABLE:
             md = el.table_markdown or el.text
@@ -206,12 +309,21 @@ class LayoutAwareChunker(DocumentChunker):
                 return f"Table: {el.caption}\n\n{md}"
             return md
 
-        # Pictures: include caption if present
+        # Pictures: include caption if present; drop standalone figure placeholders
         if el.element_type == ElementType.PICTURE:
-            if el.caption:
-                return f"Figure: {el.caption}"
-            if el.text:
-                return el.text
+            if el.caption and not is_standalone_figure_placeholder(el.caption):
+                clean_cap = el.caption.strip()
+                if re.match(r"^(?:Figure|Fig)\b", clean_cap, flags=re.IGNORECASE):
+                    return clean_cap
+                return f"Figure: {clean_cap}"
+            if el.text and not is_standalone_figure_placeholder(el.text):
+                return el.text.strip()
+            return None
+
+        # Captions: drop standalone figure placeholders
+        if el.element_type == ElementType.CAPTION:
+            if el.text and not is_standalone_figure_placeholder(el.text):
+                return el.text.strip()
             return None
 
         # Textual elements, formulas, references, code, list items
@@ -238,6 +350,9 @@ class LayoutAwareChunker(DocumentChunker):
         acc_pages: list[int] = []
         acc_element_ids: list[str] = []
         acc_chars = 0
+
+        recurring_headers = find_recurring_headers_and_footers(doc)
+        last_caption_norm: Optional[str] = None
 
         def finalize_chunk() -> None:
             nonlocal chunk_idx, acc_texts, acc_pages, acc_element_ids, acc_chars
@@ -285,7 +400,13 @@ class LayoutAwareChunker(DocumentChunker):
             acc_chars = 0
 
         for el in doc.elements:
-            # 1. Update section heading when hitting titles or headers
+            # 1. Skip recurring publication headers, footers, and metadata
+            # This MUST happen before section header processing to prevent them
+            # from overwriting legitimate section headings or prematurely finalizing chunks.
+            if self._is_running_header_or_metadata(el, recurring_headers):
+                continue
+
+            # 2. Update section heading when hitting legitimate titles or headers
             if el.element_type in (ElementType.SECTION_HEADER, ElementType.TITLE):
                 header_text = (el.text or "").strip()
                 if header_text:
@@ -293,16 +414,28 @@ class LayoutAwareChunker(DocumentChunker):
                     if acc_texts:
                         finalize_chunk()
                     current_section = header_text
+                continue
 
             text = self._extract_element_text(el)
             if not text:
                 continue
 
+            # 3. Deduplicate consecutive figure captions
+            if el.element_type in (ElementType.PICTURE, ElementType.CAPTION):
+                cnorm = normalize_caption_text(text)
+                if cnorm and last_caption_norm and cnorm == last_caption_norm:
+                    logger.debug("Suppressing duplicate consecutive caption: %s", text)
+                    continue
+                if cnorm:
+                    last_caption_norm = cnorm
+            else:
+                last_caption_norm = None
+
             page = el.page_no or (
                 el.provenance[0].page_no if el.provenance else 1
             )
 
-            # 2. Check if this single element is oversized and must be split
+            # 4. Check if this single element is oversized and must be split
             if len(text) > max_chars:
                 # Finalize pending buffer first
                 if acc_texts:
@@ -333,7 +466,7 @@ class LayoutAwareChunker(DocumentChunker):
                     chunk_idx += 1
                 continue
 
-            # 3. Accumulate with current chunk
+            # 5. Accumulate with current chunk
             added_chars = len(text) + (2 if acc_texts else 0)
             if acc_chars + added_chars > max_chars and acc_chars >= min_chars:
                 finalize_chunk()

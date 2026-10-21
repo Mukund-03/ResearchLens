@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime
 from typing import Optional
 import streamlit as st
 import pandas as pd
@@ -19,6 +20,7 @@ from src.models import (
     RetrievedPassage,
 )
 from src.embeddings import VoyageEmbeddingService
+from src.evaluation import EvaluationStore
 from src.retrieval import SemanticRetrievalService
 from src.ui.styles import RESEARCHLENS_CSS
 
@@ -460,7 +462,30 @@ def render_evidence_retrieval_tab(
             st.info("No relevant evidence passages found for this query.")
             return
 
-        st.success(f"Found {len(results)} ranked evidence passage(s)")
+        # Evaluation Set addition check & button
+        eval_store = EvaluationStore()
+        doc_id = doc.metadata.filename or "document.pdf"
+        chunk_ids = [p.chunk_id for p in results]
+        run_sig = eval_store.compute_signature(doc_id, last_q, chunk_ids)
+        is_already_saved = eval_store.has_run_signature(run_sig)
+
+        col_msg, col_eval_btn = st.columns([3, 2])
+        with col_msg:
+            st.success(f"Found {len(results)} ranked evidence passage(s)")
+        with col_eval_btn:
+            if is_already_saved:
+                st.info("✅ **Added to Evaluation Set** (View in 🧪 Evaluation tab)")
+            else:
+                if st.button("➕ Add to Evaluation Set", type="secondary", key=f"btn_add_eval_{run_sig}", use_container_width=True):
+                    eval_store.add_run(
+                        document_id=doc_id,
+                        document_filename=doc.metadata.filename or "document.pdf",
+                        query_text=last_q,
+                        passages=results,
+                        query_intent=results[0].query_intent if results else None,
+                    )
+                    st.toast("Results added to Evaluation Set!", icon="✅")
+                    st.rerun()
 
         for rank, passage in enumerate(results, start=1):
             page_text = f"Page {passage.page_no}" if passage.page_no else "Page ?"
@@ -519,5 +544,266 @@ def render_evidence_retrieval_tab(
                     "character_count": len(passage.text),
                     "metadata": passage.metadata,
                 })
+
+
+def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
+    """Render the retrieval evaluation interface.
+
+    Allows researchers to view past evaluation runs, assign ground-truth relevance labels (0, 1, 2),
+    inspect individual retrieved evidence passages, delete runs, and export/import CSVs.
+    """
+    st.markdown("### 🧪 Retrieval Quality Evaluation")
+    st.caption(
+        "Persist and review retrieval query runs across research papers, assign ground-truth relevance labels, "
+        "and export standardized CSV data for offline metrics calculation."
+    )
+
+    eval_store = EvaluationStore()
+    all_runs = eval_store.get_all_runs()
+
+    # Calculate summary metrics
+    total_runs = len(all_runs)
+    total_records = sum(len(r.records) for r in all_runs)
+    labeled_records = sum(
+        sum(1 for rec in r.records if rec.relevance_label is not None)
+        for r in all_runs
+    )
+    relevant_2 = sum(
+        sum(1 for rec in r.records if rec.relevance_label == 2)
+        for r in all_runs
+    )
+    partially_1 = sum(
+        sum(1 for rec in r.records if rec.relevance_label == 1)
+        for r in all_runs
+    )
+    irrelevant_0 = sum(
+        sum(1 for rec in r.records if rec.relevance_label == 0)
+        for r in all_runs
+    )
+
+    # 1. Summary Metrics Cards
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.markdown(
+            f"""
+            <div class="metric-box">
+                <div class="metric-number">{total_runs}</div>
+                <div class="metric-label">Evaluation Runs</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with col2:
+        st.markdown(
+            f"""
+            <div class="metric-box">
+                <div class="metric-number">{total_records}</div>
+                <div class="metric-label">Total Passages</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with col3:
+        st.markdown(
+            f"""
+            <div class="metric-box">
+                <div class="metric-number">{labeled_records} / {total_records}</div>
+                <div class="metric-label">Labeled Passages</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with col4:
+        st.markdown(
+            f"""
+            <div class="metric-box">
+                <div class="metric-number">{relevant_2} <span style="font-size:0.9rem; font-weight:400; color:#047857;">(Rel)</span> / {irrelevant_0} <span style="font-size:0.9rem; font-weight:400; color:#b91c1c;">(Irr)</span></div>
+                <div class="metric-label">2-Direct / 0-Irrel</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("<div style='height: 0.8rem;'></div>", unsafe_allow_html=True)
+
+    # 2. Action Bar: Export CSV, Import CSV, Clear All
+    col_exp, col_imp, col_clear = st.columns([2, 2, 1])
+    with col_exp:
+        if total_records > 0:
+            csv_data = eval_store.export_to_csv()
+            timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+            st.download_button(
+                label="📥 Export Evaluation CSV",
+                data=csv_data,
+                file_name=f"researchlens_evaluation_{timestamp_str}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        else:
+            st.button("📥 Export Evaluation CSV", disabled=True, use_container_width=True)
+
+    with col_imp:
+        show_import = st.checkbox("📤 Import / Sync CSV Labels", value=False)
+
+    with col_clear:
+        if total_runs > 0:
+            confirm_clear = st.checkbox("Confirm clear", key="chk_clear_evals")
+            if confirm_clear:
+                if st.button("🗑️ Clear All", type="secondary", use_container_width=True):
+                    eval_store.clear_all()
+                    st.toast("Cleared all evaluation runs.", icon="🗑️")
+                    st.rerun()
+
+    if show_import:
+        st.info(
+            "Upload an edited evaluation CSV to sync updated `relevance_label` values. "
+            "Passage texts and query metadata will be safely preserved."
+        )
+        uploaded_csv = st.file_uploader(
+            "Choose CSV file",
+            type=["csv"],
+            key="eval_csv_uploader",
+            label_visibility="collapsed",
+        )
+        if uploaded_csv is not None:
+            csv_content = uploaded_csv.getvalue().decode("utf-8", errors="replace")
+            up_count, new_count = eval_store.import_from_csv(csv_content)
+            st.success(f"✅ CSV synced successfully: {up_count} labels updated, {new_count} records imported.")
+            if st.button("🔄 Refresh View"):
+                st.rerun()
+
+    st.markdown("---")
+
+    # 3. Runs History & Labeling
+    if total_runs == 0:
+        st.info(
+            "ℹ️ **No evaluation runs saved yet.**\n\n"
+            "To build an evaluation set:\n"
+            "1. Navigate to the **🎯 Find Evidence** tab.\n"
+            "2. Submit any research query.\n"
+            "3. Click **➕ Add to Evaluation Set** above the retrieved passages.\n"
+            "4. Return here to inspect passages and assign relevance labels (0 = Irrelevant, 1 = Partially Relevant, 2 = Directly Relevant)."
+        )
+        return
+
+    # Filter controls
+    col_f1, col_f2 = st.columns([2, 2])
+    with col_f1:
+        doc_filter_options = ["All Documents"] + sorted(list(set(r.document_filename for r in all_runs)))
+        selected_doc = st.selectbox("Filter by Document:", options=doc_filter_options)
+    with col_f2:
+        status_filter_options = ["All Runs", "Runs with Unlabeled Passages", "Fully Labeled Runs"]
+        selected_status = st.selectbox("Filter by Status:", options=status_filter_options)
+
+    # Filter runs
+    filtered_runs = all_runs
+    if selected_doc != "All Documents":
+        filtered_runs = [r for r in filtered_runs if r.document_filename == selected_doc]
+
+    if selected_status == "Runs with Unlabeled Passages":
+        filtered_runs = [r for r in filtered_runs if any(rec.relevance_label is None for rec in r.records)]
+    elif selected_status == "Fully Labeled Runs":
+        filtered_runs = [r for r in filtered_runs if all(rec.relevance_label is not None for rec in r.records)]
+
+    st.markdown(f"#### Evaluation History ({len(filtered_runs)} run(s) shown)")
+
+    for run_idx, run in enumerate(filtered_runs):
+        run_labeled = sum(1 for rec in run.records if rec.relevance_label is not None)
+        run_total = len(run.records)
+        status_tag = f"✅ {run_labeled}/{run_total} Labeled" if run_labeled == run_total else f"⏳ {run_labeled}/{run_total} Labeled"
+
+        expander_title = (
+            f"Run #{run_idx + 1}: \"{run.query_text}\" • {run.document_filename} ({status_tag})"
+        )
+
+        with st.expander(expander_title, expanded=(run_idx == 0)):
+            col_info, col_del = st.columns([4, 1])
+            with col_info:
+                st.markdown(
+                    f"**Run ID**: `{run.run_id}` • **Timestamp**: `{run.timestamp[:19]}` • "
+                    f"**Intent**: `{run.query_intent or 'General'}` • **Config**: `{run.retrieval_config}`"
+                )
+            with col_del:
+                if st.button("🗑️ Remove Run", key=f"del_run_btn_{run.run_id}", type="secondary", use_container_width=True):
+                    eval_store.remove_run(run.run_id)
+                    st.toast(f"Removed run {run.run_id}", icon="🗑️")
+                    st.rerun()
+
+            st.markdown("<div style='height: 0.3rem;'></div>", unsafe_allow_html=True)
+
+            for rec in run.records:
+                # Relevance label badge styling
+                if rec.relevance_label == 2:
+                    label_badge = '<span class="elem-tag tag-relevant">★ 2: DIRECTLY RELEVANT</span>'
+                elif rec.relevance_label == 1:
+                    label_badge = '<span class="elem-tag tag-partially-relevant">▲ 1: PARTIALLY RELEVANT</span>'
+                elif rec.relevance_label == 0:
+                    label_badge = '<span class="elem-tag tag-irrelevant">✕ 0: IRRELEVANT</span>'
+                else:
+                    label_badge = '<span class="elem-tag tag-unlabeled">○ UNLABELED</span>'
+
+                score_info = f"Score: {rec.ranking_score:.4f}"
+                if rec.raw_similarity is not None and abs(rec.ranking_score - rec.raw_similarity) > 1e-4:
+                    score_info += f" (Cosine: {rec.raw_similarity:.4f})"
+
+                sec_badge = f'<span class="elem-tag tag-section">📌 {rec.section_heading or "Body"}</span>'
+                if rec.section_type and rec.section_type != "other":
+                    sec_badge += f'<span class="elem-tag" style="background: rgba(99, 102, 241, 0.15); color: #818cf8; font-weight: 600;">🏷️ {rec.section_type.upper()}</span>'
+
+                badges_html = (
+                    f'<span class="elem-tag tag-score">#{rec.rank} • {score_info}</span>'
+                    f'<span class="elem-tag tag-page">📄 Page {rec.page_numbers or "?"}</span>'
+                    f'{sec_badge}'
+                    f'{label_badge}'
+                )
+
+                st.markdown(
+                    f"""
+                    <div class="evidence-card" style="margin-bottom: 0.8rem; padding: 0.8rem 1rem;">
+                        <div>{badges_html}</div>
+                        <div class="evidence-text" style="font-size: 0.92rem; margin-top: 0.4rem;">{rec.passage_text}</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+                # In-app label selection
+                col_sel, col_space = st.columns([2, 3])
+                with col_sel:
+                    label_options = [
+                        "Unlabeled",
+                        "2 - Directly Relevant",
+                        "1 - Partially Relevant",
+                        "0 - Irrelevant",
+                    ]
+                    current_idx = 0
+                    if rec.relevance_label == 2:
+                        current_idx = 1
+                    elif rec.relevance_label == 1:
+                        current_idx = 2
+                    elif rec.relevance_label == 0:
+                        current_idx = 3
+
+                    chosen = st.selectbox(
+                        f"Relevance for Rank #{rec.rank} ({rec.chunk_id}):",
+                        options=label_options,
+                        index=current_idx,
+                        key=f"label_select_{rec.record_id}",
+                    )
+
+                    new_val: Optional[int] = None
+                    if chosen.startswith("2"):
+                        new_val = 2
+                    elif chosen.startswith("1"):
+                        new_val = 1
+                    elif chosen.startswith("0"):
+                        new_val = 0
+
+                    if new_val != rec.relevance_label:
+                        eval_store.update_record_label(run.run_id, rec.record_id, new_val)
+                        st.rerun()
+
+                st.markdown("<hr style='margin: 0.5rem 0; border: none; border-top: 1px dashed #e2e8f0;'/>", unsafe_allow_html=True)
+
 
 
