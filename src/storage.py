@@ -41,7 +41,7 @@ class VectorStore(ABC):
         chunk_config_hash: str,
         model_name: str,
         dimension: int,
-        embedding_version: str = "v2_section_aware",
+        embedding_version: str = "v3_split_metadata",
     ) -> str:
         """Compute deterministic composite cache key."""
         pass
@@ -126,9 +126,13 @@ class LocalVectorStore(VectorStore):
         chunk_config_hash: str,
         model_name: str,
         dimension: int,
-        embedding_version: str = "v2_section_aware",
+        embedding_version: str = "v3_split_metadata",
     ) -> str:
-        """Compute a SHA-256 composite cache key."""
+        """Compute a SHA-256 composite cache key.
+
+        ``embedding_version`` also covers chunker output changes that alter chunk
+        boundaries or content, so stale vectors are not reused after such fixes.
+        """
         composite = f"{doc_content_hash}::{chunk_config_hash}::{model_name}::{dimension}::{embedding_version}"
         return hashlib.sha256(composite.encode("utf-8")).hexdigest()
 

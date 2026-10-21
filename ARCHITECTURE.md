@@ -119,6 +119,7 @@ ResearchLens is designed around a strictly decoupled, layered architecture. Inge
   - Preserves exact original text for evidence display.
   - Splits oversized elements recursively on paragraph, newline, and sentence boundaries without truncating text.
   - Generates deterministic, stable chunk IDs (`{doc_id}_chunk_{index:04d}`).
+  - Suppresses journal metadata even when the layout engine splits it into adjacent fragments (e.g. `"13"`, `"IV"`, `"April 2025"`), assembling same-page fragment runs and dropping them only when the joined text matches a known publication pattern.
 
 ### Voyage AI Embeddings & Rate-Limiter (`src/embeddings.py`)
 - **`EmbeddingService` (ABC)** and **`VoyageEmbeddingService`**:
@@ -135,9 +136,9 @@ ResearchLens is designed around a strictly decoupled, layered architecture. Inge
 ### Local Vector Storage & Partial Cache (`src/storage.py`)
 - **`VectorStore` (ABC)** and **`LocalVectorStore`**:
   - Persists vectors, exact text chunks, and metadata locally in `.cache/embeddings/` (no hosted vector database).
-  - Deterministic 4-factor composite cache key: `sha256(content_hash :: config_hash :: model :: dimension)`.
+  - Deterministic 5-factor composite cache key: `sha256(content_hash :: config_hash :: model :: dimension :: embedding_version)`.
   - Partial batch persistence: `save_partial`, `load_partial`, and `delete_partial` ensure interrupted indexing resumes without re-embedding completed batches.
-  - Invalidation triggers: Automatically misses cache if document content changes, chunk parameters change, or embedding model changes.
+  - Invalidation triggers: Automatically misses cache if document content changes, chunk parameters change, the embedding model changes, or `embedding_version` is bumped after a chunker output change.
   - Atomic write: Employs temporary file creation and atomic replacement to prevent corruption.
 
 ### Semantic Retrieval & Indexing Lifecycle (`src/retrieval.py`)
@@ -177,7 +178,7 @@ ResearchLens is designed around a strictly decoupled, layered architecture. Inge
 
 1. **Document Upload & Parsing**: User uploads PDF -> `DoclingParser` validates and parses -> `build_parsed_document` extracts canonical elements -> `ParsedDocument` saved in session state.
 2. **Evidence Query Submission**: User enters query in "Find Evidence" tab and clicks "Find Evidence".
-3. **Cache Evaluation**: `SemanticRetrievalService` computes 4-factor cache key from `ParsedDocument.compute_content_hash()`, chunk config, and model info.
+3. **Cache Evaluation**: `SemanticRetrievalService` computes a 5-factor cache key from `ParsedDocument.compute_content_hash()`, chunk config, model info, dimension, and `embedding_version` (bumped whenever chunker output changes).
 4. **Embedding Generation / Hit**:
    - On cache hit: vectors and chunks are loaded directly from local disk in milliseconds.
    - On cache miss: `LayoutAwareChunker` chunks document -> `VoyageEmbeddingService` embeds chunks (batch limits enforced) -> `LocalVectorStore` saves cache atomically.

@@ -32,14 +32,14 @@
     - `tests/test_models.py`: 4 tests
     - `tests/test_extractor.py`: 4 tests
     - `tests/test_parser.py`: 4 tests
-    - `tests/test_chunker.py`: 6 tests
+    - `tests/test_chunker.py`: 15 tests (including split publication metadata fragment suppression, cross-page non-suppression, and legitimate numeric content retention)
     - `tests/test_embeddings.py`: 15 tests (mocked voyage-4-large, batch limits, rate-limit pacing, Retry-After header, billing error, token counting, key security)
     - `tests/test_storage.py`: 9 tests (full cache, partial batch persistence, resumption, cache invalidation, deletion)
     - `tests/test_retrieval.py`: 8 tests (cosine ranking, top-5 limit, lifecycle ready checks, search blocking, partial resumption, query-only embedding)
     - `tests/test_retrieval_evaluation.py`: 10 tests (section-aware ranking, overview favoring abstract/conclusion over references, citation retrieval, methodology/results queries, missing metadata safety, ranking disabled fallback)
     - `tests/test_models.py`: 5 tests (RetrievedPassage serialization, defaults, and provenance integrity)
     - `tests/test_evaluation.py`: 11 tests (EvaluationStore persistence, duplicate prevention, relevance labels, CSV export/import, quote/newline preservation, error handling)
-    - Total: 72 offline unit tests executing in ~5 seconds with zero real API calls or network dependencies.
+    - Total: 81 offline unit tests executing in ~5 seconds with zero real API calls or network dependencies.
 - [x] **Phase 2.3 Retrieval Evaluation & Results Export Feature**:
   - **Isolated Evaluation Layer (`src/evaluation.py`)**:
     - Built standalone `EvaluationRecord`, `EvaluationRun`, and `EvaluationStore` completely decoupled from core retrieval logic.
@@ -57,8 +57,15 @@
     - Dedicated "🧪 Evaluation" tab in Streamlit displaying summary metric cards, action bar (Export, Import, Clear), document/status filters, and run history.
     - Persistent access across app restarts, also viewable in the welcome state.
 
+- [x] **Phase 2.4 Chunking Hygiene — Split Publication Metadata**:
+  - **Problem**: Docling emits some journal stamps as separate elements (`"13"`, `"IV"`, `"April 2025"`), which bypassed per-element metadata filters and leaked page-1 boilerplate into retrieved evidence.
+  - **Fragment Assembly (`src/chunker.py`)**: Added `is_publication_metadata_fragment()` and `find_split_publication_metadata()`. Same-page adjacent short fragments are assembled (max 4 fragments / 120 chars), with already-filtered elements such as DOIs treated as transparent. A run is suppressed only when joined text matches an existing publication metadata pattern.
+  - **Cache Invalidation (`src/storage.py`)**: Bumped default `embedding_version` to `v3_split_metadata` so cached vectors generated from pre-fix chunk boundaries are not reused.
+  - **Empirical Verification**: On the reference 9-page paper, 185 parsed elements produce 21 chunks; `"13"`, `"IV"`, and `"April 2025"` are suppressed while legitimate numeric content and reference DOIs remain.
+  - **Regression Tests**: 4 new chunker tests covering suppression, fragment detection, safe retention of non-metadata numeric runs, and cross-page non-suppression (81 tests total, all passing).
+
 ## 3. Work In Progress
-- [ ] No active code edits in progress. Evaluation Results Export feature verified and complete.
+- [ ] No active code edits in progress. Split publication metadata suppression verified and complete.
 
 ## 4. Outstanding Tasks (Next Phases)
 - [ ] **Phase 3: Grounded LLM Synthesis & Research Q&A**:

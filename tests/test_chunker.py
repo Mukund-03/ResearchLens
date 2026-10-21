@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import unittest
-from src.chunker import LayoutAwareChunker, split_text_cleanly
+from src.chunker import (
+    LayoutAwareChunker,
+    is_publication_metadata_fragment,
+    split_text_cleanly,
+)
 from src.models import (
     ChunkingConfig,
     DocumentElement,
@@ -278,6 +282,154 @@ class TestLayoutAwareChunker(unittest.TestCase):
 
         self.assertEqual(len(chunks), 1)
         self.assertEqual(chunks[0].text, "Real research paragraph discussing ESP32 microcontroller design.")
+
+    def test_split_publication_metadata_fragments_suppressed(self) -> None:
+        """Split metadata elements must be suppressed while preserving the following section body."""
+        elements = [
+            DocumentElement(
+                id="pic_placeholder",
+                element_type=ElementType.PICTURE,
+                raw_label="picture",
+                text="Figure",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="meta_13",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="13",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="meta_iv",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="IV",
+                page_no=1,
+            ),
+            # DOI is filtered individually and must not break fragment adjacency.
+            DocumentElement(
+                id="meta_doi",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="https://doi.org/10.22214/ijraset.2025.69430",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="meta_april",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="April 2025",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="sec_title",
+                element_type=ElementType.SECTION_HEADER,
+                raw_label="section_header",
+                text="IOT Based Water Quality Monitoring System using ESP32",
+                page_no=2,
+            ),
+            DocumentElement(
+                id="body_1",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Legitimate body text describing the sensor architecture.",
+                page_no=2,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0].text, "Legitimate body text describing the sensor architecture.")
+        self.assertEqual(
+            chunks[0].section_heading,
+            "IOT Based Water Quality Monitoring System using ESP32",
+        )
+        self.assertEqual(chunks[0].page_numbers, [2])
+        self.assertEqual(chunks[0].element_ids, ["body_1"])
+
+    def test_publication_metadata_fragment_detection(self) -> None:
+        """Individual metadata fragments are recognized, while normal technical text is not."""
+        for fragment in ("13", "  IV  ", "April 2025", "Apr 2025", "2025"):
+            with self.subTest(fragment=fragment):
+                self.assertTrue(is_publication_metadata_fragment(fragment))
+
+        for text in (
+            "IV. WORKING METHODOLOGY",
+            "Section 13 evaluates sensor calibration.",
+            "ESP32 microcontroller design details.",
+            "Measurements collected in April 2025 were analyzed.",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(is_publication_metadata_fragment(text))
+
+    def test_non_metadata_fragment_run_retained(self) -> None:
+        """A numeric/Roman-numeral sequence without a metadata pattern must be preserved."""
+        elements = [
+            DocumentElement(
+                id="num_13",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="13",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="roman_iv",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="IV",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="body_details",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="Additional design details for the sensor calibration stage.",
+                page_no=1,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks), 1)
+        self.assertIn("13", chunks[0].text)
+        self.assertIn("IV", chunks[0].text)
+        self.assertIn("Additional design details", chunks[0].text)
+        self.assertEqual(chunks[0].page_numbers, [1])
+
+    def test_metadata_fragments_across_pages_not_suppressed(self) -> None:
+        """Fragments on different pages must not be assembled into metadata."""
+        elements = [
+            DocumentElement(
+                id="cross_13",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="13",
+                page_no=1,
+            ),
+            DocumentElement(
+                id="cross_iv",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="IV",
+                page_no=2,
+            ),
+            DocumentElement(
+                id="cross_april",
+                element_type=ElementType.PARAGRAPH,
+                raw_label="paragraph",
+                text="April 2025",
+                page_no=2,
+            ),
+        ]
+        doc = ParsedDocument(metadata=self.meta, elements=elements)
+        chunks = self.chunker.chunk(doc)
+
+        self.assertEqual(len(chunks), 1)
+        self.assertIn("13", chunks[0].text)
+        self.assertIn("April 2025", chunks[0].text)
+        self.assertEqual(chunks[0].page_numbers, [1, 2])
 
     def test_figure_caption_deduplication(self) -> None:
         """Consecutive duplicated figure captions from the same figure must be merged into one."""

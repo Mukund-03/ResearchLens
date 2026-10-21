@@ -205,6 +205,107 @@ def is_publication_metadata(text: str) -> bool:
     return False
 
 
+_FRAGMENT_MONTH_PATTERN = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|"
+    r"Nov(?:ember)?|Dec(?:ember)?)"
+)
+
+_METADATA_FRAGMENT_PATTERN = re.compile(
+    rf"^(?:\d{{1,4}}|[IVXLCDM]{{1,6}}|{_FRAGMENT_MONTH_PATTERN}(?:\s+\d{{4}})?)$",
+    re.IGNORECASE,
+)
+
+
+def is_publication_metadata_fragment(text: str) -> bool:
+    """Return True for a short element that may be one fragment of a split metadata stamp.
+
+    Publication stamps are sometimes split by the layout engine into separate
+    elements (e.g. ``"13"``, ``"IV"``, ``"April 2025"``). Individually these do
+    not match :func:`is_publication_metadata`, so they are only suppressed when
+    adjacent fragments are assembled and jointly match a known metadata pattern.
+    """
+    normalized = " ".join((text or "").split())
+    if not normalized or len(normalized) > 40:
+        return False
+    return bool(_METADATA_FRAGMENT_PATTERN.fullmatch(normalized))
+
+
+def _element_page_no(el: DocumentElement) -> int:
+    """Return the page number for an element, falling back to its first provenance entry."""
+    return el.page_no or (el.provenance[0].page_no if el.provenance else 1)
+
+
+def find_split_publication_metadata(
+    doc: ParsedDocument,
+    max_fragments: int = 4,
+    max_run_chars: int = 120,
+) -> set[str]:
+    """Identify element IDs whose adjacent fragments jointly form publication metadata.
+
+    Only elements that are short metadata-like fragments (numbers, Roman numerals,
+    month/year tokens) participate in a run. Elements that are already filtered
+    individually (e.g. a DOI between the fragments) are treated as transparent.
+    A run is suppressed only when its joined text matches a known publication
+    metadata pattern on the same page, so legitimate technical content is retained.
+    """
+    suppressed: set[str] = set()
+    elements = doc.elements
+    total = len(elements)
+    i = 0
+
+    while i < total:
+        first = elements[i]
+        first_text = " ".join((first.text or "").split())
+        if (
+            first.element_type in (ElementType.SECTION_HEADER, ElementType.TITLE)
+            or not is_publication_metadata_fragment(first_text)
+        ):
+            i += 1
+            continue
+
+        page = _element_page_no(first)
+        run_ids = [first.id]
+        run_texts = [first_text]
+        j = i + 1
+        matched = False
+
+        while j < total and len(run_ids) < max_fragments:
+            el = elements[j]
+            if _element_page_no(el) != page:
+                break
+
+            text = " ".join((el.text or "").split())
+            if (
+                el.element_type not in (ElementType.SECTION_HEADER, ElementType.TITLE)
+                and is_publication_metadata_fragment(text)
+            ):
+                trial = " ".join(run_texts + [text])
+                if len(trial) > max_run_chars:
+                    break
+                run_ids.append(el.id)
+                run_texts.append(text)
+                if is_publication_metadata(trial):
+                    suppressed.update(run_ids)
+                    matched = True
+                    break
+                j += 1
+                continue
+
+            if text and is_publication_metadata(text):
+                # This element is dropped by the per-element filter anyway, so it
+                # is transparent when deciding whether the surrounding fragments
+                # belong to the same metadata stamp.
+                j += 1
+                continue
+
+            break
+
+        i = j + 1 if matched else i + 1
+
+    return suppressed
+
+
 def find_recurring_headers_and_footers(
     doc: ParsedDocument,
     min_page_occurrences: int = 2,
@@ -256,6 +357,7 @@ class LayoutAwareChunker(DocumentChunker):
     - Retains page numbers, section headings, document ID, and stable chunk IDs.
     - Preserves exact original text for citation and evidence display.
     - Suppresses recurring publication headers, journal stamps, and repeated footers.
+    - Suppresses split publication metadata fragments (e.g. "13", "IV", "April 2025").
     - Deduplicates consecutive figure captions and removes meaningless figure placeholders.
     - Splits oversized elements cleanly without truncation.
     """
@@ -352,6 +454,7 @@ class LayoutAwareChunker(DocumentChunker):
         acc_chars = 0
 
         recurring_headers = find_recurring_headers_and_footers(doc)
+        split_metadata_ids = find_split_publication_metadata(doc)
         last_caption_norm: Optional[str] = None
 
         def finalize_chunk() -> None:
@@ -400,13 +503,18 @@ class LayoutAwareChunker(DocumentChunker):
             acc_chars = 0
 
         for el in doc.elements:
-            # 1. Skip recurring publication headers, footers, and metadata
+            # 1. Skip split publication metadata fragments (e.g. separate
+            # "13", "IV", "April 2025" elements).
+            if el.id in split_metadata_ids:
+                continue
+
+            # 2. Skip recurring publication headers, footers, and metadata
             # This MUST happen before section header processing to prevent them
             # from overwriting legitimate section headings or prematurely finalizing chunks.
             if self._is_running_header_or_metadata(el, recurring_headers):
                 continue
 
-            # 2. Update section heading when hitting legitimate titles or headers
+            # 3. Update section heading when hitting legitimate titles or headers
             if el.element_type in (ElementType.SECTION_HEADER, ElementType.TITLE):
                 header_text = (el.text or "").strip()
                 if header_text:
@@ -420,7 +528,7 @@ class LayoutAwareChunker(DocumentChunker):
             if not text:
                 continue
 
-            # 3. Deduplicate consecutive figure captions
+            # 4. Deduplicate consecutive figure captions
             if el.element_type in (ElementType.PICTURE, ElementType.CAPTION):
                 cnorm = normalize_caption_text(text)
                 if cnorm and last_caption_norm and cnorm == last_caption_norm:
@@ -431,11 +539,9 @@ class LayoutAwareChunker(DocumentChunker):
             else:
                 last_caption_norm = None
 
-            page = el.page_no or (
-                el.provenance[0].page_no if el.provenance else 1
-            )
+            page = _element_page_no(el)
 
-            # 4. Check if this single element is oversized and must be split
+            # 5. Check if this single element is oversized and must be split
             if len(text) > max_chars:
                 # Finalize pending buffer first
                 if acc_texts:
@@ -466,7 +572,7 @@ class LayoutAwareChunker(DocumentChunker):
                     chunk_idx += 1
                 continue
 
-            # 5. Accumulate with current chunk
+            # 6. Accumulate with current chunk
             added_chars = len(text) + (2 if acc_texts else 0)
             if acc_chars + added_chars > max_chars and acc_chars >= min_chars:
                 finalize_chunk()

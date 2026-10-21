@@ -187,3 +187,22 @@ This document records significant technical decisions made during the developmen
 
 
 
+
+---
+
+## Decision 13: Same-Page Split Publication Metadata Suppression & Cache Version Bump
+
+- **Decision**: Detect journal publication stamps that the PDF layout engine splits into separate elements (e.g. `"13"`, `"IV"`, `"April 2025"`), suppress them only when same-page adjacent fragments jointly match a known metadata pattern, and bump the vector cache `embedding_version` to `v3_split_metadata`.
+- **Reason**:
+  - Docling sometimes emits a single publication stamp as several short elements: a page/issue number, a Roman numeral volume, a DOI, and a month/year.
+  - Individually, tokens such as `"13"`, `"IV"`, or `"2025"` are too ambiguous to filter safely; any per-element regex would also delete legitimate technical content.
+  - Adjacent same-page fragment runs can be assembled and validated against the existing publication metadata patterns, so suppression is evidence-based rather than heuristic per token.
+  - Elements already dropped by the per-element filter (such as the DOI between fragments) are treated as transparent, keeping the run intact.
+  - A run is only suppressed when joined text matches a metadata pattern; otherwise all fragments are retained, preserving numeric or enumeration content.
+  - Because suppression changes chunk boundaries and content, previously cached vectors are invalid for the same document; bumping `embedding_version` forces a clean re-index without requiring manual cache deletion.
+- **Alternatives Considered**:
+  - *Drop every short numeric/Roman-numeral element*: Would delete legitimate headings, figure enumerations, and numeric findings.
+  - *Filter by vertical position on page 1*: Requires geometry tuning per publisher layout and breaks on two-column papers.
+  - *Manually delete caches after the fix*: Fragile for existing users and does not invalidate automatically.
+- **Trade-offs**: Runs are capped (4 fragments / 120 characters) and page-bounded to limit false positives; very unusual metadata stamps spanning page boundaries remain unsuppressed.
+- **Revisit Conditions**: If additional publishers split metadata differently (e.g. across pages or interleaved with author affinities), extend fragment tokenization or add layout-aware signatures.
