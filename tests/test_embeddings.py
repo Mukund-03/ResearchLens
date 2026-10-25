@@ -15,6 +15,8 @@ class TestVoyageEmbeddingService(unittest.TestCase):
     """Test suite verifying Voyage AI embeddings, batching, retries, and credential security."""
 
     def setUp(self) -> None:
+        from src.embeddings import reset_global_rate_limiter
+        reset_global_rate_limiter()
         self.mock_client = MagicMock()
         self.fake_key = "pa-secret-key-1234567890"
 
@@ -285,6 +287,57 @@ class TestVoyageEmbeddingService(unittest.TestCase):
         count = service.count_tokens(["Sample scientific sentence."])
         self.assertEqual(count, 42)
         self.mock_client.count_tokens.assert_called_once()
+
+    def test_shared_global_rate_limiter_across_instances(self) -> None:
+        """Multiple VoyageEmbeddingService instances must share the same global rate limiter by default."""
+        from src.embeddings import get_global_rate_limiter, reset_global_rate_limiter
+        reset_global_rate_limiter()
+
+        service1 = VoyageEmbeddingService(api_key=self.fake_key, client=self.mock_client)
+        service2 = VoyageEmbeddingService(api_key=self.fake_key, client=self.mock_client)
+
+        self.assertIs(service1.rate_limiter, service2.rate_limiter)
+        self.assertIs(service1.rate_limiter, get_global_rate_limiter())
+
+    def test_embed_queries_batches_into_single_api_call(self) -> None:
+        """embed_queries must send multiple questions in a single batched API call and cache results."""
+        mock_result = MagicMock()
+        mock_result.embeddings = [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]]
+        self.mock_client.embed.return_value = mock_result
+
+        service = VoyageEmbeddingService(
+            api_key=self.fake_key,
+            client=self.mock_client,
+            output_dimension=2,
+        )
+
+        queries = [
+            "What is the system methodology?",
+            "What sensors are used?",
+            "What were the experimental results?",
+        ]
+        vectors = service.embed_queries(queries)
+
+        self.assertEqual(len(vectors), 3)
+        self.assertEqual(vectors[0], [0.1, 0.2])
+        self.assertEqual(vectors[1], [0.3, 0.4])
+        self.assertEqual(vectors[2], [0.5, 0.6])
+
+        # Exactly 1 API call made for all 3 queries
+        self.assertEqual(self.mock_client.embed.call_count, 1)
+        self.mock_client.embed.assert_called_once_with(
+            texts=queries,
+            model="voyage-4-large",
+            input_type="query",
+            output_dimension=2,
+            output_dtype="float",
+            truncation=False,
+        )
+
+        # Repeating any of the queries should hit cache and NOT issue another API call
+        cached_vec = service.embed_query("What sensors are used?")
+        self.assertEqual(cached_vec, [0.3, 0.4])
+        self.assertEqual(self.mock_client.embed.call_count, 1)
 
 
 if __name__ == "__main__":

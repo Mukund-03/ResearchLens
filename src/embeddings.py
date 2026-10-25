@@ -196,6 +196,29 @@ class RollingWindowRateLimiter:
             self._blocked_until = 0.0
 
 
+# Module-level centralized rolling-window rate limiter ensuring all service instances
+# across the application and Streamlit reruns share the exact same 3 RPM / 10K TPM window.
+_GLOBAL_RATE_LIMITER: Optional[RollingWindowRateLimiter] = None
+_GLOBAL_RATE_LIMITER_LOCK = threading.Lock()
+
+
+def get_global_rate_limiter(config: Optional[RateLimitConfig] = None) -> RollingWindowRateLimiter:
+    """Return the thread-safe global rolling-window rate limiter singleton."""
+    global _GLOBAL_RATE_LIMITER
+    with _GLOBAL_RATE_LIMITER_LOCK:
+        if _GLOBAL_RATE_LIMITER is None:
+            _GLOBAL_RATE_LIMITER = RollingWindowRateLimiter(config or RateLimitConfig())
+        return _GLOBAL_RATE_LIMITER
+
+
+def reset_global_rate_limiter() -> None:
+    """Reset the global rate limiter (for test suites)."""
+    global _GLOBAL_RATE_LIMITER
+    with _GLOBAL_RATE_LIMITER_LOCK:
+        if _GLOBAL_RATE_LIMITER is not None:
+            _GLOBAL_RATE_LIMITER.reset()
+
+
 class EmbeddingService(ABC):
     """Abstract interface for text embedding models."""
 
@@ -215,8 +238,16 @@ class EmbeddingService(ABC):
         query: str,
         wait_callback: Optional[Callable[[float, str], None]] = None,
     ) -> list[float]:
-        """Generate embedding vector for a search query."""
+        """Generate embedding vector for a single search query."""
         pass
+
+    def embed_queries(
+        self,
+        queries: list[str],
+        wait_callback: Optional[Callable[[float, str], None]] = None,
+    ) -> list[list[float]]:
+        """Generate embedding vectors for multiple queries, preferring batched API requests."""
+        return [self.embed_query(q, wait_callback=wait_callback) for q in queries]
 
     @abstractmethod
     def get_model_name(self) -> str:
@@ -233,7 +264,7 @@ class VoyageEmbeddingService(EmbeddingService):
     """Official Voyage AI client implementation using voyage-4-large.
 
     Enforces input_type ('document' vs 'query'), default 1024-dim output,
-    token-aware batch budgeting, rolling-window rate-limiting (3 RPM / 10K TPM),
+    token-aware batch budgeting, centralized rolling-window rate-limiting (3 RPM / 10K TPM),
     Retry-After compliance, and strict API key security.
     """
 
@@ -263,7 +294,8 @@ class VoyageEmbeddingService(EmbeddingService):
             timeout: Request timeout in seconds.
             client: Optional pre-configured voyageai.Client (useful for dependency injection in tests).
             rate_limit_config: Rate limit and batch token budget configuration.
-            rate_limiter: Shared RollingWindowRateLimiter instance (if sharing limits across services).
+            rate_limiter: Shared RollingWindowRateLimiter instance. If None, uses the centralized
+                         module-level rate limiter to ensure global 3 RPM enforcement.
         """
         self.model = model
         self.output_dimension = output_dimension
@@ -274,7 +306,8 @@ class VoyageEmbeddingService(EmbeddingService):
             max_retries=max_retries,
             backoff_factor=backoff_factor,
         )
-        self.rate_limiter = rate_limiter or RollingWindowRateLimiter(self.rate_config)
+        # Centralized rate limiter ensures all service instances share the rolling 60s limit
+        self.rate_limiter = rate_limiter or get_global_rate_limiter(self.rate_config)
 
         resolved_key = api_key or os.environ.get("VOYAGE_API_KEY")
         self._has_key = bool(resolved_key and resolved_key.strip())
@@ -547,6 +580,57 @@ class VoyageEmbeddingService(EmbeddingService):
 
         return all_embeddings
 
+    def embed_queries(
+        self,
+        queries: list[str],
+        wait_callback: Optional[Callable[[float, str], None]] = None,
+    ) -> list[list[float]]:
+        """Embed multiple queries using input_type='query', batching requests to conserve API quota.
+
+        Checks internal query cache first. For any uncached queries, batches them into the minimum
+        number of requests (subject to max_batch_tokens/max_batch_inputs) and records them into cache.
+        """
+        if not queries:
+            return []
+
+        cleaned_queries = [(q or "").strip() for q in queries]
+        for q in cleaned_queries:
+            if not q:
+                raise ValueError("Query string cannot be empty or whitespace.")
+
+        # Cache lookup
+        if not hasattr(self, "_query_cache"):
+            self._query_cache: dict[str, list[float]] = {}
+
+        results: list[Optional[list[float]]] = [self._query_cache.get(q) for q in cleaned_queries]
+
+        uncached_indices: list[int] = [i for i, r in enumerate(results) if r is None]
+        if not uncached_indices:
+            return [r for r in results if r is not None]
+
+        uncached_texts = [cleaned_queries[i] for i in uncached_indices]
+        batches = self._batch_texts(uncached_texts)
+
+        generated_embeddings: list[list[float]] = []
+        for batch in batches:
+            batch_emb = self._call_embed_with_retry(
+                texts=batch,
+                input_type="query",
+                wait_callback=wait_callback,
+            )
+            generated_embeddings.extend(batch_emb)
+
+        if len(generated_embeddings) != len(uncached_texts):
+            raise RuntimeError(
+                f"Voyage AI returned {len(generated_embeddings)} embeddings for {len(uncached_texts)} queries."
+            )
+
+        for idx, emb in zip(uncached_indices, generated_embeddings):
+            self._query_cache[cleaned_queries[idx]] = emb
+            results[idx] = emb
+
+        return [r for r in results if r is not None]
+
     def embed_query(
         self,
         query: str,
@@ -557,11 +641,7 @@ class VoyageEmbeddingService(EmbeddingService):
         if not query_text:
             raise ValueError("Query string cannot be empty or whitespace.")
 
-        embeddings = self._call_embed_with_retry(
-            texts=[query_text],
-            input_type="query",
-            wait_callback=wait_callback,
-        )
+        embeddings = self.embed_queries([query_text], wait_callback=wait_callback)
         if not embeddings or len(embeddings) == 0:
             raise RuntimeError("Voyage AI returned empty embedding for query.")
 

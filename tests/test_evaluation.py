@@ -9,12 +9,14 @@ import unittest
 
 from src.evaluation import (
     CSV_FIELDNAMES,
+    DraftEvaluationCase,
     EvaluationRecord,
     EvaluationRun,
     EvaluationStore,
+    generate_draft_evaluation_dataset,
     parse_relevance_label,
 )
-from src.models import RetrievedPassage
+from src.models import RetrievedPassage, TextChunk
 
 
 class TestEvaluationStore(unittest.TestCase):
@@ -362,6 +364,189 @@ class TestEvaluationStore(unittest.TestCase):
             self.store.add_run("doc.pdf", "doc.pdf", "", self.passages)
         with self.assertRaises(ValueError):
             self.store.add_run("doc.pdf", "doc.pdf", "query", [])
+
+    def test_label_persistence_and_restoration_across_store_restarts(self) -> None:
+        """Labels saved to EvaluationStore persist immediately to disk and survive restarts without data loss."""
+        run, _ = self.store.add_run(
+            document_id="paper.pdf",
+            document_filename="paper.pdf",
+            query_text="what is this paper about?",
+            passages=self.passages,
+        )
+
+        rec1_id = run.records[0].record_id
+        rec2_id = run.records[1].record_id
+
+        # Update labels in current store
+        self.store.update_record_label(run.run_id, rec1_id, 2)
+        self.store.update_record_label_direct(rec2_id, 1)
+
+        # Simulate fresh app startup / store instance reading from same storage directory
+        fresh_store = EvaluationStore(storage_dir=self.temp_dir.name)
+        fresh_runs = fresh_store.get_all_runs()
+
+        self.assertEqual(len(fresh_runs), 1)
+        fresh_run = fresh_runs[0]
+        self.assertEqual(fresh_run.records[0].relevance_label, 2)
+        self.assertEqual(fresh_run.records[1].relevance_label, 1)
+
+        # Verify updating to 0 and None also persists immediately
+        fresh_store.update_record_label(fresh_run.run_id, rec1_id, 0)
+        third_store = EvaluationStore(storage_dir=self.temp_dir.name)
+        self.assertEqual(third_store.get_all_runs()[0].records[0].relevance_label, 0)
+
+    def test_synthetic_draft_run_provenance_and_removal(self) -> None:
+        """Synthetic draft runs correctly record origin, expected_chunk_id, and support selective removal."""
+        run, is_new = self.store.add_run(
+            document_id="paper.pdf",
+            document_filename="paper.pdf",
+            query_text="How is AES-256 configured?",
+            passages=self.passages,
+            origin="synthetic_draft",
+            expected_chunk_id="chunk_001",
+        )
+        self.assertTrue(is_new)
+        self.assertEqual(run.origin, "synthetic_draft")
+        self.assertEqual(run.expected_chunk_id, "chunk_001")
+        self.assertEqual(run.records[0].origin, "synthetic_draft")
+        self.assertEqual(run.records[0].expected_chunk_id, "chunk_001")
+
+        # Verify persisted to disk and reloadable
+        fresh_store = EvaluationStore(storage_dir=self.temp_dir.name)
+        loaded = fresh_store.get_run(run.run_id)
+        self.assertIsNotNone(loaded)
+        self.assertEqual(loaded.origin, "synthetic_draft")
+        self.assertEqual(loaded.expected_chunk_id, "chunk_001")
+
+        # Also add a manual run
+        fresh_store.add_run(
+            document_id="paper.pdf",
+            document_filename="paper.pdf",
+            query_text="What are the limitations?",
+            passages=self.passages,
+            origin="manual",
+        )
+        self.assertEqual(len(fresh_store.get_all_runs()), 2)
+
+        # Remove only draft runs
+        removed_count = fresh_store.remove_draft_runs()
+        self.assertEqual(removed_count, 1)
+        remaining = fresh_store.get_all_runs()
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0].origin, "manual")
+
+    def test_generate_draft_evaluation_dataset(self) -> None:
+        """generate_draft_evaluation_dataset produces grounded test cases with expected chunk IDs without external APIs."""
+        chunks = [
+            TextChunk(
+                chunk_id="c_abs",
+                document_id="iot.pdf",
+                text="Abstract — In this research, an IoT-based real-time water quality monitoring system using ESP32 is proposed to measure pH, turbidity, and TDS parameters.",
+                page_no=1,
+                section_heading="ABSTRACT",
+            ),
+            TextChunk(
+                chunk_id="c_sens",
+                document_id="iot.pdf",
+                text="The turbidity sensor module is utilized for measuring the cloudiness of water. It consists of an optical transmitter and receiver operating at 5V.",
+                page_no=2,
+                section_heading="III. TURBIDITY SENSOR MODULE",
+            ),
+            TextChunk(
+                chunk_id="c_res",
+                document_id="iot.pdf",
+                text="The experimental results demonstrate that the ESP32 successfully reads sensor data every 2 seconds with an average accuracy of 98.4%.",
+                page_no=3,
+                section_heading="IV. RESULTS AND DISCUSSION",
+            ),
+            TextChunk(
+                chunk_id="c_ref",
+                document_id="iot.pdf",
+                text="[1] J. Smith, 'Water Quality Sensors', IEEE Trans., 2020.",
+                page_no=4,
+                section_heading="REFERENCES",
+            ),
+        ]
+
+        draft_cases = generate_draft_evaluation_dataset(
+            chunks=chunks,
+            document_id="iot.pdf",
+            document_filename="iot.pdf",
+            max_cases=5,
+        )
+
+        self.assertGreater(len(draft_cases), 0)
+        # References should be excluded from seed evaluation cases
+        expected_ids = [case.expected_chunk_id for case in draft_cases]
+        self.assertNotIn("c_ref", expected_ids)
+
+        # Grounded questions should be associated with expected seed chunks
+        for case in draft_cases:
+            self.assertEqual(case.document_id, "iot.pdf")
+            self.assertIn(case.expected_chunk_id, ("c_abs", "c_sens", "c_res"))
+            self.assertTrue(len(case.query_text) > 10)
+            self.assertTrue(case.query_text.endswith("?"))
+            self.assertEqual(case.generation_method, "section_grounded_local_heuristic")
+
+    def test_draft_evaluation_generation_resumption_and_deduplication(self) -> None:
+        """When draft cases are partially saved, resuming should only process pending cases without duplicates."""
+        chunks = [
+            TextChunk(
+                chunk_id="c_abs",
+                document_id="iot.pdf",
+                text="Abstract — In this research, an IoT-based real-time water quality monitoring system using ESP32 is proposed to measure pH, turbidity, and TDS parameters.",
+                page_no=1,
+                section_heading="ABSTRACT",
+            ),
+            TextChunk(
+                chunk_id="c_sens",
+                document_id="iot.pdf",
+                text="The turbidity sensor module is utilized for measuring the cloudiness of water. It consists of an optical transmitter and receiver operating at 5V.",
+                page_no=2,
+                section_heading="III. TURBIDITY SENSOR MODULE",
+            ),
+        ]
+
+        draft_cases = generate_draft_evaluation_dataset(
+            chunks=chunks,
+            document_id="iot.pdf",
+            document_filename="iot.pdf",
+            max_cases=2,
+        )
+        self.assertEqual(len(draft_cases), 2)
+
+        # Pre-save case 0
+        p1 = [
+            RetrievedPassage(
+                chunk_id="c_abs",
+                document_id="iot.pdf",
+                text="Passage text",
+                similarity_score=0.9,
+                ranking_score=0.9,
+                section_type="abstract",
+                query_intent="overview",
+                page_no=1,
+            )
+        ]
+        self.store.add_run(
+            document_id="iot.pdf",
+            document_filename="iot.pdf",
+            query_text=draft_cases[0].query_text,
+            passages=p1,
+            origin="synthetic_draft",
+            expected_chunk_id=draft_cases[0].expected_chunk_id,
+        )
+
+        # Simulate resumption filter: pending cases are only those not already saved
+        saved_queries = {
+            r.query_text.strip().lower()
+            for r in self.store.get_all_runs()
+            if r.document_id == "iot.pdf"
+        }
+        pending = [c for c in draft_cases if c.query_text.strip().lower() not in saved_queries]
+
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0].query_text, draft_cases[1].query_text)
 
 
 if __name__ == "__main__":

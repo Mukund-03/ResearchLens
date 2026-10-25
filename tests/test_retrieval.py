@@ -331,6 +331,45 @@ class TestSemanticRetrievalService(unittest.TestCase):
         self.assertTrue(self.service.is_document_ready(two_para_doc))
         self.assertIsNone(self.service.vector_store.load_partial("two_chunks.pdf", cache_key))
 
+    def test_semantic_retrieval_service_retriever_interface(self) -> None:
+        """Verify SemanticRetrievalService exposes .retriever (Retriever) and .retrieve / .retrieve_batch."""
+        self.assertTrue(hasattr(self.service, "retriever"))
+        self.assertTrue(hasattr(self.service, "retrieve"))
+        self.assertTrue(hasattr(self.service, "retrieve_batch"))
+
+        # Verify calling retrieve_batch uses batched query embeddings and does not re-embed document vectors
+        self.mock_embedding_service.embed_queries.return_value = [
+            [1.0, 0.0],
+            [0.0, 1.0],
+        ]
+
+        chunks = [
+            TextChunk(chunk_id="c1", document_id="doc.pdf", text="Passage 1", page_no=1),
+            TextChunk(chunk_id="c2", document_id="doc.pdf", text="Passage 2", page_no=2),
+        ]
+        vectors = [
+            [1.0, 0.0],
+            [0.0, 1.0],
+        ]
+
+        batch_results = self.service.retrieve_batch(
+            queries=["query 1", "query 2"],
+            chunks=chunks,
+            vectors=vectors,
+            top_k=2,
+            source_identifier="doc.pdf",
+        )
+
+        self.assertEqual(len(batch_results), 2)
+        # Query 1 is parallel to chunk 1
+        self.assertEqual(batch_results[0][0].chunk_id, "c1")
+        # Query 2 is parallel to chunk 2
+        self.assertEqual(batch_results[1][0].chunk_id, "c2")
+
+        # embed_documents was NEVER called (document embeddings reused!)
+        self.mock_embedding_service.embed_documents.assert_not_called()
+        self.mock_embedding_service.embed_queries.assert_called_once_with(["query 1", "query 2"])
+
 
 if __name__ == "__main__":
     unittest.main()

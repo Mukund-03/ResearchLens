@@ -17,9 +17,10 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import re
 from typing import Any, Optional, Union
 
-from src.models import RetrievedPassage
+from src.models import RetrievedPassage, TextChunk
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,8 @@ CSV_FIELDNAMES = [
     "ranking_score",
     "relevance_label",
     "retrieval_config",
+    "origin",
+    "expected_chunk_id",
 ]
 
 
@@ -82,6 +85,8 @@ class EvaluationRecord:
     ranking_score: float
     relevance_label: Optional[int] = None  # 2: directly relevant, 1: partially relevant, 0: irrelevant
     retrieval_config: str = ""
+    origin: str = "manual"  # "manual" vs "synthetic_draft"
+    expected_chunk_id: Optional[str] = None  # For synthetic evaluation cases
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize record to dictionary."""
@@ -103,6 +108,8 @@ class EvaluationRecord:
             "ranking_score": self.ranking_score,
             "relevance_label": self.relevance_label,
             "retrieval_config": self.retrieval_config or "",
+            "origin": self.origin or "manual",
+            "expected_chunk_id": self.expected_chunk_id or "",
         }
 
     @classmethod
@@ -129,6 +136,9 @@ class EvaluationRecord:
         except (ValueError, TypeError):
             score_float = 0.0
 
+        exp_chunk = data.get("expected_chunk_id")
+        exp_chunk_str = str(exp_chunk).strip() if exp_chunk is not None and str(exp_chunk).strip() != "" else None
+
         return cls(
             run_id=str(data.get("run_id", "")),
             record_id=str(data.get("record_id", "")),
@@ -147,6 +157,8 @@ class EvaluationRecord:
             ranking_score=score_float,
             relevance_label=parse_relevance_label(data.get("relevance_label")),
             retrieval_config=str(data.get("retrieval_config", "")),
+            origin=str(data.get("origin", "manual")),
+            expected_chunk_id=exp_chunk_str,
         )
 
     def to_csv_row(self) -> dict[str, Any]:
@@ -169,6 +181,8 @@ class EvaluationRecord:
             "ranking_score": f"{self.ranking_score:.6f}",
             "relevance_label": str(self.relevance_label) if self.relevance_label is not None else "",
             "retrieval_config": self.retrieval_config or "",
+            "origin": self.origin or "manual",
+            "expected_chunk_id": self.expected_chunk_id or "",
         }
 
 
@@ -185,6 +199,8 @@ class EvaluationRun:
     query_intent: str
     retrieval_config: str
     records: list[EvaluationRecord] = field(default_factory=list)
+    origin: str = "manual"  # "manual" vs "synthetic_draft"
+    expected_chunk_id: Optional[str] = None  # Expected chunk ID when auto-generated
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize run to dictionary."""
@@ -197,6 +213,8 @@ class EvaluationRun:
             "query_signature": self.query_signature,
             "query_intent": self.query_intent or "",
             "retrieval_config": self.retrieval_config or "",
+            "origin": self.origin or "manual",
+            "expected_chunk_id": self.expected_chunk_id or "",
             "records": [r.to_dict() for r in self.records],
         }
 
@@ -204,6 +222,8 @@ class EvaluationRun:
     def from_dict(cls, data: dict[str, Any]) -> EvaluationRun:
         """Instantiate an EvaluationRun from a dictionary."""
         raw_recs = data.get("records", [])
+        exp_chunk = data.get("expected_chunk_id")
+        exp_chunk_str = str(exp_chunk).strip() if exp_chunk is not None and str(exp_chunk).strip() != "" else None
         return cls(
             run_id=str(data.get("run_id", "")),
             timestamp=str(data.get("timestamp", "")),
@@ -213,6 +233,8 @@ class EvaluationRun:
             query_signature=str(data.get("query_signature", "")),
             query_intent=str(data.get("query_intent", "")),
             retrieval_config=str(data.get("retrieval_config", "")),
+            origin=str(data.get("origin", "manual")),
+            expected_chunk_id=exp_chunk_str,
             records=[EvaluationRecord.from_dict(r) for r in raw_recs],
         )
 
@@ -305,6 +327,8 @@ class EvaluationStore:
         passages: list[RetrievedPassage],
         retrieval_config: str = "voyage-4-large, 1024-dim, section-aware",
         query_intent: Optional[str] = None,
+        origin: str = "manual",
+        expected_chunk_id: Optional[str] = None,
     ) -> tuple[EvaluationRun, bool]:
         """Add an evaluation run with its retrieved passages.
 
@@ -361,6 +385,8 @@ class EvaluationStore:
                     ranking_score=p.similarity_score,
                     relevance_label=None,
                     retrieval_config=retrieval_config,
+                    origin=origin or "manual",
+                    expected_chunk_id=expected_chunk_id,
                 )
                 records.append(rec)
 
@@ -373,6 +399,8 @@ class EvaluationStore:
                 query_signature=signature,
                 query_intent=detected_intent or "",
                 retrieval_config=retrieval_config,
+                origin=origin or "manual",
+                expected_chunk_id=expected_chunk_id,
                 records=records,
             )
 
@@ -402,6 +430,24 @@ class EvaluationStore:
                 self._save_runs_locked(runs)
             return updated
 
+    def update_record_label_direct(self, record_id: str, label: Optional[int]) -> bool:
+        """Update the relevance label finding the record across all runs by record_id."""
+        valid_label = parse_relevance_label(label) if label is not None else None
+        with self._lock:
+            runs = self._load_runs_locked()
+            updated = False
+            for run in runs:
+                for rec in run.records:
+                    if rec.record_id == record_id:
+                        rec.relevance_label = valid_label
+                        updated = True
+                        break
+                if updated:
+                    break
+            if updated:
+                self._save_runs_locked(runs)
+            return updated
+
     def remove_run(self, run_id: str) -> bool:
         """Remove a single evaluation run by run_id."""
         with self._lock:
@@ -412,6 +458,20 @@ class EvaluationStore:
                 self._save_runs_locked(runs)
                 return True
             return False
+
+    def remove_draft_runs(self, document_id: Optional[str] = None) -> int:
+        """Remove all synthetic draft evaluation runs (optionally filtered by document_id)."""
+        with self._lock:
+            runs = self._load_runs_locked()
+            init_len = len(runs)
+            if document_id:
+                runs = [r for r in runs if not (r.origin == "synthetic_draft" and r.document_id == document_id)]
+            else:
+                runs = [r for r in runs if r.origin != "synthetic_draft"]
+            removed = init_len - len(runs)
+            if removed > 0:
+                self._save_runs_locked(runs)
+            return removed
 
     def clear_all(self) -> None:
         """Delete all evaluation runs."""
@@ -480,6 +540,8 @@ class EvaluationStore:
                             query_signature=f"csv_import_{run_id}",
                             query_intent=new_rec.query_intent,
                             retrieval_config=new_rec.retrieval_config,
+                            origin=new_rec.origin or "manual",
+                            expected_chunk_id=new_rec.expected_chunk_id,
                             records=[new_rec],
                         )
                         runs.append(new_run)
@@ -491,3 +553,152 @@ class EvaluationStore:
                 self._save_runs_locked(runs)
 
             return updated_count, new_records_count
+
+
+@dataclass
+class DraftEvaluationCase:
+    """A draft evaluation test case automatically generated from an indexed research chunk."""
+
+    document_id: str
+    document_filename: str
+    expected_chunk_id: str
+    query_text: str
+    query_intent: str
+    section_heading: str
+    section_type: str
+    page_numbers: str
+    seed_passage_text: str
+    generation_method: str = "section_grounded_local_heuristic"
+
+
+def generate_draft_evaluation_dataset(
+    chunks: list[TextChunk],
+    document_id: str,
+    document_filename: str,
+    max_cases: int = 10,
+) -> list[DraftEvaluationCase]:
+    """Generate a draft evaluation dataset from already indexed research paper chunks.
+
+    Generates queries grounded in actual section headings, key noun phrases, and
+    scientific content without calling any external APIs or incurring cost.
+
+    Each case is explicitly marked with origin="synthetic_draft" and retains
+    `expected_chunk_id` for empirical top-k retrieval evaluation.
+    """
+    if not chunks:
+        return []
+
+    from src.retrieval import classify_section_type, SectionType
+
+    cases: list[DraftEvaluationCase] = []
+    seen_queries: set[str] = set()
+
+    # Skip reference lists, headers, and very short boilerplate chunks
+    filtered_chunks: list[TextChunk] = []
+    for c in chunks:
+        sec_type = classify_section_type(c.section_heading, c.text)
+        # Avoid references and very short fragments
+        if sec_type == SectionType.REFERENCES:
+            continue
+        cleaned = c.text.strip()
+        if len(cleaned) < 120:
+            continue
+        # Avoid pure author/affiliation blocks
+        if re.search(r"\b(author[s']?|department of|university|faculty|college of)\b", cleaned[:150], re.IGNORECASE):
+            continue
+        filtered_chunks.append(c)
+
+    for chunk in filtered_chunks:
+        if len(cases) >= max_cases:
+            break
+
+        sec_heading = (chunk.section_heading or "").strip()
+        sec_type = classify_section_type(chunk.section_heading, chunk.text)
+        text = chunk.text.strip()
+
+        # Clean section heading for query phrasing
+        # E.g. "III. METHODOLOGY AND HARDWARE SETUP" -> "METHODOLOGY AND HARDWARE SETUP"
+        cleaned_heading = re.sub(r"^(\d+\.|\b[IVXLCDM]+\.|\b[A-Z]\.)\s*", "", sec_heading, flags=re.IGNORECASE).strip()
+
+        pages_str = ", ".join(str(p) for p in chunk.page_numbers) if chunk.page_numbers else (str(chunk.page_no) if chunk.page_no else "")
+
+        # Extract sentences from the chunk
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if len(s.strip()) > 30]
+
+        query = ""
+        intent = "general"
+
+        if sec_type == SectionType.ABSTRACT:
+            query = "What is the primary contribution and objective of this research paper?"
+            intent = "overview"
+
+        elif sec_type == SectionType.CONCLUSION:
+            query = "What are the main findings and conclusions presented by the authors?"
+            intent = "overview"
+
+        elif sec_type == SectionType.RESULTS:
+            # Look for specific measurement, experiment or findings
+            if cleaned_heading and len(cleaned_heading) > 4 and not re.match(r"^(results?|experiments?)$", cleaned_heading, re.IGNORECASE):
+                query = f"What were the experimental results and findings regarding {cleaned_heading}?"
+            else:
+                query = "What performance metrics and evaluation results were observed?"
+            intent = "results"
+
+        elif sec_type == SectionType.LIMITATIONS:
+            query = "What limitations, challenges, or future scope does the paper identify?"
+            intent = "limitations"
+
+        elif sec_type == SectionType.METHODOLOGY:
+            # Use specific component/methodology heading if informative
+            if cleaned_heading and len(cleaned_heading) > 4 and not re.match(r"^(methodology|system model|methods?)$", cleaned_heading, re.IGNORECASE):
+                query = f"How is {cleaned_heading} designed or implemented in the proposed system?"
+            else:
+                # Find an active verb or sentence subject
+                first_sent = sentences[0] if sentences else ""
+                match = re.search(r"\b(proposed|utilizes?|employs?|consists of|uses?|implements?)\s+([A-Za-z0-9_\-\s]{10,40})\b", first_sent, re.IGNORECASE)
+                if match:
+                    subject = match.group(2).strip().rstrip(".,")
+                    query = f"How does the system implement {subject}?"
+                else:
+                    query = "How is the proposed approach designed and implemented?"
+            intent = "methodology"
+
+        elif sec_type == SectionType.INTRODUCTION:
+            # Look for problem statement or motivation
+            query = "What problem or background motivation does this study address?"
+            intent = "overview"
+
+        else:
+            # Section type OTHER, but informative heading
+            if cleaned_heading and len(cleaned_heading) > 4:
+                query = f"What does the paper explain about {cleaned_heading}?"
+                intent = "general"
+            elif sentences:
+                # Extract first meaningful subject
+                first_sent = sentences[0]
+                match = re.search(r"\b([A-Z][a-z]+(?:\s+[a-z]+){1,3})\s+(is|are|was|were|can be|has been)\b", first_sent)
+                if match:
+                    topic = match.group(1)
+                    query = f"What role does {topic} play in the study?"
+                    intent = "general"
+
+        if not query or query in seen_queries:
+            continue
+
+        seen_queries.add(query)
+        cases.append(
+            DraftEvaluationCase(
+                document_id=document_id,
+                document_filename=document_filename,
+                expected_chunk_id=chunk.chunk_id,
+                query_text=query,
+                query_intent=intent,
+                section_heading=sec_heading,
+                section_type=sec_type.value if hasattr(sec_type, "value") else str(sec_type),
+                page_numbers=pages_str,
+                seed_passage_text=text,
+                generation_method="section_grounded_local_heuristic",
+            )
+        )
+
+    return cases

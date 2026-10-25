@@ -380,3 +380,80 @@ class RetrievedPassage:
             metadata=data.get("metadata", {}),
         )
 
+
+@dataclass
+class GroundedCitation:
+    """A citation reference linking an answer claim to a retrieved evidence passage.
+
+    Uses application-side metadata to guarantee provenance and citation integrity,
+    rather than page numbers or citations invented by the generative model.
+    """
+
+    citation_id: int
+    passage: RetrievedPassage
+    page_numbers: list[int] = field(default_factory=list)
+    section_heading: Optional[str] = None
+    chunk_id: str = ""
+    relevance_score: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Populate application-side citation metadata from the source passage if omitted."""
+        if not self.page_numbers and self.passage:
+            self.page_numbers = list(self.passage.page_numbers) if self.passage.page_numbers else ([self.passage.page_no] if self.passage.page_no else [])
+        if self.section_heading is None and self.passage:
+            self.section_heading = self.passage.section_heading
+        if not self.chunk_id and self.passage:
+            self.chunk_id = self.passage.chunk_id
+        if self.relevance_score == 0.0 and self.passage:
+            self.relevance_score = self.passage.similarity_score
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize citation to dictionary."""
+        return {
+            "citation_id": self.citation_id,
+            "passage": self.passage.to_dict(),
+            "page_numbers": self.page_numbers,
+            "section_heading": self.section_heading,
+            "chunk_id": self.chunk_id,
+            "relevance_score": self.relevance_score,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> GroundedCitation:
+        """Instantiate a GroundedCitation from a dictionary."""
+        return cls(
+            citation_id=int(data["citation_id"]),
+            passage=RetrievedPassage.from_dict(data["passage"]),
+            page_numbers=data.get("page_numbers", []),
+            section_heading=data.get("section_heading"),
+            chunk_id=data.get("chunk_id", ""),
+            relevance_score=float(data.get("relevance_score", 0.0)),
+        )
+
+
+@dataclass
+class GeneratedAnswer:
+    """A grounded answer synthesized from retrieved research paper passages."""
+
+    question: str
+    answer_text: str
+    citations: list[GroundedCitation] = field(default_factory=list)
+    retrieved_passages: list[RetrievedPassage] = field(default_factory=list)
+    model: str = ""
+    invalid_citations: list[str] = field(default_factory=list)
+    finish_reason: Optional[str] = None
+    is_insufficient_evidence: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize generated answer to dictionary."""
+        return {
+            "question": self.question,
+            "answer_text": self.answer_text,
+            "citations": [c.to_dict() for c in self.citations],
+            "retrieved_passages": [p.to_dict() for p in self.retrieved_passages],
+            "model": self.model,
+            "invalid_citations": self.invalid_citations,
+            "finish_reason": self.finish_reason,
+            "is_insufficient_evidence": self.is_insufficient_evidence,
+        }
+

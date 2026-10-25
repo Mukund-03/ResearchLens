@@ -9,6 +9,7 @@ from src.models import (
     ElementType,
     PageInfo,
     ParsedDocument,
+    RetrievedPassage,
 )
 
 
@@ -153,6 +154,52 @@ class TestModels(unittest.TestCase):
         self.assertEqual(restored.ranking_score, 0.85)
         self.assertEqual(restored.section_type, "abstract")
         self.assertEqual(restored.query_intent, "overview")
+
+    def test_grounded_citation_and_generated_answer(self):
+        """Verify GroundedCitation and GeneratedAnswer construction, serialization, and deserialization."""
+        from src.models import GeneratedAnswer, GroundedCitation
+
+        passage = RetrievedPassage(
+            chunk_id="chunk_42",
+            document_id="paper.pdf",
+            text="AES-256 is selected for payload encryption.",
+            similarity_score=0.92,
+            page_no=2,
+            page_numbers=[2],
+            section_heading="Methodology",
+        )
+
+        citation = GroundedCitation(
+            citation_id=1,
+            passage=passage,
+        )
+        self.assertEqual(citation.citation_id, 1)
+        self.assertEqual(citation.page_numbers, [2])
+        self.assertEqual(citation.section_heading, "Methodology")
+        self.assertEqual(citation.chunk_id, "chunk_42")
+        self.assertEqual(citation.relevance_score, 0.92)
+
+        cit_dict = citation.to_dict()
+        restored_cit = GroundedCitation.from_dict(cit_dict)
+        self.assertEqual(restored_cit.citation_id, 1)
+        self.assertEqual(restored_cit.chunk_id, "chunk_42")
+        self.assertEqual(restored_cit.relevance_score, 0.92)
+
+        answer = GeneratedAnswer(
+            question="What cipher is used?",
+            answer_text="AES-256 is used [1].",
+            citations=[citation],
+            retrieved_passages=[passage],
+            model="llama-3.3-70b-versatile",
+            invalid_citations=[],
+            finish_reason="stop",
+            is_insufficient_evidence=False,
+        )
+        ans_dict = answer.to_dict()
+        self.assertEqual(ans_dict["question"], "What cipher is used?")
+        self.assertEqual(len(ans_dict["citations"]), 1)
+        self.assertEqual(ans_dict["model"], "llama-3.3-70b-versatile")
+        self.assertFalse(ans_dict["is_insufficient_evidence"])
 
 
 if __name__ == "__main__":

@@ -16,11 +16,23 @@ from src.models import (
     DocumentElement,
     DocumentMetadata,
     ElementType,
+    GeneratedAnswer,
+    GroundedCitation,
     ParsedDocument,
     RetrievedPassage,
 )
 from src.embeddings import VoyageEmbeddingService
-from src.evaluation import EvaluationStore
+from src.evaluation import (
+    DraftEvaluationCase,
+    EvaluationStore,
+    generate_draft_evaluation_dataset,
+)
+from src.generation import (
+    DEFAULT_GROQ_MODEL,
+    FALLBACK_GROQ_MODEL,
+    GenerationService,
+    GroqAPIKeyMissingError,
+)
 from src.retrieval import SemanticRetrievalService
 from src.ui.styles import RESEARCHLENS_CSS
 
@@ -406,7 +418,7 @@ def render_evidence_retrieval_tab(
     if not api_key:
         st.warning(
             "⚠️ **Voyage API Key Missing**: Semantic retrieval requires `VOYAGE_API_KEY`. "
-            "Please add `VOYAGE_API_KEY=your_key` to `.env` or sidebar credentials."
+            "Please configure `VOYAGE_API_KEY` in your local `.env` file or environment variables."
         )
 
     if not is_ready:
@@ -546,6 +558,199 @@ def render_evidence_retrieval_tab(
                 })
 
 
+def render_rag_qa_tab(
+    doc: ParsedDocument,
+    retrieval_service: Optional[SemanticRetrievalService] = None,
+    generation_service: Optional[GenerationService] = None,
+) -> None:
+    """Render the grounded Question & Answering (RAG) interface powered by Groq and Voyage AI."""
+    st.markdown("### Research Paper Q&A")
+    st.caption(
+        "Ask research questions about the uploaded paper. Answers are synthesized strictly from "
+        "retrieved evidence passages and cited with verified document provenance."
+    )
+
+    r_service = retrieval_service or SemanticRetrievalService(embedding_service=VoyageEmbeddingService())
+    is_ready = r_service.is_document_ready(doc)
+
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+
+    if not groq_key:
+        st.warning(
+            "Groq API key not found in environment (`GROQ_API_KEY`). "
+            "Please configure `GROQ_API_KEY` in your local `.env` file to enable question answering."
+        )
+
+    if not is_ready:
+        st.info(
+            "Document indexing is in progress or incomplete. "
+            "Question answering will be enabled once indexing completes."
+        )
+
+    # Question input
+    question = st.text_input(
+        "Research Question:",
+        placeholder="e.g., What algorithms are proposed and how were they evaluated?",
+        key="rag_query_input",
+        disabled=not is_ready,
+    )
+
+    # Control bar: Model, Top-K, and Submit
+    col_model, col_k, col_btn = st.columns([3, 2, 2])
+    with col_model:
+        selected_model = st.selectbox(
+            "Model",
+            options=[DEFAULT_GROQ_MODEL, FALLBACK_GROQ_MODEL],
+            index=0,
+            key="rag_model_select",
+            help="Groq LLM model used for grounded answer generation.",
+        )
+    with col_k:
+        top_k = st.number_input(
+            "Evidence Chunks",
+            min_value=1,
+            max_value=10,
+            value=5,
+            step=1,
+            key="rag_top_k_input",
+            disabled=not is_ready,
+        )
+    with col_btn:
+        st.markdown("<div style='height: 1.7rem;'></div>", unsafe_allow_html=True)
+        ask_clicked = st.button(
+            "Ask Question",
+            type="primary",
+            use_container_width=True,
+            disabled=not is_ready or not groq_key,
+            key="rag_submit_btn",
+        )
+
+    # Session state management
+    if "last_rag_answer" not in st.session_state:
+        st.session_state.last_rag_answer = None
+    if "last_rag_doc" not in st.session_state:
+        st.session_state.last_rag_doc = None
+    if "last_rag_q" not in st.session_state:
+        st.session_state.last_rag_q = ""
+
+    if ask_clicked:
+        if not question or not question.strip():
+            st.warning("Please enter a question to ask.")
+            return
+
+        g_service = generation_service or GenerationService(
+            api_key=groq_key,
+            model=selected_model,
+        )
+
+        try:
+            with st.spinner("Retrieving evidence passages and synthesizing grounded answer..."):
+                answer = g_service.ask_document(
+                    question=question.strip(),
+                    doc=doc,
+                    retrieval_service=r_service,
+                    top_k=int(top_k),
+                )
+                st.session_state.last_rag_answer = answer
+                st.session_state.last_rag_doc = doc.metadata.filename
+                st.session_state.last_rag_q = question.strip()
+        except Exception as exc:
+            st.error(f"Answer Generation Failed: {exc}")
+            return
+
+    # Render previous or newly generated answer
+    if (
+        st.session_state.last_rag_answer is not None
+        and st.session_state.last_rag_doc == doc.metadata.filename
+    ):
+        answer: GeneratedAnswer = st.session_state.last_rag_answer
+        last_q = st.session_state.get("last_rag_q", "")
+
+        st.markdown("---")
+        st.markdown(f"#### Answer for: *\"{last_q}\"*")
+
+        if answer.is_insufficient_evidence:
+            st.warning(
+                "Insufficient Evidence in Document: The retrieved passages do not contain "
+                "sufficient information to answer this question. The model refused to extrapolate without direct evidence."
+            )
+
+        # Meta tags bar
+        model_badge = f'<span class="elem-tag tag-meta-model">Model: {answer.model}</span>'
+        evidence_badge = f'<span class="elem-tag tag-section">{len(answer.retrieved_passages)} Passages Retrieved</span>'
+        citations_badge = f'<span class="elem-tag tag-citation">{len(answer.citations)} Verified Citations</span>'
+
+        # Formatted Answer Box (plain text, clean typography)
+        st.markdown(
+            f"""
+            <div class="rag-answer-box">
+                <div style="margin-bottom: 0.75rem;">{model_badge}{evidence_badge}{citations_badge}</div>
+                <div class="rag-answer-text">{answer.answer_text}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # Citations Section
+        if answer.citations:
+            st.markdown("##### Grounded Evidence Citations")
+            for citation in answer.citations:
+                p = citation.passage
+                pages_str = ", ".join(str(pg) for pg in citation.page_numbers) if citation.page_numbers else str(citation.passage.page_no or "Unknown")
+                sec_str = citation.section_heading or "Document Body"
+                sim_str = f"{citation.relevance_score:.4f}"
+
+                st.markdown(
+                    f"""
+                    <div class="citation-card">
+                        <div class="citation-card-header">
+                            <div>
+                                <span class="elem-tag tag-citation">Citation [{citation.citation_id}]</span>
+                                <span class="elem-tag tag-page">Page {pages_str}</span>
+                                <span class="elem-tag tag-section">{sec_str}</span>
+                            </div>
+                            <span class="elem-tag tag-score">Cosine: {sim_str}</span>
+                        </div>
+                        <div class="citation-card-text">{p.text}</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+        # Citation anomaly alert if any unmapped citations occurred
+        if answer.invalid_citations:
+            st.warning(
+                f"Citation Anomaly Detected: The generated text referenced {', '.join(answer.invalid_citations)}, "
+                "which did not correspond to any retrieved evidence passage. These markers were rejected from verified citations."
+            )
+
+        # Collapsible inspection of all retrieved passages
+        with st.expander(f"Inspect All {len(answer.retrieved_passages)} Retrieved Evidence Chunks"):
+            for idx, p in enumerate(answer.retrieved_passages, start=1):
+                p_pages = ", ".join(str(pg) for pg in p.page_numbers) if p.page_numbers else str(p.page_no or "?")
+                st.markdown(
+                    f"**Evidence [{idx}]** — Page {p_pages} | {p.section_heading or 'Document Body'} "
+                    f"*(Similarity: {p.similarity_score:.4f})*"
+                )
+                st.text(p.text)
+                st.divider()
+
+
+def _on_relevance_label_changed(run_id: str, record_id: str, widget_key: str) -> None:
+    """Callback fired immediately upon selectbox change, persisting label to local storage."""
+    chosen = st.session_state.get(widget_key, "Unlabeled")
+    new_val: Optional[int] = None
+    if chosen.startswith("2"):
+        new_val = 2
+    elif chosen.startswith("1"):
+        new_val = 1
+    elif chosen.startswith("0"):
+        new_val = 0
+
+    eval_store = EvaluationStore()
+    eval_store.update_record_label(run_id, record_id, new_val)
+
+
 def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
     """Render the retrieval evaluation interface.
 
@@ -554,8 +759,8 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
     """
     st.markdown("### 🧪 Retrieval Quality Evaluation")
     st.caption(
-        "Persist and review retrieval query runs across research papers, assign ground-truth relevance labels, "
-        "and export standardized CSV data for offline metrics calculation."
+        "Review retrieval query runs, assign ground-truth relevance labels (0 = Irrelevant, 1 = Supporting Context, 2 = Direct Answer), "
+        "and automatically evaluate evidence retrieval."
     )
 
     eval_store = EvaluationStore()
@@ -568,6 +773,13 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
         sum(1 for rec in r.records if rec.relevance_label is not None)
         for r in all_runs
     )
+    unlabeled_records = total_records - labeled_records
+
+    fully_labeled_runs = sum(
+        1 for r in all_runs if r.records and all(rec.relevance_label is not None for rec in r.records)
+    )
+    unlabeled_runs = total_runs - fully_labeled_runs
+
     relevant_2 = sum(
         sum(1 for rec in r.records if rec.relevance_label == 2)
         for r in all_runs
@@ -587,8 +799,8 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
         st.markdown(
             f"""
             <div class="metric-box">
-                <div class="metric-number">{total_runs}</div>
-                <div class="metric-label">Evaluation Runs</div>
+                <div class="metric-number">{fully_labeled_runs} / {total_runs}</div>
+                <div class="metric-label">Questions Fully Labeled</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -597,8 +809,8 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
         st.markdown(
             f"""
             <div class="metric-box">
-                <div class="metric-number">{total_records}</div>
-                <div class="metric-label">Total Passages</div>
+                <div class="metric-number">{labeled_records} / {total_records}</div>
+                <div class="metric-label">Passages Labeled</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -607,8 +819,8 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
         st.markdown(
             f"""
             <div class="metric-box">
-                <div class="metric-number">{labeled_records} / {total_records}</div>
-                <div class="metric-label">Labeled Passages</div>
+                <div class="metric-number" style="color: {'#b91c1c' if unlabeled_records > 0 else '#047857'};">{unlabeled_records}</div>
+                <div class="metric-label">Passages Remaining</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -617,8 +829,8 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
         st.markdown(
             f"""
             <div class="metric-box">
-                <div class="metric-number">{relevant_2} <span style="font-size:0.9rem; font-weight:400; color:#047857;">(Rel)</span> / {irrelevant_0} <span style="font-size:0.9rem; font-weight:400; color:#b91c1c;">(Irr)</span></div>
-                <div class="metric-label">2-Direct / 0-Irrel</div>
+                <div class="metric-number">{relevant_2} <span style="font-size:0.85rem; font-weight:400; color:#047857;">(Rel)</span> / {partially_1} <span style="font-size:0.85rem; font-weight:400; color:#d97706;">(Part)</span> / {irrelevant_0} <span style="font-size:0.85rem; font-weight:400; color:#b91c1c;">(Irr)</span></div>
+                <div class="metric-label">Label Breakdown (2 / 1 / 0)</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -626,7 +838,151 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
 
     st.markdown("<div style='height: 0.8rem;'></div>", unsafe_allow_html=True)
 
-    # 2. Action Bar: Export CSV, Import CSV, Clear All
+    # 2. Automated Draft Dataset Generator (Section 3)
+    with st.expander("🤖 Draft Evaluation Dataset Generator (Automated & Grounded)", expanded=False):
+        st.markdown(
+            "Automatically generate draft test cases from already indexed paper chunks without calling "
+            "external APIs or incurring cost. Each case is generated from genuine paper content and "
+            "records the expected source chunk ID for Top-5 retrieval verification."
+        )
+
+        doc_for_gen = current_doc
+        if doc_for_gen is None and st.session_state.get("current_doc") is not None:
+            doc_for_gen = st.session_state.current_doc
+
+        if doc_for_gen is None:
+            st.info("ℹ️ Upload a research paper or load the demo paper to generate a draft evaluation dataset from its chunks.")
+        else:
+            retrieval_service = SemanticRetrievalService(embedding_service=VoyageEmbeddingService())
+            doc_id = doc_for_gen.metadata.filename or "document.pdf"
+            cache_key = retrieval_service.get_cache_key(doc_for_gen)
+            cached_data = retrieval_service.vector_store.load(doc_id, cache_key)
+
+            if cached_data is None:
+                st.warning("⚠️ This document is not indexed yet. Please wait for indexing to finish or visit the **🎯 Find Evidence** tab.")
+            else:
+                chunks, vectors, _ = cached_data
+                col_g1, col_g2 = st.columns([3, 2])
+                with col_g1:
+                    max_gen_count = st.slider("Maximum draft cases to generate:", min_value=3, max_value=20, value=6, key="slider_max_cases")
+                with col_g2:
+                    st.write("")
+                    st.write("")
+                    btn_generate = st.button("⚡ Generate & Index Draft Test Cases", type="primary", use_container_width=True)
+
+                if btn_generate:
+                    with st.spinner(f"Generating draft evaluation queries for '{doc_id}'..."):
+                        draft_cases = generate_draft_evaluation_dataset(
+                            chunks=chunks,
+                            document_id=doc_id,
+                            document_filename=doc_id,
+                            max_cases=max_gen_count,
+                        )
+
+                    if not draft_cases:
+                        st.warning("Could not generate draft queries from the current document chunks.")
+                    else:
+                        # 1. Filter out already-generated draft cases to allow safe resumption and avoid redundant work
+                        all_saved_runs = eval_store.get_all_runs()
+                        existing_queries = {
+                            r.query_text.strip().lower()
+                            for r in all_saved_runs
+                            if r.document_id == doc_id
+                        }
+
+                        pending_cases = [
+                            c for c in draft_cases
+                            if c.query_text.strip().lower() not in existing_queries
+                        ]
+                        already_done_cases = [
+                            c for c in draft_cases
+                            if c.query_text.strip().lower() in existing_queries
+                        ]
+
+                        created_count = 0
+                        skipped_count = len(already_done_cases)
+                        top5_matches = 0
+
+                        # Calculate matches for already completed cases if present
+                        for done_case in already_done_cases:
+                            for r in all_saved_runs:
+                                if r.document_id == doc_id and r.query_text.strip().lower() == done_case.query_text.strip().lower():
+                                    if any(rec.chunk_id == done_case.expected_chunk_id for rec in r.records):
+                                        top5_matches += 1
+                                    break
+
+                        if not pending_cases:
+                            st.info(f"ℹ️ All {len(draft_cases)} draft cases have already been generated and indexed.")
+                        else:
+                            # 2. Batch retrieve evidence passages using existing document vectors
+                            # Batching embeds all pending queries in one single API request (conserving 3 RPM quota)
+                            queries_to_embed = [c.query_text for c in pending_cases]
+                            progress_bar = st.progress(0, text=f"Embedding and retrieving {len(pending_cases)} draft queries (batched)...")
+
+                            try:
+                                batch_results = retrieval_service.retriever.retrieve_batch(
+                                    queries=queries_to_embed,
+                                    chunks=chunks,
+                                    vectors=vectors,
+                                    top_k=5,
+                                    source_identifier=doc_id,
+                                )
+
+                                for i, (case, passages) in enumerate(zip(pending_cases, batch_results)):
+                                    progress_bar.progress(
+                                        (i + 1) / len(pending_cases),
+                                        text=f"Persisting evaluation case {i + 1}/{len(pending_cases)}: \"{case.query_text[:40]}...\""
+                                    )
+                                    if passages:
+                                        _, is_new = eval_store.add_run(
+                                            document_id=case.document_id,
+                                            document_filename=case.document_filename,
+                                            query_text=case.query_text,
+                                            passages=passages,
+                                            query_intent=case.query_intent,
+                                            origin="synthetic_draft",
+                                            expected_chunk_id=case.expected_chunk_id,
+                                        )
+                                        if is_new:
+                                            created_count += 1
+                                        else:
+                                            skipped_count += 1
+
+                                        if any(p.chunk_id == case.expected_chunk_id for p in passages):
+                                            top5_matches += 1
+
+                            except Exception as exc:
+                                logger.error("Draft evaluation generation failed partway: %s", exc)
+                                st.error(
+                                    f"⚠️ Generation stopped due to an error: {exc}. "
+                                    f"Any cases completed prior to this error ({created_count} new) have been safely preserved. "
+                                    "You can click 'Generate & Index Draft Test Cases' again to safely resume."
+                                )
+                            finally:
+                                progress_bar.empty()
+
+                        total_cases_evaluated = len(draft_cases)
+                        match_pct = (top5_matches / total_cases_evaluated) * 100 if total_cases_evaluated else 0
+                        st.success(
+                            f"✅ Processed draft evaluation cases: **{created_count}** newly created, **{skipped_count}** existing/skipped. "
+                            f"Top-5 Recall on expected seed chunks: **{top5_matches}/{total_cases_evaluated} ({match_pct:.0f}%)**."
+                        )
+                        st.rerun()
+
+        # Option to clear synthetic draft runs
+        draft_count = sum(1 for r in all_runs if r.origin == "synthetic_draft")
+        if draft_count > 0:
+            st.markdown("---")
+            col_d1, col_d2 = st.columns([3, 2])
+            with col_d1:
+                st.caption(f"Currently managing **{draft_count}** draft evaluation runs.")
+            with col_d2:
+                if st.button("🗑️ Remove Only Draft Runs", type="secondary", use_container_width=True):
+                    removed = eval_store.remove_draft_runs()
+                    st.toast(f"Removed {removed} draft evaluation run(s).", icon="🗑️")
+                    st.rerun()
+
+    # 3. Action Bar: Export CSV, Import CSV, Clear All
     col_exp, col_imp, col_clear = st.columns([2, 2, 1])
     with col_exp:
         if total_records > 0:
@@ -657,7 +1013,7 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
     if show_import:
         st.info(
             "Upload an edited evaluation CSV to sync updated `relevance_label` values. "
-            "Passage texts and query metadata will be safely preserved."
+            "Passage texts, metadata, and origin information will be safely preserved."
         )
         uploaded_csv = st.file_uploader(
             "Choose CSV file",
@@ -674,136 +1030,199 @@ def render_evaluation_tab(current_doc: Optional[ParsedDocument] = None) -> None:
 
     st.markdown("---")
 
-    # 3. Runs History & Labeling
+    # 4. Runs History & Labeling Interface
     if total_runs == 0:
         st.info(
             "ℹ️ **No evaluation runs saved yet.**\n\n"
             "To build an evaluation set:\n"
-            "1. Navigate to the **🎯 Find Evidence** tab.\n"
-            "2. Submit any research query.\n"
-            "3. Click **➕ Add to Evaluation Set** above the retrieved passages.\n"
-            "4. Return here to inspect passages and assign relevance labels (0 = Irrelevant, 1 = Partially Relevant, 2 = Directly Relevant)."
+            "1. Use the **🤖 Draft Evaluation Dataset Generator** above to auto-create test cases from indexed chunks.\n"
+            "2. Or submit research questions in **🎯 Find Evidence** and click **➕ Add to Evaluation Set**."
         )
         return
 
     # Filter controls
-    col_f1, col_f2 = st.columns([2, 2])
+    col_f1, col_f2, col_f3 = st.columns([2, 2, 2])
     with col_f1:
         doc_filter_options = ["All Documents"] + sorted(list(set(r.document_filename for r in all_runs)))
-        selected_doc = st.selectbox("Filter by Document:", options=doc_filter_options)
+        selected_doc = st.selectbox("Filter by Document:", options=doc_filter_options, key="eval_filter_doc")
     with col_f2:
-        status_filter_options = ["All Runs", "Runs with Unlabeled Passages", "Fully Labeled Runs"]
-        selected_status = st.selectbox("Filter by Status:", options=status_filter_options)
+        status_filter_options = ["All Questions", "Questions with Unlabeled Passages", "Fully Labeled Questions"]
+        selected_status = st.selectbox("Filter by Status:", options=status_filter_options, key="eval_filter_status")
+    with col_f3:
+        origin_filter_options = ["All Origins", "Manual Only", "Draft (Auto-Generated) Only"]
+        selected_origin = st.selectbox("Filter by Origin:", options=origin_filter_options, key="eval_filter_origin")
 
     # Filter runs
     filtered_runs = all_runs
     if selected_doc != "All Documents":
         filtered_runs = [r for r in filtered_runs if r.document_filename == selected_doc]
 
-    if selected_status == "Runs with Unlabeled Passages":
+    if selected_status == "Questions with Unlabeled Passages":
         filtered_runs = [r for r in filtered_runs if any(rec.relevance_label is None for rec in r.records)]
-    elif selected_status == "Fully Labeled Runs":
+    elif selected_status == "Fully Labeled Questions":
         filtered_runs = [r for r in filtered_runs if all(rec.relevance_label is not None for rec in r.records)]
 
-    st.markdown(f"#### Evaluation History ({len(filtered_runs)} run(s) shown)")
+    if selected_origin == "Manual Only":
+        filtered_runs = [r for r in filtered_runs if r.origin != "synthetic_draft"]
+    elif selected_origin == "Draft (Auto-Generated) Only":
+        filtered_runs = [r for r in filtered_runs if r.origin == "synthetic_draft"]
 
-    for run_idx, run in enumerate(filtered_runs):
-        run_labeled = sum(1 for rec in run.records if rec.relevance_label is not None)
-        run_total = len(run.records)
-        status_tag = f"✅ {run_labeled}/{run_total} Labeled" if run_labeled == run_total else f"⏳ {run_labeled}/{run_total} Labeled"
+    if not filtered_runs:
+        st.info("No evaluation runs match the selected filters.")
+        return
 
-        expander_title = (
-            f"Run #{run_idx + 1}: \"{run.query_text}\" • {run.document_filename} ({status_tag})"
+    # Build options for question selector
+    run_options_map: dict[str, EvaluationRun] = {}
+    display_options: list[str] = []
+
+    for idx, r in enumerate(filtered_runs, start=1):
+        r_labeled = sum(1 for rec in r.records if rec.relevance_label is not None)
+        r_total = len(r.records)
+        status_symbol = "✅" if r_labeled == r_total else "⏳"
+        origin_tag = "[Draft]" if r.origin == "synthetic_draft" else "[Manual]"
+        label_text = f"#{idx} {status_symbol} {origin_tag} {r.query_text} ({r.document_filename})"
+        display_options.append(label_text)
+        run_options_map[label_text] = r
+
+    # Keep selected question in session state
+    if "eval_selected_run_id" not in st.session_state:
+        st.session_state.eval_selected_run_id = filtered_runs[0].run_id
+
+    # Determine default index
+    default_index = 0
+    for i, opt in enumerate(display_options):
+        if run_options_map[opt].run_id == st.session_state.eval_selected_run_id:
+            default_index = i
+            break
+
+    st.markdown("#### Select Question to Review & Label")
+    chosen_label = st.selectbox(
+        "Active Evaluation Question:",
+        options=display_options,
+        index=default_index,
+        key="eval_active_question_selector",
+        label_visibility="collapsed",
+    )
+
+    selected_run = run_options_map[chosen_label]
+    st.session_state.eval_selected_run_id = selected_run.run_id
+
+    # Run Header Details
+    col_run_info, col_run_del = st.columns([5, 1])
+    with col_run_info:
+        run_labeled_count = sum(1 for rec in selected_run.records if rec.relevance_label is not None)
+        run_total_count = len(selected_run.records)
+        origin_badge = '<span class="elem-tag" style="background: rgba(245, 158, 11, 0.15); color: #d97706; font-weight: 600;">🤖 DRAFT / AUTO-GENERATED</span>' if selected_run.origin == "synthetic_draft" else '<span class="elem-tag" style="background: rgba(16, 185, 129, 0.15); color: #059669; font-weight: 600;">👤 MANUAL QUERY</span>'
+
+        st.markdown(
+            f"""
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.8rem 1rem; margin-top: 0.5rem; margin-bottom: 0.8rem;">
+                <div style="font-size: 1.15rem; font-weight: 600; color: #1e293b; margin-bottom: 0.3rem;">
+                    "{selected_run.query_text}"
+                </div>
+                <div>
+                    {origin_badge}
+                    <span class="elem-tag tag-page">📄 {selected_run.document_filename}</span>
+                    <span class="elem-tag tag-section">🎯 Intent: {selected_run.query_intent or 'General'}</span>
+                    <span class="elem-tag" style="background: rgba(99, 102, 241, 0.1); color: #4f46e5; font-weight: 600;">
+                        {'✅ Fully Labeled' if run_labeled_count == run_total_count else f'⏳ {run_labeled_count}/{run_total_count} Passages Labeled'}
+                    </span>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
-        with st.expander(expander_title, expanded=(run_idx == 0)):
-            col_info, col_del = st.columns([4, 1])
-            with col_info:
-                st.markdown(
-                    f"**Run ID**: `{run.run_id}` • **Timestamp**: `{run.timestamp[:19]}` • "
-                    f"**Intent**: `{run.query_intent or 'General'}` • **Config**: `{run.retrieval_config}`"
-                )
-            with col_del:
-                if st.button("🗑️ Remove Run", key=f"del_run_btn_{run.run_id}", type="secondary", use_container_width=True):
-                    eval_store.remove_run(run.run_id)
-                    st.toast(f"Removed run {run.run_id}", icon="🗑️")
-                    st.rerun()
+        if selected_run.origin == "synthetic_draft" and selected_run.expected_chunk_id:
+            expected_found = any(rec.chunk_id == selected_run.expected_chunk_id for rec in selected_run.records)
+            expected_rank = next((rec.rank for rec in selected_run.records if rec.chunk_id == selected_run.expected_chunk_id), None)
+            if expected_found:
+                st.info(f"🎯 **Expected Seed Evidence Chunk**: `{selected_run.expected_chunk_id}` retrieved at **Rank #{expected_rank}**.")
+            else:
+                st.warning(f"⚠️ **Expected Seed Evidence Chunk**: `{selected_run.expected_chunk_id}` was **not retrieved in Top-5**.")
 
-            st.markdown("<div style='height: 0.3rem;'></div>", unsafe_allow_html=True)
+    with col_run_del:
+        st.write("")
+        st.write("")
+        if st.button("🗑️ Remove", key=f"del_selected_run_{selected_run.run_id}", type="secondary", use_container_width=True):
+            eval_store.remove_run(selected_run.run_id)
+            st.session_state.eval_selected_run_id = None
+            st.toast(f"Removed run {selected_run.run_id}", icon="🗑️")
+            st.rerun()
 
-            for rec in run.records:
-                # Relevance label badge styling
-                if rec.relevance_label == 2:
-                    label_badge = '<span class="elem-tag tag-relevant">★ 2: DIRECTLY RELEVANT</span>'
-                elif rec.relevance_label == 1:
-                    label_badge = '<span class="elem-tag tag-partially-relevant">▲ 1: PARTIALLY RELEVANT</span>'
-                elif rec.relevance_label == 0:
-                    label_badge = '<span class="elem-tag tag-irrelevant">✕ 0: IRRELEVANT</span>'
-                else:
-                    label_badge = '<span class="elem-tag tag-unlabeled">○ UNLABELED</span>'
+    # Stable 5 Retrieved Chunks Layout
+    st.markdown("##### Retrieved Evidence Passages (Top 5)")
 
-                score_info = f"Score: {rec.ranking_score:.4f}"
-                if rec.raw_similarity is not None and abs(rec.ranking_score - rec.raw_similarity) > 1e-4:
-                    score_info += f" (Cosine: {rec.raw_similarity:.4f})"
+    for rec in selected_run.records:
+        # Badges
+        if rec.relevance_label == 2:
+            label_badge = '<span class="elem-tag tag-relevant">★ 2: DIRECTLY RELEVANT</span>'
+        elif rec.relevance_label == 1:
+            label_badge = '<span class="elem-tag tag-partially-relevant">▲ 1: SUPPORTING CONTEXT</span>'
+        elif rec.relevance_label == 0:
+            label_badge = '<span class="elem-tag tag-irrelevant">✕ 0: IRRELEVANT</span>'
+        else:
+            label_badge = '<span class="elem-tag tag-unlabeled">○ UNLABELED</span>'
 
-                sec_badge = f'<span class="elem-tag tag-section">📌 {rec.section_heading or "Body"}</span>'
-                if rec.section_type and rec.section_type != "other":
-                    sec_badge += f'<span class="elem-tag" style="background: rgba(99, 102, 241, 0.15); color: #818cf8; font-weight: 600;">🏷️ {rec.section_type.upper()}</span>'
+        score_info = f"Score: {rec.ranking_score:.4f}"
+        if rec.raw_similarity is not None and abs(rec.ranking_score - rec.raw_similarity) > 1e-4:
+            score_info += f" (Cosine: {rec.raw_similarity:.4f})"
 
-                badges_html = (
-                    f'<span class="elem-tag tag-score">#{rec.rank} • {score_info}</span>'
-                    f'<span class="elem-tag tag-page">📄 Page {rec.page_numbers or "?"}</span>'
-                    f'{sec_badge}'
-                    f'{label_badge}'
-                )
+        sec_badge = f'<span class="elem-tag tag-section">📌 {rec.section_heading or "Body"}</span>'
+        if rec.section_type and rec.section_type != "other":
+            sec_badge += f'<span class="elem-tag" style="background: rgba(99, 102, 241, 0.15); color: #818cf8; font-weight: 600;">🏷️ {rec.section_type.upper()}</span>'
 
-                st.markdown(
-                    f"""
-                    <div class="evidence-card" style="margin-bottom: 0.8rem; padding: 0.8rem 1rem;">
-                        <div>{badges_html}</div>
-                        <div class="evidence-text" style="font-size: 0.92rem; margin-top: 0.4rem;">{rec.passage_text}</div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
+        expected_badge = ""
+        if selected_run.expected_chunk_id and rec.chunk_id == selected_run.expected_chunk_id:
+            expected_badge = '<span class="elem-tag" style="background: rgba(16, 185, 129, 0.2); color: #047857; font-weight: 700;">🎯 EXPECTED SEED EVIDENCE</span>'
 
-                # In-app label selection
-                col_sel, col_space = st.columns([2, 3])
-                with col_sel:
-                    label_options = [
-                        "Unlabeled",
-                        "2 - Directly Relevant",
-                        "1 - Partially Relevant",
-                        "0 - Irrelevant",
-                    ]
-                    current_idx = 0
-                    if rec.relevance_label == 2:
-                        current_idx = 1
-                    elif rec.relevance_label == 1:
-                        current_idx = 2
-                    elif rec.relevance_label == 0:
-                        current_idx = 3
+        badges_html = (
+            f'<span class="elem-tag tag-score">#{rec.rank} • {score_info}</span>'
+            f'<span class="elem-tag tag-page">📄 Page {rec.page_numbers or "?"}</span>'
+            f'{sec_badge}'
+            f'{expected_badge}'
+            f'{label_badge}'
+        )
 
-                    chosen = st.selectbox(
-                        f"Relevance for Rank #{rec.rank} ({rec.chunk_id}):",
-                        options=label_options,
-                        index=current_idx,
-                        key=f"label_select_{rec.record_id}",
-                    )
+        st.markdown(
+            f"""
+            <div class="evidence-card" style="margin-bottom: 0.6rem; padding: 0.8rem 1rem;">
+                <div>{badges_html}</div>
+                <div class="evidence-text" style="font-size: 0.92rem; margin-top: 0.4rem;">{rec.passage_text}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-                    new_val: Optional[int] = None
-                    if chosen.startswith("2"):
-                        new_val = 2
-                    elif chosen.startswith("1"):
-                        new_val = 1
-                    elif chosen.startswith("0"):
-                        new_val = 0
+        # In-app label selection with on_change callback for immediate local storage persistence
+        col_sel, col_space = st.columns([3, 4])
+        with col_sel:
+            label_options = [
+                "Unlabeled",
+                "2 - Directly Relevant",
+                "1 - Supporting Context",
+                "0 - Irrelevant",
+            ]
+            current_idx = 0
+            if rec.relevance_label == 2:
+                current_idx = 1
+            elif rec.relevance_label == 1:
+                current_idx = 2
+            elif rec.relevance_label == 0:
+                current_idx = 3
 
-                    if new_val != rec.relevance_label:
-                        eval_store.update_record_label(run.run_id, rec.record_id, new_val)
-                        st.rerun()
+            widget_key = f"label_select_{rec.record_id}"
 
-                st.markdown("<hr style='margin: 0.5rem 0; border: none; border-top: 1px dashed #e2e8f0;'/>", unsafe_allow_html=True)
+            st.selectbox(
+                f"Relevance for Rank #{rec.rank} (`{rec.chunk_id}`):",
+                options=label_options,
+                index=current_idx,
+                key=widget_key,
+                on_change=_on_relevance_label_changed,
+                args=(selected_run.run_id, rec.record_id, widget_key),
+            )
+
+        st.markdown("<hr style='margin: 0.6rem 0; border: none; border-top: 1px dashed #e2e8f0;'/>", unsafe_allow_html=True)
 
 
 

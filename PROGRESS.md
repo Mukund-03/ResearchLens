@@ -57,29 +57,71 @@
     - Dedicated "🧪 Evaluation" tab in Streamlit displaying summary metric cards, action bar (Export, Import, Clear), document/status filters, and run history.
     - Persistent access across app restarts, also viewable in the welcome state.
 
-- [x] **Phase 2.4 Chunking Hygiene — Split Publication Metadata**:
-  - **Problem**: Docling emits some journal stamps as separate elements (`"13"`, `"IV"`, `"April 2025"`), which bypassed per-element metadata filters and leaked page-1 boilerplate into retrieved evidence.
-  - **Fragment Assembly (`src/chunker.py`)**: Added `is_publication_metadata_fragment()` and `find_split_publication_metadata()`. Same-page adjacent short fragments are assembled (max 4 fragments / 120 chars), with already-filtered elements such as DOIs treated as transparent. A run is suppressed only when joined text matches an existing publication metadata pattern.
-  - **Cache Invalidation (`src/storage.py`)**: Bumped default `embedding_version` to `v3_split_metadata` so cached vectors generated from pre-fix chunk boundaries are not reused.
-  - **Empirical Verification**: On the reference 9-page paper, 185 parsed elements produce 21 chunks; `"13"`, `"IV"`, and `"April 2025"` are suppressed while legitimate numeric content and reference DOIs remain.
-  - **Regression Tests**: 4 new chunker tests covering suppression, fragment detection, safe retention of non-metadata numeric runs, and cross-page non-suppression (81 tests total, all passing).
+- [x] **Phase 2.5 Evaluation Workflow Stability & Automated Draft Generation**:
+  - **Durable Local Label Persistence**:
+    - Relevance labels (`0 = Irrelevant`, `1 = Supporting Context`, `2 = Direct Answer`) are saved immediately to `data/evaluation/evaluations.json` via atomic file replacement upon widget interaction.
+    - Wired `on_change` callback (`_on_relevance_label_changed`) directly to `EvaluationStore.update_record_label`, eliminating loss of labeling progress on app/browser restarts or unexpected reloads.
+  - **Stable Question Selector Interface**:
+    - Replaced the collapsible `st.expander` list with an active Question Selector (`st.selectbox`).
+    - The selected question remains active across reruns and widget changes via stable session state keys (`eval_selected_run_id`).
+    - Renders its 5 retrieved passages in a clean, stable layout without accordion collapsing or position jumps.
+    - Added progress metrics: questions fully labeled, passages labeled, passages remaining, and label breakdown (2 / 1 / 0).
+  - **Automated Grounded Draft Dataset Generation**:
+    - Implemented `generate_draft_evaluation_dataset` in `src/evaluation.py` to extract grounded queries from indexed paper chunks without external API calls or cost.
+    - Grounded in section headers, key scientific concepts, and section types; links questions to their `expected_chunk_id` for automated Top-5 Recall evaluation.
+    - Explicitly labels test cases with `origin="synthetic_draft"` vs. `origin="manual"`, allowing users to review, filter, or clear draft cases independently.
+- [x] **Phase 2.6 Evaluation Dataset Generator Hardening & Centralized Voyage Rate-Limiting**:
+  - **Retrieval Interface Fix (`src/retrieval.py`, `src/ui/components.py`)**:
+    - Fixed `AttributeError: 'SemanticRetrievalService' object has no attribute 'semantic_retriever'` by correctly utilizing `retrieval_service.retriever` and adding first-class `retrieve()` and `retrieve_batch()` methods on `SemanticRetrievalService`.
+    - Directly reuses loaded document vectors (`cached_data[1]`) without re-generating document embeddings.
+  - **Centralized Rolling-Window Rate-Limiter (`src/embeddings.py`)**:
+    - Created a shared global singleton `_GLOBAL_RATE_LIMITER` ensuring all `VoyageEmbeddingService` instances share the exact same 3 RPM and 10,000 TPM rolling 60-second window across Streamlit reruns, background workers, and tabs.
+    - Implemented batched query embedding `embed_queries(queries: list[str])` sending all draft questions in a single API call (~150 tokens), avoiding multiple discrete API calls and preventing rate-limit stalls.
+    - Added an internal query embedding cache avoiding duplicate embedding requests for identical queries.
+  - **Resilient Evaluation Dataset Generation & Resumption (`src/ui/components.py`)**:
+    - Deduplicates draft queries against already stored evaluation runs before embedding or retrieving.
+    - Resumes gracefully if interrupted without repeating completed embedding work or duplicating evaluation records.
+  - **Regression Test Coverage**:
+    - Added tests for `SemanticRetrievalService.retrieve_batch`, shared rate limiter singleton, batched `embed_queries` API requests, and draft generation resumption across `tests/test_retrieval.py`, `tests/test_embeddings.py`, and `tests/test_evaluation.py`.
+
+- [x] **Phase 3 Grounded LLM Synthesis & Research Q&A (RAG Milestone 1 & 2)**:
+  - **Groq Integration & Model Configuration (`src/generation.py`)**:
+    - Direct OpenAI-compatible client integration connecting to official Groq API endpoint (`https://api.groq.com/openai/v1`).
+    - Configured for `openai/gpt-oss-20b` default (with `openai/gpt-oss-120b` fallback).
+    - API keys loaded purely from environment variables (`GROQ_API_KEY`, `VOYAGE_API_KEY`) and local `.env` files via `python-dotenv`.
+    - Removed all raw API key input fields from the Streamlit sidebar; replaced with non-leaking Configured / Missing status indicators and setup guidance.
+    - Placeholder-only `.env.example` committed; actual `.env` strictly git-ignored.
+  - **Plain Text Answer Generation & Conservative Normalizer (`src/generation.py`)**:
+    - System prompt strictly instructs model to avoid Markdown bold, italics, headings, decorative asterisks, and unnecessary quotes around ordinary phrases.
+    - Implemented `clean_answer_markdown` function to conservatively clean accidental formatting while preserving mathematical expressions (`2 * x`), technical identifiers (`AES_256`), and citation brackets (`[1]`, `[2]`).
+  - **Decoupled Architecture & Domain Models (`src/models.py`, `src/generation.py`)**:
+    - `GroundedCitation` and `GeneratedAnswer` domain models maintain domain abstraction.
+    - Application-side citation validation resolves claims against true document metadata, preventing hallucinations and detecting citation anomalies.
+  - **Streamlined Professional RAG UI (`app.py`, `src/ui/components.py`, `src/ui/styles.py`)**:
+    - Cohesive blue, white, and grey design direction avoiding excessive emojis and visual clutter.
+    - Compact query submission layout: full-width question input with inline model selector, top-k number input, and submit button.
+    - Clean typography in `.rag-answer-box` with readable line height.
+    - Dedicated, compact `.citation-card` components displaying page provenance, section heading, cosine similarity, and exact passage text without excessive scrolling.
+  - **Automated Testing Suite (112 Tests Passing 100% Offline)**:
+    - 23 tests in `tests/test_generation.py` verifying prompt formatting, plain-text normalization, citation extraction and deduplication, out-of-bounds citation rejection, mocked generation, refusal handling, missing credential safety without remote calls, and verification that UI components never render or leak secret keys.
+    - Full offline test suite: 112 tests passing in 7.4s with zero external network dependencies.
 
 ## 3. Work In Progress
-- [ ] No active code edits in progress. Split publication metadata suppression verified and complete.
+- [ ] Ready for user review and validation of Groq-powered Grounded RAG Q&A in the Streamlit UI.
 
 ## 4. Outstanding Tasks (Next Phases)
-- [ ] **Phase 3: Grounded LLM Synthesis & Research Q&A**:
-  - Synthesize direct answers to user queries grounded exclusively in retrieved evidence passages.
-  - Interactive citation badges linking answers directly to source pages and bounding coordinates.
+- [ ] **Phase 3.2: Enhanced Grounded Generation & Interactive Highlighting**:
+  - Direct bounding box coordinate highlighting for cited passages.
+  - In-answer interactive click-to-scroll to reading view elements.
 - [ ] **Phase 4: Advanced Cross-Referencing & Bibliography Resolution**:
   - Citation resolution linking in-text bracket references to bibliography items.
   - Formula rendering enhancements with KaTeX / MathJax normalization.
 
 ## 5. Known Limitations
-- **Account Tier Limits**: Accounts without a payment method operate under 3 RPM and 10,000 TPM restrictions; automatic pacing pauses indexing between batches to adhere to these limits without errors.
-- **Section Classification Heuristics**: Highly idiosyncratic non-standard section headers may be categorized as `OTHER`, gracefully falling back to pure cosine similarity without adjustments.
+- **Account Tier Limits**: Voyage AI operates under 3 RPM and 10,000 TPM restrictions; centralized pacing pauses requests across instances to adhere to these limits without HTTP 429 errors.
+- **Groq API Rate Limits**: Free tier Groq accounts operate with standard TPM/RPM rate limits per model.
 
 ## 6. Immediate Next Step
-- Solicit user feedback on the Evaluation interface and CSV export workflow.
+- Solicit user feedback on the Grounded Q&A (RAG) feature and test with user questions on research papers.
 
 

@@ -32,6 +32,7 @@ from src.ui.components import (
     render_indexing_status_card,
     render_metrics_cards,
     render_outline_tab,
+    render_rag_qa_tab,
     render_structured_reading_view,
     render_tables_tab,
 )
@@ -133,17 +134,36 @@ def main() -> None:
     )
 
     st.sidebar.markdown("---")
-    st.sidebar.markdown("### 🔑 Voyage AI Credentials")
-    env_voyage_key = os.environ.get("VOYAGE_API_KEY", "")
-    entered_key = st.sidebar.text_input(
-        "API Key",
-        value=env_voyage_key,
-        type="password",
-        help="Voyage AI API Key for voyage-4-large embeddings. Loaded automatically from .env by default.",
-        key="sidebar_voyage_key",
-    )
-    if entered_key and entered_key != env_voyage_key:
-        os.environ["VOYAGE_API_KEY"] = entered_key.strip()
+    st.sidebar.markdown("### 🔌 API Services")
+    voyage_configured = bool(os.environ.get("VOYAGE_API_KEY", "").strip())
+    groq_configured = bool(os.environ.get("GROQ_API_KEY", "").strip())
+
+    v_col1, v_col2 = st.sidebar.columns([3, 2])
+    with v_col1:
+        st.caption("Voyage AI")
+    with v_col2:
+        if voyage_configured:
+            st.markdown('<span style="color: #059669; font-weight: 600; font-size: 0.8rem;">● Configured</span>', unsafe_allow_html=True)
+        else:
+            st.markdown('<span style="color: #dc2626; font-weight: 600; font-size: 0.8rem;">○ Missing</span>', unsafe_allow_html=True)
+
+    g_col1, g_col2 = st.sidebar.columns([3, 2])
+    with g_col1:
+        st.caption("Groq AI")
+    with g_col2:
+        if groq_configured:
+            st.markdown('<span style="color: #059669; font-weight: 600; font-size: 0.8rem;">● Configured</span>', unsafe_allow_html=True)
+        else:
+            st.markdown('<span style="color: #dc2626; font-weight: 600; font-size: 0.8rem;">○ Missing</span>', unsafe_allow_html=True)
+
+    if not voyage_configured or not groq_configured:
+        with st.sidebar.expander("Setup Instructions", expanded=False):
+            st.caption(
+                "Configure missing API credentials in your local `.env` file:\n\n"
+                "- `VOYAGE_API_KEY`: Required for semantic document indexing\n"
+                "- `GROQ_API_KEY`: Required for grounded answer generation\n\n"
+                "Credentials are read automatically and never exposed in the UI."
+            )
 
     st.sidebar.markdown("---")
     st.sidebar.markdown("### 📁 Upload Document")
@@ -259,7 +279,7 @@ def main() -> None:
         if not api_key:
             st.warning(
                 "⚠️ **Voyage API Key Missing**: Semantic retrieval requires `VOYAGE_API_KEY`. "
-                "Please configure your API key in the sidebar or `.env` to enable semantic indexing."
+                "Please configure your API key in your `.env` file or environment variables to enable semantic indexing."
             )
         else:
             status_container = st.container()
@@ -330,9 +350,10 @@ def main() -> None:
             el for el in filtered_elements if el.element_type == ElementType.REFERENCE
         ]
 
-    # Tabs for distinct views: Evidence Retrieval + Original 5 Document Views + Evaluation
-    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
+    # Tabs for distinct views: Grounded RAG Q&A + Evidence Retrieval + Document Views + Evaluation
+    tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
         [
+            "💬 Grounded Q&A (RAG)",
             "🎯 Find Evidence",
             f"📖 Structured Reading View ({len(filtered_elements)})",
             f"📊 Tables ({len(doc.get_tables())})",
@@ -342,6 +363,9 @@ def main() -> None:
             "🧪 Evaluation",
         ]
     )
+
+    with tab0:
+        render_rag_qa_tab(doc, retrieval_service=retrieval_service)
 
     with tab1:
         render_evidence_retrieval_tab(doc, retrieval_service=retrieval_service)
@@ -388,6 +412,7 @@ def render_welcome_state() -> None:
             </p>
             <h4>Key Capabilities</h4>
             <ul>
+                <li><b>Grounded AI Question Answering (RAG):</b> Ask questions and receive synthesized, factual answers powered by <b>Groq (llama-3.3-70b-versatile)</b> with verified citations linking directly to underlying paper passages.</li>
                 <li><b>Semantic Evidence Retrieval:</b> Retrieve exact evidence passages ranked by cosine similarity with Voyage AI's flagship <code>voyage-4-large</code> model (1024-dim).</li>
                 <li><b>Layout-Aware Reading Order:</b> Correctly navigates two-column IEEE, Springer, and ACM formats without interleaving columns.</li>
                 <li><b>Structured Tables:</b> Detects rows, columns, and headers, rendering them as interactive DataFrames with CSV export.</li>

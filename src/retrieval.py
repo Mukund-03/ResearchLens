@@ -225,6 +225,28 @@ class Retriever(ABC):
         """Rank and retrieve the top-k passages most similar to the query."""
         pass
 
+    def retrieve_batch(
+        self,
+        queries: list[str],
+        chunks: list[TextChunk],
+        vectors: list[list[float]],
+        top_k: int = 5,
+        source_identifier: str = "",
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> list[list[RetrievedPassage]]:
+        """Rank and retrieve the top-k passages for multiple queries, batching query embeddings."""
+        return [
+            self.retrieve(
+                query=q,
+                chunks=chunks,
+                vectors=vectors,
+                top_k=top_k,
+                source_identifier=source_identifier,
+                ranking_config=ranking_config,
+            )
+            for q in queries
+        ]
+
 
 class SemanticRetriever(Retriever):
     """Cosine similarity retriever with intent-driven, section-aware ranking."""
@@ -236,6 +258,95 @@ class SemanticRetriever(Retriever):
     ) -> None:
         self.embedding_service = embedding_service
         self.ranking_config = ranking_config or RankingConfig()
+
+    def retrieve_batch(
+        self,
+        queries: list[str],
+        chunks: list[TextChunk],
+        vectors: list[list[float]],
+        top_k: int = 5,
+        source_identifier: str = "",
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> list[list[RetrievedPassage]]:
+        """Rank and retrieve top-k passages for multiple queries using a single batched query embedding request."""
+        if not queries:
+            return []
+
+        if not chunks or not vectors or len(chunks) == 0:
+            return [[] for _ in queries]
+
+        if len(chunks) != len(vectors):
+            raise ValueError(
+                f"Mismatch: received {len(chunks)} chunks and {len(vectors)} vectors."
+            )
+
+        # Batch embed all queries in a single API call (subject to rate limiting & batch tokens)
+        query_vectors = self.embedding_service.embed_queries(queries)
+
+        doc_matrix = np.array(vectors, dtype=np.float32)
+        doc_norms = np.linalg.norm(doc_matrix, axis=1)
+        doc_norms = np.where(doc_norms == 0.0, 1e-9, doc_norms)
+
+        cfg = ranking_config or self.ranking_config
+        results: list[list[RetrievedPassage]] = []
+
+        for q_text, q_vec in zip(queries, query_vectors):
+            q_clean = (q_text or "").strip()
+            if not q_clean:
+                results.append([])
+                continue
+
+            q = np.array(q_vec, dtype=np.float32)
+            q_norm = float(np.linalg.norm(q))
+            if q_norm == 0.0:
+                logger.warning("Query vector has zero magnitude for query: %s", q_clean[:30])
+                results.append([])
+                continue
+
+            similarities = np.dot(doc_matrix, q) / (doc_norms * q_norm)
+            query_intent = classify_query_intent(q_clean)
+
+            adjusted_scores: list[float] = []
+            section_types: list[SectionType] = []
+
+            for idx, c in enumerate(chunks):
+                raw_sim = float(similarities[idx])
+                sec_type = classify_section_type(c.section_heading, c.text)
+                adjustment = compute_section_adjustment(query_intent, sec_type, config=cfg)
+                final_score = raw_sim + adjustment
+                adjusted_scores.append(final_score)
+                section_types.append(sec_type)
+
+            scores_arr = np.array(adjusted_scores, dtype=np.float32)
+            k = max(1, min(top_k, len(chunks)))
+            sorted_indices = np.argsort(scores_arr)[::-1][:k]
+
+            passages: list[RetrievedPassage] = []
+            for idx in sorted_indices:
+                c = chunks[idx]
+                raw_score = float(similarities[idx])
+                final_score = float(adjusted_scores[idx])
+                sec_type = section_types[idx]
+                passages.append(
+                    RetrievedPassage(
+                        chunk_id=c.chunk_id,
+                        document_id=c.document_id,
+                        text=c.text,
+                        similarity_score=final_score,
+                        raw_similarity=raw_score,
+                        ranking_score=final_score,
+                        section_type=sec_type.value,
+                        query_intent=query_intent.value,
+                        page_no=c.page_no,
+                        page_numbers=c.page_numbers,
+                        section_heading=c.section_heading,
+                        source_identifier=source_identifier or c.document_id,
+                        metadata=c.metadata,
+                    )
+                )
+            results.append(passages)
+
+        return results
 
     def retrieve(
         self,
@@ -563,6 +674,44 @@ class SemanticRetrievalService:
             vectors=vectors,
             top_k=top_k,
             source_identifier=doc.metadata.filename,
+            ranking_config=ranking_config,
+        )
+
+    def retrieve(
+        self,
+        query: str,
+        chunks: list[TextChunk],
+        vectors: list[list[float]],
+        top_k: int = 5,
+        source_identifier: str = "",
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> list[RetrievedPassage]:
+        """Convenience method delegating single query retrieval directly to self.retriever."""
+        return self.retriever.retrieve(
+            query=query,
+            chunks=chunks,
+            vectors=vectors,
+            top_k=top_k,
+            source_identifier=source_identifier,
+            ranking_config=ranking_config,
+        )
+
+    def retrieve_batch(
+        self,
+        queries: list[str],
+        chunks: list[TextChunk],
+        vectors: list[list[float]],
+        top_k: int = 5,
+        source_identifier: str = "",
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> list[list[RetrievedPassage]]:
+        """Convenience method delegating batched queries retrieval to self.retriever."""
+        return self.retriever.retrieve_batch(
+            queries=queries,
+            chunks=chunks,
+            vectors=vectors,
+            top_k=top_k,
+            source_identifier=source_identifier,
             ranking_config=ranking_config,
         )
 

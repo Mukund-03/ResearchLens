@@ -164,6 +164,19 @@ ResearchLens is designed around a strictly decoupled, layered architecture. Inge
   - Deterministic signature generation (`compute_signature`) preventing duplicate records on Streamlit reruns.
   - Bidirectional RFC 4180 CSV export and import/sync preserving labels and multiline quoted passage text.
 
+### Grounded Generation Layer (`src/generation.py`)
+- **`GenerationService`**:
+  - Direct OpenAI-compatible integration with Groq API endpoint (`https://api.groq.com/openai/v1`).
+  - Flagship model default: `llama-3.3-70b-versatile` (with `llama-3.1-8b-instant` fallback option).
+  - Credentials secured via `GROQ_API_KEY` environment variable and Streamlit sidebar input.
+  - Prompt Engineering: Strict scientific grounding prompt prohibiting external hallucination and instructing explicit numeric citations `[1]`, `[2]`.
+  - Application-Side Citation Verification:
+    - `extract_citations` scans generated text for citation patterns (`[1]`, `[1, 2]`, `[Evidence 1]`).
+    - Resolves citations against actual `RetrievedPassage` objects using application-level metadata (page numbers, section headings, similarity scores).
+    - Detects and rejects/flags hallucinated or out-of-bounds citations.
+    - Flags refusal answers when evidence passages are insufficient.
+  - Domain models: `GroundedCitation`, `GeneratedAnswer`.
+
 ### Presentation Layer (`app.py`, `src/ui/`)
 - **`app.py`**: Entry point managing session state, sidebar controls, and multi-view navigation across 7 tabs (including `🧪 Evaluation`).
 - **`src/ui/components.py`**:
