@@ -74,6 +74,16 @@ class BoundingBox:
     def height(self) -> float:
         return abs(self.top - self.bottom)
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize bounding box to dictionary."""
+        return {
+            "left": round(self.left, 2),
+            "top": round(self.top, 2),
+            "right": round(self.right, 2),
+            "bottom": round(self.bottom, 2),
+            "coord_origin": self.coord_origin,
+        }
+
 
 @dataclass
 class ProvenanceInfo:
@@ -82,6 +92,14 @@ class ProvenanceInfo:
     page_no: int
     bbox: Optional[BoundingBox] = None
     charspan: Optional[tuple[int, int]] = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize provenance location to dictionary."""
+        return {
+            "page_no": self.page_no,
+            "bbox": self.bbox.to_dict() if self.bbox else None,
+            "charspan": self.charspan,
+        }
 
 
 @dataclass
@@ -105,6 +123,13 @@ class DocumentElement:
     image: Optional[Image.Image] = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def bbox(self) -> Optional[BoundingBox]:
+        """Return the bounding box from the first provenance item if available."""
+        if self.provenance and self.provenance[0].bbox:
+            return self.provenance[0].bbox
+        return None
+
     def is_textual(self) -> bool:
         """Return True if element primarily represents text."""
         return self.element_type in (
@@ -117,6 +142,30 @@ class DocumentElement:
             ElementType.CODE,
         )
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize document element to JSON-compatible dictionary."""
+        table_dict: Optional[dict[str, Any]] = None
+        if self.table_data is not None and not self.table_data.empty:
+            table_dict = {
+                "columns": [str(c) for c in self.table_data.columns],
+                "rows": self.table_data.fillna("").to_dict(orient="records"),
+            }
+
+        return {
+            "id": self.id,
+            "element_type": self.element_type.value,
+            "raw_label": self.raw_label,
+            "text": self.text,
+            "page_no": self.page_no,
+            "level": self.level,
+            "provenance": [p.to_dict() for p in self.provenance],
+            "table_data": table_dict,
+            "table_markdown": self.table_markdown,
+            "caption": self.caption,
+            "has_image": self.image is not None,
+            "metadata": self.metadata,
+        }
+
 
 @dataclass
 class PageInfo:
@@ -126,6 +175,15 @@ class PageInfo:
     width: float = 0.0
     height: float = 0.0
     element_count: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize page info to dictionary."""
+        return {
+            "page_no": self.page_no,
+            "width": self.width,
+            "height": self.height,
+            "element_count": self.element_count,
+        }
 
 
 @dataclass
@@ -150,6 +208,20 @@ class DocumentMetadata:
                 return f"{bytes_val:.1f} {unit}"
             bytes_val /= 1024.0
         return f"{bytes_val:.1f} TB"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize metadata to dictionary."""
+        return {
+            "filename": self.filename,
+            "file_size_bytes": self.file_size_bytes,
+            "file_size_display": self.file_size_display,
+            "num_pages": self.num_pages,
+            "title": self.title,
+            "parse_duration_seconds": round(self.parse_duration_seconds, 2),
+            "ocr_enabled": self.ocr_enabled,
+            "status": self.status,
+            "errors": self.errors,
+        }
 
 
 @dataclass
@@ -224,6 +296,18 @@ class ParsedDocument:
                 hasher.update(el.id.encode("utf-8"))
                 hasher.update(el.text.encode("utf-8"))
         return hasher.hexdigest()
+
+    def to_dict(self, include_elements: bool = True) -> dict[str, Any]:
+        """Serialize full parsed document to JSON-compatible dictionary."""
+        data: dict[str, Any] = {
+            "metadata": self.metadata.to_dict(),
+            "summary": self.to_summary_dict(),
+            "pages": {str(k): v.to_dict() for k, v in self.pages.items()},
+            "content_hash": self.compute_content_hash(),
+        }
+        if include_elements:
+            data["elements"] = [el.to_dict() for el in self.elements]
+        return data
 
 
 @dataclass
@@ -348,7 +432,9 @@ class RetrievedPassage:
             "text": self.text,
             "similarity_score": self.similarity_score,
             "raw_similarity": self.raw_similarity,
+            "cosine_similarity": self.raw_similarity,
             "ranking_score": self.ranking_score,
+            "score": self.ranking_score,
             "section_type": self.section_type,
             "query_intent": self.query_intent,
             "page_no": self.page_no,

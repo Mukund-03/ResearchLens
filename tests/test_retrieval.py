@@ -154,6 +154,41 @@ class TestSemanticRetriever(unittest.TestCase):
         )
         self.assertEqual(passages, [])
 
+    def test_cosine_similarity_serialization_and_precision(self) -> None:
+        """Verify cosine similarity calculation with known vectors survives JSON serialization."""
+        import json
+        self.mock_embedding_service.embed_query.return_value = [1.0, 0.0, 0.0, 0.0]
+
+        passages = self.retriever.retrieve(
+            query="AES encryption",
+            chunks=self.chunks,
+            vectors=self.vectors,
+            top_k=3,
+            source_identifier="paper.pdf",
+        )
+
+        self.assertEqual(len(passages), 3)
+        # Verify chunk_1 parallel vector
+        p1 = passages[0]
+        self.assertAlmostEqual(p1.raw_similarity, 1.0, places=4)
+        p1_dict = p1.to_dict()
+        self.assertIn("cosine_similarity", p1_dict)
+        self.assertAlmostEqual(p1_dict["cosine_similarity"], 1.0, places=4)
+        self.assertAlmostEqual(p1_dict["raw_similarity"], 1.0, places=4)
+
+        # Verify chunk_2 45-degree vector: cos(45 deg) = 1/sqrt(2) ~ 0.7071
+        p2 = passages[1]
+        self.assertAlmostEqual(p2.raw_similarity, 0.7071, places=3)
+        p2_dict = p2.to_dict()
+        self.assertIn("cosine_similarity", p2_dict)
+        self.assertAlmostEqual(p2_dict["cosine_similarity"], 0.7071, places=3)
+
+        # Verify JSON round-trip serialization preserves scores without defaulting to 0.00
+        serialized = json.dumps(p2_dict)
+        deserialized = json.loads(serialized)
+        self.assertGreater(deserialized["cosine_similarity"], 0.70)
+        self.assertNotEqual(deserialized["cosine_similarity"], 0.0)
+
 
 class TestSemanticRetrievalService(unittest.TestCase):
     """Test suite verifying end-to-end caching and retrieval orchestration."""

@@ -81,6 +81,7 @@ class DoclingParser(DocumentParser):
             pipeline_options = PdfPipelineOptions()
             pipeline_options.do_ocr = self.do_ocr
             pipeline_options.generate_page_images = self.generate_page_images
+            pipeline_options.generate_picture_images = True
             pipeline_options.do_table_structure = self.do_table_structure
 
             self._converter = DocumentConverter(

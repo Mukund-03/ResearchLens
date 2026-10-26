@@ -1,0 +1,91 @@
+import React, { useEffect, useState } from 'react';
+import { Layers, ExternalLink, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { getSystemStatus } from '../api/client';
+import type { SystemStatus } from '../api/client';
+
+export const Navbar: React.FC = () => {
+  const [status, setStatus] = useState<SystemStatus | null>(null);
+
+  useEffect(() => {
+    getSystemStatus()
+      .then(setStatus)
+      .catch(() => setStatus(null));
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-40 w-full border-b border-[#EAE8E0] bg-[#FDFCF8]/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        {/* Brand */}
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#626B45] text-white shadow-sm">
+            <Layers className="h-5 w-5 text-[#FDFCF8]" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-lg font-bold tracking-tight text-[#252821] font-sans">
+                Research<span className="text-[#626B45]">Lens</span>
+              </span>
+              <span className="rounded bg-[#F5F4EE] px-2 py-0.5 text-[10px] font-mono text-[#73766F] border border-[#EAE8E0]">
+                v1.0
+              </span>
+            </div>
+            <p className="hidden text-[11px] text-[#73766F] sm:block">
+              Scientific Document Analysis & Evidence Grounding
+            </p>
+          </div>
+        </div>
+
+        {/* System & Companion Links */}
+        <div className="flex items-center gap-4">
+          {/* API Status Indicators */}
+          <div className="hidden sm:flex items-center gap-2 rounded-md bg-[#F5F4EE] px-2.5 py-1 border border-[#EAE8E0] text-xs">
+            {/* Voyage Status */}
+            <div className="flex items-center gap-1.5 px-1.5 py-0.5">
+              <span className="text-[#73766F] font-medium">Voyage AI:</span>
+              {status?.voyage_configured ? (
+                <span className="flex items-center gap-1 text-[#626B45] font-semibold text-[11px]">
+                  <CheckCircle2 className="h-3 w-3 text-[#626B45]" />
+                  Ready
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 text-[#B45309] font-medium text-[11px]">
+                  <AlertCircle className="h-3 w-3" />
+                  Missing
+                </span>
+              )}
+            </div>
+
+            <div className="h-3 w-[1px] bg-[#EAE8E0]"></div>
+
+            {/* Groq Status */}
+            <div className="flex items-center gap-1.5 px-1.5 py-0.5">
+              <span className="text-[#73766F] font-medium">Groq:</span>
+              {status?.groq_configured ? (
+                <span className="flex items-center gap-1 text-[#626B45] font-semibold text-[11px]">
+                  <CheckCircle2 className="h-3 w-3 text-[#626B45]" />
+                  Ready
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 text-[#73766F] text-[11px]">
+                  Not set
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Streamlit Companion */}
+          <a
+            href="http://localhost:8501"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 rounded-md border border-[#EAE8E0] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#252821] hover:bg-[#F5F4EE] transition-colors shadow-2xs"
+            title="Access the companion Streamlit app on port 8501"
+          >
+            <span>Streamlit App</span>
+            <ExternalLink className="h-3 w-3 text-[#73766F]" />
+          </a>
+        </div>
+      </div>
+    </header>
+  );
+};

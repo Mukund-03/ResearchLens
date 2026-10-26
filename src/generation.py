@@ -11,6 +11,12 @@ import os
 import re
 from typing import Any, Optional, Sequence
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 from src.models import (
     GeneratedAnswer,
     GroundedCitation,
@@ -26,6 +32,19 @@ DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 FALLBACK_GROQ_MODEL = "openai/gpt-oss-120b"
 
 
+def sanitize_api_error(msg: str) -> str:
+    """Sanitize error messages to ensure API keys, tokens, or authorization headers are never leaked."""
+    if not msg:
+        return ""
+    # Mask Groq keys (gsk_...)
+    cleaned = re.sub(r"gsk_[A-Za-z0-9_-]+", "[REDACTED_GROQ_KEY]", msg)
+    # Mask Bearer tokens
+    cleaned = re.sub(r"Bearer\s+[A-Za-z0-9_\-\.]+", "Bearer [REDACTED_TOKEN]", cleaned, flags=re.IGNORECASE)
+    # Mask generic key patterns in query strings or json
+    cleaned = re.sub(r"(api[_-]?key|secret)['\":=\s]+[A-Za-z0-9_\-\.]{8,}", r"\1=[REDACTED]", cleaned, flags=re.IGNORECASE)
+    return cleaned
+
+
 class GroqAPIKeyMissingError(ValueError):
     """Raised when Groq API key is required but missing from environment and config."""
 
@@ -34,6 +53,30 @@ class GroqAPIKeyMissingError(ValueError):
 
 class GenerationError(RuntimeError):
     """Raised when answer generation fails."""
+
+    pass
+
+
+class GroqAuthenticationError(GenerationError):
+    """Raised when Groq API key is invalid or rejected."""
+
+    pass
+
+
+class GroqRateLimitError(GenerationError):
+    """Raised when Groq rate limits or quotas are exceeded."""
+
+    pass
+
+
+class GroqModelNotFoundError(GenerationError):
+    """Raised when the configured Groq model is invalid or unavailable."""
+
+    pass
+
+
+class GroqConnectionError(GenerationError):
+    """Raised when connection to Groq API fails or times out."""
 
     pass
 
@@ -217,7 +260,11 @@ class GenerationService:
         client: Optional[Any] = None,
     ) -> None:
         """Initialize GenerationService with credentials and model parameters."""
-        self.api_key = (api_key or os.environ.get("GROQ_API_KEY", "")).strip()
+        self._explicit_key = api_key is not None
+        if api_key is not None:
+            self.api_key = api_key.strip()
+        else:
+            self.api_key = (os.environ.get("GROQ_API_KEY", "")).strip()
         self.model = model
         self.base_url = base_url
         self.temperature = temperature
@@ -225,7 +272,16 @@ class GenerationService:
         self._client = client
 
     def is_configured(self) -> bool:
-        """Check whether valid API credentials exist."""
+        """Check whether valid API credentials exist, re-reading environment if needed."""
+        if not self._explicit_key and not self.api_key and self._client is None:
+            try:
+                from dotenv import load_dotenv
+                load_dotenv()
+            except ImportError:
+                pass
+            key = (os.environ.get("GROQ_API_KEY") or "").strip()
+            if key:
+                self.api_key = key
         return bool(self.api_key or self._client is not None)
 
     def _get_client(self) -> Any:
@@ -233,10 +289,18 @@ class GenerationService:
         if self._client is not None:
             return self._client
 
+        if not self._explicit_key and not self.api_key:
+            try:
+                from dotenv import load_dotenv
+                load_dotenv()
+            except ImportError:
+                pass
+            self.api_key = (os.environ.get("GROQ_API_KEY") or "").strip()
+
         if not self.api_key:
             raise GroqAPIKeyMissingError(
                 "Groq API key is missing. Please set the GROQ_API_KEY environment variable "
-                "or configure it in the application sidebar to enable AI answer generation."
+                "in your .env file or system environment to enable AI answer generation."
             )
 
         try:
@@ -299,8 +363,17 @@ class GenerationService:
                 max_tokens=self.max_tokens,
             )
         except Exception as exc:
-            err_msg = str(exc)
+            err_msg = sanitize_api_error(str(exc))
             logger.error("Groq generation failed for query '%s': %s", clean_q, err_msg)
+            low_msg = err_msg.lower()
+            if "invalid api key" in low_msg or "authentication" in low_msg or "unauthorized" in low_msg or "401" in low_msg:
+                raise GroqAuthenticationError(f"Groq authentication failed: {err_msg}") from exc
+            elif "rate limit" in low_msg or "429" in low_msg or "quota" in low_msg:
+                raise GroqRateLimitError(f"Groq rate limit exceeded: {err_msg}") from exc
+            elif "model" in low_msg and ("not found" in low_msg or "does not exist" in low_msg or "404" in low_msg):
+                raise GroqModelNotFoundError(f"Groq model '{self.model}' not found: {err_msg}") from exc
+            elif "connection" in low_msg or "timeout" in low_msg or "timed out" in low_msg:
+                raise GroqConnectionError(f"Groq connection error: {err_msg}") from exc
             raise GenerationError(f"Groq generation failed: {err_msg}") from exc
 
         choice = response.choices[0]

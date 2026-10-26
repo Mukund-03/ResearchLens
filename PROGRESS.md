@@ -106,22 +106,157 @@
     - 23 tests in `tests/test_generation.py` verifying prompt formatting, plain-text normalization, citation extraction and deduplication, out-of-bounds citation rejection, mocked generation, refusal handling, missing credential safety without remote calls, and verification that UI components never render or leak secret keys.
     - Full offline test suite: 112 tests passing in 7.4s with zero external network dependencies.
 
-## 3. Work In Progress
-- [ ] Ready for user review and validation of Groq-powered Grounded RAG Q&A in the Streamlit UI.
+- [x] **Phase 1 Migration: FastAPI Backend Layer**:
+  - Implemented decoupled REST API in `src/api/` with FastAPI, Pydantic v2 schemas, and dependency-injected `AppState`.
+  - Created endpoints for document upload, processing status, structured document retrieval, vector evidence retrieval, grounded Groq synthesis, and evaluation dataset management.
+  - Added Server-Sent Events (SSE) `/api/documents/{id}/events` providing truthful 5-stage document lifecycle progress.
+  - Tested with offline mocked unit tests in `tests/test_api.py`.
+  - Preserved existing Streamlit application on port 8501.
 
-## 4. Outstanding Tasks (Next Phases)
-- [ ] **Phase 3.2: Enhanced Grounded Generation & Interactive Highlighting**:
+- [x] **Phase 2 Migration: Frontend Foundation, Landing Page & Groq Resilience**:
+  - **Groq Integration Investigation & Hardening (`src/generation.py`, `src/api/routers/generation.py`)**:
+    - Identified root causes: runtime `.env` changes were ignored due to single initial evaluation; generic exceptions masked actual errors; synchronous network calls ran on FastAPI main event loop.
+    - Implemented `load_dotenv()` reloading and dynamic environment checks in `GenerationService.is_configured()` and `_get_client()`.
+    - Added dedicated exception subclasses: `GroqAuthenticationError` (401), `GroqRateLimitError` (429), `GroqModelNotFoundError` (404), `GroqConnectionError` (504), `GroqAPIKeyMissingError` (503).
+    - Added `sanitize_api_error` masking API keys and bearer tokens from all logs and client responses.
+    - Offloaded synthesis invocation via `asyncio.to_thread` for non-blocking FastAPI async execution.
+    - Verified 23 unit tests in `tests/test_generation.py` pass cleanly offline.
+  - **React + Vite + TypeScript Frontend (`frontend/`)**:
+    - Initialized Vite + React 19 + TypeScript + Tailwind CSS v4 in `frontend/`.
+    - Configured centralized API client (`frontend/src/api/client.ts`) referencing `VITE_API_BASE_URL` with typed schemas.
+    - Configured CORS in FastAPI allowing local frontend dev ports (5173, 3000).
+    - Preserved zero-secrets frontend contract (API keys strictly maintained on backend).
+  - **Landing Page Design & Scientific Research Aesthetic**:
+    - Implemented visual palette: Deep Navy (`#0b1120`, `#172554`), Cool White (`#f8fafc`), Teal (`#14b8a6`), slate accents.
+    - Full-screen Hero section with background grid, clear scientific branding, and headline.
+    - `Navbar.tsx` displaying live Voyage AI and Groq backend connection pills and a direct link to the Streamlit companion.
+    - PDF Drag-and-Drop + File Picker `Dropzone.tsx` with MIME/extension and 50MB file size validation, selected file preview card, and duplicate submission locking.
+    - 4 Technical Feature Pillars (`FeatureSections.tsx`): Evidence-Grounded Research Q&A, Structured Paper Reading & Layout Navigation, Tables/Figures & Document Insights, Research Evaluation & Benchmark Exports.
+    - Academic `Footer.tsx` with architecture badges.
+  - **Truthful Processing Experience (`ProcessingModal.tsx`)**:
+    - Animated research lens / scanning document loader.
+    - Real-time progress tracking actual backend states: Validate & Hash -> Docling Layout Analysis -> Structure Normalization -> Semantic Chunking -> Vector Indexing.
+    - Integrated Server-Sent Events (`/api/documents/{id}/events`) with automatic fallback to polling `/api/documents/{id}/status`.
+    - Graceful error recovery with user-friendly error banners and retry action.
+  - **Minimal Workspace Scope (`WorkspacePlaceholder.tsx`)**:
+    - Post-processing placeholder on `/workspace/:documentId`.
+    - Displays confirmed document metadata (document ID, filename, pages, structured elements, tables, figures).
+    - Direct handoff link to the Streamlit application on port 8501 for immediate deep interaction.
+    - Clean call-to-action to upload another paper.
+  - **Build Verification**:
+    - `npm run build` succeeds cleanly with 0 TypeScript errors.
+    - Vite dev server running on `http://localhost:5173/`.
+
+- [x] **Phase 3.5 Academic Visual & Architectural Redesign (Completed & Verified)**:
+  - **Light Academic Research Design System (`#FDFCF8` Aesthetic)**:
+    - Replaced the dark navy/cyan dashboard with a calm, scholarly academic palette:
+      - Application background: `#FDFCF8`
+      - Surface: `#FFFFFF`
+      - Primary text: `#252821`
+      - Secondary text: `#73766F`
+      - Primary accent: `#626B45` (olive green)
+      - Subtle gold accent: `#E9DFC0`
+      - Muted surface: `#F5F4EE`
+      - Border: `#EAE8E0`
+    - Restrained 4–8px corner radii, zero emojis, refined typographic hierarchy.
+    - Updated `Navbar.tsx`, `Footer.tsx`, `LandingPage.tsx`, `Dropzone.tsx`, `ProcessingModal.tsx`, `FeatureSections.tsx`, and `WorkspaceSidebar.tsx`.
+  - **Genuine Desktop Split Ask & Answer (`AskAnswerView.tsx`)**:
+    - Replaced vertical stack with genuine desktop two-column split layout:
+      - Top: Compact query bar with input, Top-K selector, and "Ask Paper" button.
+      - Left column (~45%): Supporting Evidence Passages with independent scroll, cosine similarity ranks, and section provenance.
+      - Right column (~55%): Grounded Synthesis with independent scroll, model details, and verified bracket citations.
+    - Interactive citation links: clicking citation chip `[1]`, `[2]` in synthesis smoothly scrolls to and highlights the corresponding evidence passage in the left column.
+  - **Real Figure Extraction & Serving Endpoint (`documents.py`, `TablesFiguresView.tsx`)**:
+    - Implemented `GET /api/documents/{document_id}/figures/{element_id}/image` endpoint with regex ID validation, disk cache (`data/figures/{doc_id}/{elem_id}.png`), and high-resolution on-demand extraction via `pypdfium2`.
+    - Enabled `generate_picture_images = True` in `DoclingParser`.
+    - Replaced placeholder bounding box cards in `TablesFiguresView.tsx` with real `<img>` rendering, click-to-enlarge modal dialog, and direct image download.
+  - **Academic Structured Reader Flow (`StructuredReaderView.tsx`)**:
+    - Replaced artificial paragraph cards with a clean continuous academic reading stream (standard paragraph spacing and typography).
+    - Added collapsible left mini outline sidebar for rapid section jumping.
+    - Clear page transition indicators (`Page N`) and clean formula block styling.
+  - **Verification & Test Coverage**:
+    - `npm run build` succeeds cleanly in 207ms with zero errors.
+    - All 140 backend unit and integration tests passing 100% offline.
+
+- [x] **Phase 3.6 Bug-Fixing & Data-Correctness Pass (Completed & Verified)**:
+  - **Bug 1: Real Figure Extraction & Serving Pipeline**:
+    - Root Cause 1: `DocumentElement` lacked a `.bbox` convenience property mapping `self.provenance[0].bbox`, causing `has_img` checks to evaluate to False. Added `@property def bbox(self) -> Optional[BoundingBox]` to `DocumentElement` in `src/models.py`.
+    - Root Cause 2: Vite lacked an `/api` proxy in `frontend/vite.config.ts`, returning SPA `index.html` (text/html) instead of delegating to FastAPI on `:8000`, which caused the browser `<img>` to fail loading. Added `proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: true } }`.
+    - Root Cause 3: Uploaded PDF bytes and parsed documents were purely in-memory in `AppState`. Added durable disk persistence in `src/api/state.py` (`data/documents/{doc_id}.pdf` and `{doc_id}.meta.json`), background pre-extraction of figure images (`data/figures/{doc_id}/{elem_id}.png`), and automated recovery on server restarts.
+    - Secure figure serving: `GET /api/documents/{document_id}/figures/{element_id}/image` in `src/api/routers/documents.py` validates path traversal, checks regex identifier safety, and delivers cached PNGs or extracts dynamically with `pypdfium2`.
+    - Frontend figure components: `TablesFiguresView.tsx` and `StructuredReaderView.tsx` updated with real image rendering, spinners, error retry fallbacks, and modal enlargements.
+  - **Bug 2 & 3: Container Constraints & Vertical Scrolling**:
+    - Root Cause: In `frontend/src/pages/WorkspacePage.tsx`, the content view container `<div className="flex-1 overflow-hidden">` lacked flex column layout and `min-h-0`. Child view containers used `flex-1 overflow-y-auto` which expanded to full content height inside an unconstrained flex item, causing the outer container to clip all scrolling.
+    - Added `min-h-0 flex flex-col` to `WorkspacePage.tsx` and ensured outer wrapper containers in `OutlineView.tsx`, `TablesFiguresView.tsx`, `EvaluationView.tsx`, and `ExportView.tsx` use `<div className="flex-1 min-h-0 h-full overflow-y-auto w-full">` with inner constrained content wrappers (`max-w-4xl mx-auto`).
+    - Verified smooth vertical scrolling across all tabs without horizontal overflow.
+  - **Bug 4: Cosine Similarity Scoring & Serialized Field Mapping**:
+    - Root Cause: In `src/models.py`, `RetrievedPassage.to_dict()` serialized `similarity_score`, `raw_similarity`, and `ranking_score`, but the frontend expected `cosine_similarity`. As a result, `(passage.cosine_similarity ?? passage.score ?? 0)` evaluated both to `undefined` and fell back to `0.00`.
+    - Added `"cosine_similarity": self.raw_similarity` and `"score": self.ranking_score` to `RetrievedPassage.to_dict()` in `src/models.py` and `EvaluationRecord.to_dict()` in `src/evaluation.py`.
+    - Updated TypeScript interfaces in `frontend/src/api/client.ts` to include optional fields `cosine_similarity`, `raw_similarity`, `similarity_score`, `score`.
+    - Replaced hardcoded `0.00` fallbacks in `AskAnswerView.tsx` and `EvaluationView.tsx` with robust checks `{typeof val === 'number' && !isNaN(val) ? val.toFixed(3) : 'N/A'}` and relabeled metric header to `Cosine:`.
+  - **Table Extraction Validation**:
+    - Inspected `ReasearchPaper2doc.pdf` (`media_1792414403138.pdf`) across all 10 pages; verified it contains 37 figures and genuinely 0 tabular elements.
+    - Added unit test in `tests/test_api.py` (`test_get_document_tables_structured_columns_rows`) verifying that papers with tables parse columns and rows correctly into structured JSON.
+    - Provided informative empty-state feedback in `TablesFiguresView.tsx` when papers contain no tables.
+  - **Verification & Empirical Validation**:
+    - 145 unit tests passing 100% offline (`python -m unittest discover tests`).
+    - Frontend production build (`npm run build`) builds cleanly with zero errors.
+    - Live end-to-end verification against running FastAPI (`:8000`) and Vite (`:5173`) confirmed 37 figures extracted, HTTP 200 PNG image delivery, and real cosine similarities (e.g. 0.5812, 0.5452, 0.5425) with zero Voyage rate-limit violations.
+
+## 3. Work In Progress
+- [ ] Phase 3.6 complete. System verified end-to-end.
+
+## 4. Outstanding Tasks (Phase 4 Roadmap)
+- [ ] **Phase 4: Advanced Cross-Referencing & Enhanced Visuals**:
+  - Split-pane side-by-side reading view with synchronized PDF canvas annotations.
   - Direct bounding box coordinate highlighting for cited passages.
-  - In-answer interactive click-to-scroll to reading view elements.
-- [ ] **Phase 4: Advanced Cross-Referencing & Bibliography Resolution**:
-  - Citation resolution linking in-text bracket references to bibliography items.
+  - In-text bracket references linked to bibliography items.
   - Formula rendering enhancements with KaTeX / MathJax normalization.
 
-## 5. Known Limitations
-- **Account Tier Limits**: Voyage AI operates under 3 RPM and 10,000 TPM restrictions; centralized pacing pauses requests across instances to adhere to these limits without HTTP 429 errors.
-- **Groq API Rate Limits**: Free tier Groq accounts operate with standard TPM/RPM rate limits per model.
+## 5. Startup and Configuration Instructions
 
-## 6. Immediate Next Step
-- Solicit user feedback on the Grounded Q&A (RAG) feature and test with user questions on research papers.
+### Prerequisites
+- Python 3.13+ virtual environment in `.venv/`
+- Node.js v18+ with `npm`
+
+### Backend Startup (FastAPI)
+```powershell
+uvicorn src.api.main:app --reload --port 8000
+```
+- API Base URL: `http://localhost:8000`
+- Interactive API Docs: `http://localhost:8000/docs`
+
+### Streamlit Application Startup (Companion App)
+```powershell
+streamlit run app.py --server.port 8501
+```
+- Streamlit URL: `http://localhost:8501`
+
+### Frontend Startup (React + Vite)
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+- Frontend URL: `http://localhost:5173`
+
+### Environment Configuration (.env)
+Place the following keys in your root `.env` file (never commit this file):
+```bash
+# Voyage AI embeddings (required for semantic chunking & retrieval)
+VOYAGE_API_KEY="your-voyage-api-key-here"
+
+# Groq API key (required for grounded RAG answer synthesis)
+GROQ_API_KEY="your-groq-api-key-here"
+```
+Frontend `.env` in `frontend/.env`:
+```bash
+VITE_API_BASE_URL="http://localhost:8000"
+```
+
+## 6. Known Limitations
+- **Voyage AI Rate Limits**: 3 RPM and 10,000 TPM restrictions enforced by centralized global rate limiter.
+- **Groq Free Tier Rate Limits**: Standard TPM/RPM limits apply per model. Model defaults to `openai/gpt-oss-20b`.
+
 
 

@@ -206,3 +206,54 @@ This document records significant technical decisions made during the developmen
   - *Manually delete caches after the fix*: Fragile for existing users and does not invalidate automatically.
 - **Trade-offs**: Runs are capped (4 fragments / 120 characters) and page-bounded to limit false positives; very unusual metadata stamps spanning page boundaries remain unsuppressed.
 - **Revisit Conditions**: If additional publishers split metadata differently (e.g. across pages or interleaved with author affinities), extend fragment tokenization or add layout-aware signatures.
+
+---
+
+## Decision 14: React + Vite Decoupled Frontend Foundation & Tailwind CSS v4
+
+- **Decision**: Adopt a standalone React + Vite + TypeScript frontend located in `frontend/`, styled with Tailwind CSS v4, connected to the FastAPI backend via Axios, and preserving the companion Streamlit app on port 8501.
+- **Reason**:
+  - Academic research workflows require granular UI controls (interactive PDF document viewer, split-pane reading, citation click-to-scroll, and responsive layout) that exceed Streamlit's script-rerun execution model.
+  - Decoupling the frontend keeps the UI completely independent of the Python environment, allowing modern web development tooling, hot module replacement, and production asset bundling.
+  - Preserving Streamlit on port 8501 ensures zero downtime or disruption to ongoing research evaluations and manual data labeling while the web UI is phased in.
+  - Zero-secrets contract: all API keys (Groq, Voyage AI) remain strictly on the Python backend; the frontend communicates exclusively through `VITE_API_BASE_URL`.
+- **Alternatives Considered**:
+  - *Next.js / SSR*: Unnecessary complexity and server requirements for a local research workbench; Vite SPA provides fast builds and minimal footprint.
+  - *Replacing Streamlit immediately*: High risk of workflow disruption for existing evaluation tasks.
+- **Trade-offs**: Requires running two processes during local development (FastAPI on 8000 and Vite on 5173).
+- **Revisit Conditions**: If server-side rendering or static generation becomes necessary for public paper indexing.
+
+---
+
+## Decision 15: Groq Synthesis Security, Resilience & Dynamic Environment Loading
+
+- **Decision**: Harden Groq RAG synthesis with dynamic environment variable reloading (`load_dotenv()`), typed exception subclasses (`GroqAuthenticationError`, `GroqRateLimitError`, `GroqModelNotFoundError`, `GroqConnectionError`), automated secret scrubbing (`sanitize_api_error`), and async thread offloading (`asyncio.to_thread`).
+- **Reason**:
+  - Previously, `GROQ_API_KEY` was evaluated once at instantiation time, ignoring subsequent `.env` file updates or environment variable additions at runtime.
+  - Exceptions from upstream APIs were previously caught as generic errors or exposed raw exception strings, risking secret exposure in client responses or terminal logs.
+  - Direct synchronous SDK calls on FastAPI async routes blocked the event loop during LLM synthesis.
+  - The default model `openai/gpt-oss-20b` is preserved as the primary fast, accurate model.
+- **Alternatives Considered**:
+  - *Hardcoding or passing keys via request headers*: Violates the zero-secret frontend security principle.
+  - *Switching LLM providers*: Unnecessary; Groq provides sub-second latency for grounded academic synthesis.
+- **Trade-offs**: None. Significantly enhances reliability, security, and developer ergonomics.
+- **Revisit Conditions**: If migrating to streaming LLM token generation (Server-Sent Events) in Phase 3.
+
+---
+
+## Decision 16: Phase 3 Full Interactive Research Workspace Component Architecture
+
+- **Decision**: Implement a persistent multi-view React workspace layout (`WorkspaceSidebar`, `AskAnswerView`, `StructuredReaderView`, `OutlineView`, `TablesFiguresView`, `EvaluationView`, `ExportView`) strictly bound to existing FastAPI contracts.
+- **Reason**:
+  - Replaces the temporary roadmap placeholder with genuine, functional scientific document reading, evidence retrieval, and evaluation tooling.
+  - Keeps the sidebar persistent and pinned to prevent loss of document context or route flickering.
+  - Maintains domain integrity: uses existing FastAPI endpoints without inventing or mocking features that the backend doesn't support (e.g. clearly indicating layout coordinate preservation for figures rather than inventing fake OCR images).
+  - Preserves dual-mode research exploration in Ask & Answer: if Groq credentials are missing or encounter upstream API issues, the system automatically falls back to displaying retrieved Voyage AI vector evidence passages so researchers can still explore relevant passages.
+  - Provides real-time reactive updates for evaluation relevance labeling (2 / 1 / 0 / clear) with immediate backend persistence via `POST /api/evaluation/records/{id}/label`.
+- **Alternatives Considered**:
+  - *Monolithic single-page workspace*: Hard to maintain and cluttered.
+  - *Faking missing features with mock data*: Strictly prohibited by project principles.
+- **Trade-offs**: None. Cleanly decouples view presentation from backend API services.
+- **Revisit Conditions**: When adding split-pane synchronized side-by-side view with PDF canvas highlighting in future phases.
+
+

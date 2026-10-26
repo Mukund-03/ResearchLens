@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  --color-academic-bg: #FDFCF8;
+  --color-academic-surface: #FFFFFF;
+  --color-academic-muted: #F5F4EE;
+  --color-academic-border: #EAE8E0;
+  --color-academic-primary: #252821;
+  --color-academic-secondary: #73766F;
+  --color-academic-olive: #626B45;
+  --color-academic-olive-dark: #4e5537;
+  --color-academic-olive-light: #737c54;
+  --color-academic-gold: #E9DFC0;
+  --color-academic-gold-light: #F7F3E8;
+}
+
+@layer base {
+  body {
+    background-color: #FDFCF8;
+    color: #252821;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Academic subtle scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #FDFCF8;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #D8D5CB;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #B8B4A6;
+  }
+}
+
+/* Subtle academic pattern if needed */
+.bg-paper-subtle {
+  background-color: #FDFCF8;
+  background-image: radial-gradient(#EAE8E0 0.75px, transparent 0.75px);
+  background-size: 24px 24px;
+}
