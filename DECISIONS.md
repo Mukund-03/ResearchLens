@@ -286,5 +286,22 @@ This document records significant technical decisions made during the developmen
   - *Voyage AI paid tier*: Unnecessary recurring cost when Jina provides high quotas and superior benchmark performance.
 - **Trade-offs**: None. Legacy Voyage integration is retained in `src/embeddings.py` as an inactive fallback.
 
+---
+
+## Decision 19: Dedicated Internal API Usage Dashboard & Groq Prompt Caching Telemetry
+
+- **Decision**: Implement an internal-only administrative dashboard and backend telemetry store (`src/usage.py`, `src/api/auth.py`, `src/api/routers/admin.py`, `frontend/src/pages/AdminUsagePage.tsx`) to track Groq token usage, prompt caching effectiveness, generation latencies, and estimated costs.
+- **Reason**:
+  - Monitoring Groq API consumption, cache hit rates (at 50% pricing discount on cached prompt tokens), latency trends, and errors is critical for operational observability.
+  - Public users should never have access to operational telemetry or token counters; the dashboard is unlisted and secured behind admin authentication.
+  - Zero PII policy: telemetry logs must record operational statistics without saving sensitive user questions, retrieved passages, or PDF content.
+  - Failure isolation: tracking or persistence issues in `UsageStore` must never bubble up or interrupt the core RAG answer generation workflow.
+  - Relational migration readiness: `UsageRecord` schema is structured 1:1 with standard relational columns (PostgreSQL / TimescaleDB).
+- **Alternatives Considered**:
+  - *Integrating third-party SaaS observability (e.g. LangSmith, Helicone)*: Introduces external dependencies, third-party network calls, external latency, and potential data privacy leaks.
+  - *Adding SQLite or full PostgreSQL immediately*: Unnecessary dependency overhead for the current phase; local thread-safe atomic JSON file store (`data/usage/usage.json`) mirrors the existing `EvaluationStore` design pattern and avoids extra runtime services.
+- **Trade-offs**: Administrative key (`X-Admin-Key`) must be provided for API access, which is preconfigured with a local default for seamless developer ergonomics.
+- **Revisit Conditions**: When migrating the entire application persistence layer to PostgreSQL + pgvector for multi-tenant production deployments.
+
 
 

@@ -202,3 +202,92 @@ class EvaluationMetricsResponse(BaseModel):
 class DraftDatasetRequest(BaseModel):
     """Request to generate draft evaluation cases from chunks."""
     max_cases: int = Field(default=10, ge=1, le=50)
+
+
+# -------------------------------------------------------------------------
+# Admin Usage Analytics Schemas
+# -------------------------------------------------------------------------
+class UsageRecordSchema(BaseModel):
+    """Individual Groq API invocation usage record."""
+    id: str
+    timestamp: str
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    cached_tokens: int
+    latency_ms: float
+    success: bool
+    error_type: Optional[str] = None
+    cost_estimate_usd: Optional[float] = None
+
+
+class UsageOverviewResponse(BaseModel):
+    """Aggregated Groq usage metrics for admin dashboard."""
+    total_requests: int
+    successful_requests: int
+    failed_requests: int
+    total_prompt_tokens: int
+    total_completion_tokens: int
+    total_tokens: int
+    total_cached_tokens: int
+    total_uncached_tokens: int
+    cache_hit_rate: float
+    requests_with_cache_hits: int
+    request_cache_hit_rate: float
+    estimated_cost_usd: Optional[float] = None
+    pricing_available: bool = True
+    average_latency_ms: float = 0.0
+
+
+class CacheTimelineItem(BaseModel):
+    """Time-bucketed cache performance item."""
+    date: str
+    requests: int
+    prompt_tokens: int
+    cached_tokens: int
+    uncached_tokens: int
+    cache_hit_rate: float
+    requests_with_hits: int
+
+
+class CacheStatsResponse(BaseModel):
+    """Prompt caching performance and efficiency statistics."""
+    total_requests: int
+    requests_with_cache_hits: int
+    total_prompt_tokens: int
+    total_cached_tokens: int
+    total_uncached_tokens: int
+    cache_hit_rate: float
+    request_cache_hit_rate: float
+    timeline: List[CacheTimelineItem] = Field(default_factory=list)
+
+
+class ModelStatItem(BaseModel):
+    """Per-model token consumption and request statistics."""
+    model: str
+    requests: int
+    successful_requests: int
+    failed_requests: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    cached_tokens: int
+    cache_hit_rate: float
+    estimated_cost_usd: Optional[float] = None
+    average_latency_ms: float = 0.0
+
+
+class ModelUsageResponse(BaseModel):
+    """List of per-model statistics."""
+    models: List[ModelStatItem] = Field(default_factory=list)
+
+
+class UsageHistoryResponse(BaseModel):
+    """Paginated usage records history."""
+    page: int
+    page_size: int
+    total_records: int
+    total_pages: int
+    records: List[UsageRecordSchema] = Field(default_factory=list)
+

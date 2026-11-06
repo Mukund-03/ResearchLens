@@ -470,3 +470,152 @@ export async function importEvaluationCsv(
   });
   return response.data;
 }
+
+// -------------------------------------------------------------------------
+// Admin Usage Analytics Interfaces & API
+// -------------------------------------------------------------------------
+export const ADMIN_KEY_STORAGE = 'researchlens_admin_key';
+export const DEFAULT_DEV_ADMIN_KEY = 'dev-admin-secret-key-change-in-prod';
+
+export function getStoredAdminKey(): string {
+  return localStorage.getItem(ADMIN_KEY_STORAGE) || DEFAULT_DEV_ADMIN_KEY;
+}
+
+export function setStoredAdminKey(key: string): void {
+  localStorage.setItem(ADMIN_KEY_STORAGE, key.trim());
+}
+
+export interface UsageOverview {
+  total_requests: number;
+  successful_requests: number;
+  failed_requests: number;
+  total_prompt_tokens: number;
+  total_completion_tokens: number;
+  total_tokens: number;
+  total_cached_tokens: number;
+  total_uncached_tokens: number;
+  cache_hit_rate: number;
+  requests_with_cache_hits: number;
+  request_cache_hit_rate: number;
+  estimated_cost_usd: number | null;
+  pricing_available: boolean;
+  average_latency_ms: number;
+}
+
+export interface CacheTimelineItem {
+  date: string;
+  requests: number;
+  prompt_tokens: number;
+  cached_tokens: number;
+  uncached_tokens: number;
+  cache_hit_rate: number;
+  requests_with_hits: number;
+}
+
+export interface CacheStats {
+  total_requests: number;
+  requests_with_cache_hits: number;
+  total_prompt_tokens: number;
+  total_cached_tokens: number;
+  total_uncached_tokens: number;
+  cache_hit_rate: number;
+  request_cache_hit_rate: number;
+  timeline: CacheTimelineItem[];
+}
+
+export interface ModelStatItem {
+  model: string;
+  requests: number;
+  successful_requests: number;
+  failed_requests: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  cached_tokens: number;
+  cache_hit_rate: number;
+  estimated_cost_usd: number | null;
+  average_latency_ms: number;
+}
+
+export interface ModelUsageResponse {
+  models: ModelStatItem[];
+}
+
+export interface UsageRecordItem {
+  id: string;
+  timestamp: string;
+  model: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  cached_tokens: number;
+  latency_ms: number;
+  success: boolean;
+  error_type: string | null;
+  cost_estimate_usd: number | null;
+}
+
+export interface UsageHistoryResponse {
+  page: number;
+  page_size: number;
+  total_records: number;
+  total_pages: number;
+  records: UsageRecordItem[];
+}
+
+function getAdminAuthHeaders(customKey?: string) {
+  const key = customKey || getStoredAdminKey();
+  return {
+    'X-Admin-Key': key,
+  };
+}
+
+export async function getAdminOverview(customKey?: string): Promise<UsageOverview> {
+  const response = await apiClient.get<UsageOverview>('/api/admin/usage/overview', {
+    headers: getAdminAuthHeaders(customKey),
+  });
+  return response.data;
+}
+
+export async function getAdminCacheStats(customKey?: string): Promise<CacheStats> {
+  const response = await apiClient.get<CacheStats>('/api/admin/usage/cache', {
+    headers: getAdminAuthHeaders(customKey),
+  });
+  return response.data;
+}
+
+export async function getAdminModelStats(customKey?: string): Promise<ModelUsageResponse> {
+  const response = await apiClient.get<ModelUsageResponse>('/api/admin/usage/models', {
+    headers: getAdminAuthHeaders(customKey),
+  });
+  return response.data;
+}
+
+export interface UsageHistoryParams {
+  page?: number;
+  pageSize?: number;
+  startDate?: string;
+  endDate?: string;
+  model?: string;
+  status?: string;
+}
+
+export async function getAdminHistory(
+  params: UsageHistoryParams = {},
+  customKey?: string
+): Promise<UsageHistoryResponse> {
+  const queryParams: Record<string, any> = {};
+  if (params.page) queryParams.page = params.page;
+  if (params.pageSize) queryParams.page_size = params.pageSize;
+  if (params.startDate) queryParams.start_date = params.startDate;
+  if (params.endDate) queryParams.end_date = params.endDate;
+  if (params.model) queryParams.model = params.model;
+  if (params.status) queryParams.status = params.status;
+
+  const response = await apiClient.get<UsageHistoryResponse>('/api/admin/usage/history', {
+    params: queryParams,
+    headers: getAdminAuthHeaders(customKey),
+  });
+  return response.data;
+}
+

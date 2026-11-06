@@ -1,9 +1,36 @@
 # ResearchLens Development Progress
 
 ## 1. Current Development Stage
-**Stage**: Phase 2 — Jina AI Embedding Migration & Ingestion Pipeline Hardening (Completed & Verified)
+**Stage**: Phase 4 — Dedicated Admin API Usage Dashboard & Groq Prompt Caching Telemetry (Completed & Verified)
 
 ## 2. Completed Work
+- [x] **Phase 4 Dedicated Admin API Usage Dashboard & Groq Prompt Caching Telemetry**:
+  - **Zero-PII Backend Telemetry Store (`src/usage.py`)**:
+    - Created normalized `UsageRecord` dataclass matching a future relational (PostgreSQL) schema: `id`, `timestamp`, `model`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cached_tokens`, `latency_ms`, `success`, `error_type`, `cost_estimate_usd`.
+    - Strictly omitted all sensitive content: no user prompts, questions, paper text, or API credentials stored.
+    - Built thread-safe, atomic file persistence (`data/usage/usage.json`) in `UsageStore`.
+    - Analytical aggregation methods: `get_overview()`, `get_cache_stats()`, `get_model_stats()`, and `get_history()` (with pagination, status/model filters).
+    - Configurable model pricing (`ModelPricing`) including Groq's 50% discount on cached input tokens.
+  - **Failure-Isolated Generation Hook (`src/generation.py`)**:
+    - Extracted `prompt_tokens`, `completion_tokens`, `total_tokens`, and `prompt_tokens_details.cached_tokens` from Groq responses.
+    - Accurately timed end-to-end generation latency with `time.perf_counter()`.
+    - Wrapped telemetry recording in isolated `try...except` blocks ensuring generation requests never fail if the telemetry store encounters an error.
+    - Updated `GeneratedAnswer` domain model and schemas to pass structured usage metadata.
+  - **Backend Admin Authorization Boundary (`src/api/auth.py`, `src/api/routers/admin.py`)**:
+    - Secured admin endpoints (`/api/admin/usage/overview`, `/cache`, `/models`, `/history`) via `verify_admin_access` dependency.
+    - Constant-time secret verification (`hmac.compare_digest`) against `ADMIN_API_KEY` with local fallback `dev-admin-secret-key-change-in-prod`.
+    - Rejects unauthorized access with HTTP 401 and descriptive resolution guidance.
+  - **Frontend Admin Dashboard (`frontend/src/pages/AdminUsagePage.tsx`)**:
+    - Built dedicated administrative UI at isolated route `/admin/usage` (deliberately not linked in public main navigation).
+    - Top bar with real-time refresh, API key management modal with local storage persistence, and connection status badge.
+    - Overview KPIs: Total Requests, Token Consumption, Estimated Costs, Avg Generation Latency.
+    - Dedicated Prompt Caching Analytics: Cache hit rate gauge, cached vs uncached tokens visual progress bar, and cumulative dollar savings.
+    - Model Breakdown table with per-model tokens, success rates, and costs.
+    - Request History log table with status badges, latency indicators, cache hit tags, error messages, and pagination controls.
+  - **Automated Verification**:
+    - 23 unit tests in `tests/test_usage.py` verifying usage parsing, cache hit rates, cost calculations, store persistence, pagination, failure isolation, and admin auth headers.
+    - Total test suite: 177 unit tests passing 100% offline.
+    - Production frontend build verified with zero TypeScript errors.
 - [x] **Jina AI Ingestion Pipeline & Strict Provider Enforcement**:
   - **Single Active Provider**: Enforced `jina-embeddings-v5-text-small` (1024 dimensions) as the exclusive embedding provider in the active FastAPI backend (`src/api/state.py`), eliminating all Voyage AI runtime fallbacks.
   - **Explicit Failure Mode**: Resolved the silent failure where documents skipped embedding if the provider was unconfigured; pipeline now explicitly fails with `RuntimeError` and status `error`, exposing root cause.
@@ -273,11 +300,19 @@ JINA_API_KEY="your-jina-api-key-here"
 
 # Groq API key (required for grounded RAG answer synthesis)
 GROQ_API_KEY="your-groq-api-key-here"
+
+# Admin API Key (required for accessing /admin/usage telemetry)
+ADMIN_API_KEY="dev-admin-secret-key-change-in-prod"
 ```
 Frontend `.env` in `frontend/.env`:
 ```bash
 VITE_API_BASE_URL="http://localhost:8000"
 ```
+
+### Accessing Admin Usage Dashboard
+- Admin Dashboard URL: `http://localhost:5173/admin/usage`
+- The dashboard is intentionally unlisted in the navigation menu.
+- Configure or enter the `ADMIN_API_KEY` in the key settings modal inside the dashboard.
 
 ## 6. Known Limitations
 - **Jina AI Free Tier Limits**: 100 RPM and 100,000 TPM restrictions enforced by centralized global rate limiter.

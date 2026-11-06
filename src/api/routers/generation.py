@@ -78,6 +78,7 @@ async def synthesize_answer(
             model=request.model or gen_service.model or DEFAULT_GROQ_MODEL,
             temperature=request.temperature if request.temperature is not None else gen_service.temperature,
             client=gen_service._client,
+            usage_store=state.usage_store,
         )
 
     try:

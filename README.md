@@ -58,6 +58,9 @@ JINA_API_KEY=your_jina_api_key_here
 
 # Groq API Key (required for grounded RAG answer synthesis)
 GROQ_API_KEY=your_groq_api_key_here
+
+# Admin Key (required for accessing internal /admin/usage telemetry)
+ADMIN_API_KEY=dev-admin-secret-key-change-in-prod
 ```
 
 ### 3. Start Backend Server (FastAPI)
@@ -77,6 +80,12 @@ npm run dev
 ```
 Open your browser at `http://localhost:5173`.
 
+### 5. Accessing Admin API Usage Dashboard
+- URL: `http://localhost:5173/admin/usage`
+- This is an unlisted administrative console for monitoring Groq token consumption, prompt caching hit rates (50% discount savings), latency metrics, model breakdown, and generation failure logs.
+- Authenticate via `X-Admin-Key` (defaults to `dev-admin-secret-key-change-in-prod` for local development).
+
+
 ---
 
 ## Running Automated Tests
@@ -92,6 +101,7 @@ All tests run 100% offline with mocked external services, covering:
 - Local vector storage, atomic caching, and multi-factor invalidation
 - Cosine similarity ranking and section-aware score adjustments
 - Groq answer synthesis and application-side citation validation
+- Usage telemetry tracking, Groq prompt caching metrics, cost calculations, and admin authorization boundary
 - FastAPI REST endpoints and Server-Sent Events (SSE)
 
 Verify the frontend production build:

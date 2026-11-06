@@ -28,6 +28,7 @@ from src.models import ParsedDocument, TextChunk
 from src.parser import DoclingParser
 from src.retrieval import SemanticRetrievalService
 from src.storage import LocalVectorStore
+from src.usage import UsageStore
 
 logger = logging.getLogger(__name__)
 
@@ -89,15 +90,18 @@ class AppState:
         eval_storage_dir: str = "data/evaluation",
         doc_storage_dir: str = "data/documents",
         figure_storage_dir: str = "data/figures",
+        usage_storage_dir: str = "data/usage",
         parser: Optional[DoclingParser] = None,
         embedding_service: Optional[EmbeddingService] = None,
         generation_service: Optional[GenerationService] = None,
+        usage_store: Optional[UsageStore] = None,
     ) -> None:
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.vector_store = LocalVectorStore(cache_dir=self.cache_dir)
 
         self.eval_store = EvaluationStore(storage_dir=eval_storage_dir)
+        self.usage_store = usage_store or UsageStore(storage_dir=usage_storage_dir)
         self.doc_storage_dir = Path(doc_storage_dir)
         self.doc_storage_dir.mkdir(parents=True, exist_ok=True)
         self.figure_storage_dir = Path(figure_storage_dir)
@@ -125,9 +129,9 @@ class AppState:
         return self._embedding_service
 
     def get_generation_service(self) -> GenerationService:
-        """Get or lazily initialize GenerationService."""
+        """Get or lazily initialize GenerationService with usage store tracking."""
         if self._generation_service is None or not self._generation_service.is_configured():
-            self._generation_service = GenerationService()
+            self._generation_service = GenerationService(usage_store=self.usage_store)
         return self._generation_service
 
     def compute_document_id(self, file_bytes: bytes, filename: str) -> str:

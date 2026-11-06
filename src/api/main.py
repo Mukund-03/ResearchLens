@@ -20,6 +20,7 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from src.api.routers.admin import router as admin_router
 from src.api.routers.documents import router as documents_router
 from src.api.routers.evaluation import router as evaluation_router
 from src.api.routers.generation import router as generation_router
@@ -84,6 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(retrieval_router, prefix="/api")
     app.include_router(generation_router, prefix="/api")
     app.include_router(evaluation_router, prefix="/api")
+    app.include_router(admin_router, prefix="/api")
 
     # 4. Top-level health probe
     @app.get("/api/health", tags=["System"])

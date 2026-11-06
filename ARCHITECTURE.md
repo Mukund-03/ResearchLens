@@ -105,7 +105,25 @@ ResearchLens is built around a decoupled full-stack architecture. Ingestion, lay
 - **`GenerationService`**: Communicates with Groq API (`openai/gpt-oss-20b`) via OpenAI-compatible endpoints.
 - Strict system prompt enforcing factual grounding, plain text formatting, and bracket citations (`[1]`, `[2]`).
 - Application-side citation verification (`extract_citations`) maps generated brackets to source passages and flags out-of-bounds citations.
+- Non-blocking execution via `asyncio.to_thread` for FastAPI concurrency.
+- Built-in failure-isolated hook into `UsageStore` recording token metadata, latency, and cache hits without exposing sensitive prompt text or user queries.
+
+### API Usage Tracking & Cost Estimation Subsystem (`src/usage.py`, `src/api/auth.py`)
+- **`UsageRecord`**: Analytical telemetry model matching a normalized relational schema (1:1 PostgreSQL/TimescaleDB migration ready).
+  - Captures: `id`, `timestamp`, `model`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cached_tokens`, `latency_ms`, `success`, `error_type`, `cost_estimate_usd`.
+  - **Zero-PII Guarantees**: Does NOT log user questions, document text, retrieved passages, or API credentials.
+- **`UsageStore`**: Atomic file-persisted analytical telemetry store (`data/usage/usage.json`) with thread-safe file locking.
+  - Aggregations: `get_overview()` (request counts, token sums, total costs, avg latency, failure rates), `get_cache_stats()` (cached vs uncached prompt tokens, hit rates, estimated cost savings), `get_model_stats()`, and `get_history()` (paginated, filtered by model/status/date).
+- **Failure Isolation**: Generation operations never fail if the usage tracking store encounters an I/O error or permission failure (`try...except` wrapped).
+- **Configurable Model Pricing (`ModelPricing`)**:
+  - `openai/gpt-oss-20b`: \$0.075 / 1M prompt tokens, \$0.0375 / 1M cached prompt tokens (50% discount), \$0.10 / 1M completion tokens.
+  - `openai/gpt-oss-120b`: \$0.15 / 1M prompt tokens, \$0.075 / 1M cached prompt tokens, \$0.60 / 1M completion tokens.
+- **Admin Authorization Boundary (`src/api/auth.py`)**:
+  - Validates `X-Admin-Key` header or `Authorization: Bearer <key>` using constant-time comparison (`hmac.compare_digest`).
+  - Configurable via `ADMIN_API_KEY` (defaults to `dev-admin-secret-key-change-in-prod` for local development).
+  - Protects all `/api/admin/usage/*` endpoints.
 
 ### Presentation Layer
 - **Primary: React Workspace (`frontend/`)**: Modern responsive web application with persistent sidebar, desktop two-column split RAG, structured reader, outline navigator, interactive tables, figure zoom modals, and evaluation dashboard.
+- **Admin Usage Dashboard (`/admin/usage`)**: Dedicated, non-public administrative console for the project owner to monitor Groq token consumption, prompt cache hit rates, cost savings, latency distributions, and recent generation logs.
 - **Legacy: Streamlit Prototype (`app.py`, `src/ui/`)**: Initial prototype retained for historical reference; not maintained or used for primary development.

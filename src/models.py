@@ -529,6 +529,7 @@ class GeneratedAnswer:
     invalid_citations: list[str] = field(default_factory=list)
     finish_reason: Optional[str] = None
     is_insufficient_evidence: bool = False
+    usage: Optional[dict[str, Any]] = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize generated answer to dictionary."""
@@ -541,5 +542,6 @@ class GeneratedAnswer:
             "invalid_citations": self.invalid_citations,
             "finish_reason": self.finish_reason,
             "is_insufficient_evidence": self.is_insufficient_evidence,
+            "usage": self.usage,
         }
 
