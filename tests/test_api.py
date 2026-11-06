@@ -129,15 +129,15 @@ class BaseAPITestCase(unittest.TestCase):
             document=self.sample_doc,
         )
 
-        # Mocked Voyage embedding service (zero external network calls)
+        # Mocked Jina AI embedding service (zero external network calls)
         self.mock_embedding_service = MagicMock()
         self.mock_embedding_service.is_configured.return_value = True
-        self.mock_embedding_service.get_model_name.return_value = "voyage-4-large"
-        self.mock_embedding_service.get_output_dimension.return_value = 4
+        self.mock_embedding_service.get_model_name.return_value = "jina-embeddings-v5-text-small"
+        self.mock_embedding_service.get_output_dimension.return_value = 1024
         self.mock_embedding_service.embed_documents.side_effect = lambda texts, **kwargs: [
-            [1.0, 0.0, 0.0, 0.0] for _ in texts
+            [1.0] + [0.0] * 1023 for _ in texts
         ]
-        self.mock_embedding_service.embed_query.return_value = [1.0, 0.0, 0.0, 0.0]
+        self.mock_embedding_service.embed_query.return_value = [1.0] + [0.0] * 1023
 
         # Mocked Groq client (zero external network calls)
         self.mock_groq_client = MagicMock()
@@ -205,8 +205,8 @@ class BaseAPITestCase(unittest.TestCase):
             ),
         ]
         vectors = [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
+            [1.0] + [0.0] * 1023,
+            [0.0, 1.0] + [0.0] * 1022,
         ]
         doc_record.chunks = chunks
         doc_record.vectors = vectors
@@ -261,10 +261,12 @@ class TestSystemAPI(BaseAPITestCase):
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
 
-        self.assertTrue(data["voyage_configured"])
+        self.assertTrue(data["embedding_configured"])
+        self.assertTrue(data["jina_configured"])
+        self.assertEqual(data["embedding_provider"], "jina")
+        self.assertIn("jina-embeddings-v5-text-small", data["embedding_model"])
+        self.assertIn("100 RPM", data["embedding_rate_limit"])
         self.assertTrue(data["groq_configured"])
-        self.assertIn("voyage-4-large", data["voyage_model"])
-        self.assertIn("3 requests", data["voyage_rate_limit"])
 
         # Check response body as string
         body_str = resp.text
@@ -667,6 +669,104 @@ class TestEvaluationAPI(BaseAPITestCase):
         # Cosine similarity must be a valid float and not hardcoded to 0.00
         self.assertIsInstance(passage["cosine_similarity"], float)
         self.assertGreater(passage["cosine_similarity"], 0.0)
+
+
+class TestJinaIngestionPipeline(unittest.TestCase):
+    """Test suite ensuring Jina AI is the exclusive embedding provider in the ingestion pipeline."""
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.state = AppState(
+            cache_dir=os.path.join(self.temp_dir.name, "cache"),
+            eval_storage_dir=os.path.join(self.temp_dir.name, "eval"),
+            doc_storage_dir=os.path.join(self.temp_dir.name, "docs"),
+            figure_storage_dir=os.path.join(self.temp_dir.name, "figs"),
+        )
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def test_embedding_service_is_jina_only(self) -> None:
+        """Verify AppState strictly uses JinaEmbeddingService and never falls back to Voyage."""
+        from src.embeddings import JinaEmbeddingService, VoyageEmbeddingService
+
+        # Even with VOYAGE_API_KEY present, Jina must be the sole active provider
+        with patch.dict(os.environ, {"VOYAGE_API_KEY": "pa-fake-voyage-key", "JINA_API_KEY": ""}):
+            emb_service = self.state.get_embedding_service()
+            self.assertIsInstance(emb_service, JinaEmbeddingService)
+            self.assertNotIsInstance(emb_service, VoyageEmbeddingService)
+            self.assertEqual(emb_service.get_model_name(), "jina-embeddings-v5-text-small")
+
+    def test_unconfigured_jina_fails_pipeline_loudly(self) -> None:
+        """When JINA_API_KEY is not configured and cache is missing, pipeline must fail loudly."""
+        from src.embeddings import JinaEmbeddingService
+
+        unconfigured_jina = JinaEmbeddingService(api_key=None, http_client=None)
+        # Patch is_configured to return False
+        with patch.object(unconfigured_jina, "is_configured", return_value=False):
+            self.state._embedding_service = unconfigured_jina
+
+            # Setup dummy PDF record
+            dummy_pdf_bytes = b"%PDF-1.4 mock content"
+            self.state.parser = MagicMock()
+            self.state.parser.validate_pdf_bytes.return_value = None
+
+            sample_doc = ParsedDocument(
+                metadata=DocumentMetadata(filename="dummy.pdf", file_size_bytes=len(dummy_pdf_bytes), num_pages=1),
+                elements=[DocumentElement(id="e1", element_type=ElementType.PARAGRAPH, raw_label="p", text="Text passage.", page_no=1)],
+                full_markdown="Text passage.",
+            )
+            self.state.parser.parse.return_value = ParseResult(success=True, document=sample_doc)
+
+            doc_rec, task_rec = self.state.register_document("doc_unconf", "dummy.pdf", dummy_pdf_bytes)
+            self.state.run_pipeline_sync(task_rec.task_id, "doc_unconf")
+
+            task = self.state.get_task(task_rec.task_id)
+            self.assertIsNotNone(task)
+            self.assertEqual(task.status, "error")
+            self.assertIn("not configured", task.error.lower())
+
+    def test_configured_jina_completes_pipeline_and_indexes_vectors(self) -> None:
+        """When JINA_API_KEY is configured, pipeline runs Jina embedding and marks document ready."""
+        from src.embeddings import JinaEmbeddingService
+
+        mock_http = MagicMock()
+        mock_http.post.return_value.status_code = 200
+        mock_http.post.return_value.json.return_value = {
+            "model": "jina-embeddings-v5-text-small",
+            "data": [
+                {"index": 0, "embedding": [0.1] * 1024},
+            ],
+        }
+
+        configured_jina = JinaEmbeddingService(
+            api_key="jina_test_key_12345",
+            http_client=mock_http,
+        )
+        self.state._embedding_service = configured_jina
+
+        dummy_pdf_bytes = b"%PDF-1.4 mock content"
+        self.state.parser = MagicMock()
+        self.state.parser.validate_pdf_bytes.return_value = None
+
+        sample_doc = ParsedDocument(
+            metadata=DocumentMetadata(filename="dummy_jina.pdf", file_size_bytes=len(dummy_pdf_bytes), num_pages=1),
+            elements=[DocumentElement(id="e1", element_type=ElementType.PARAGRAPH, raw_label="p", text="Sample paragraph.", page_no=1)],
+            full_markdown="Sample paragraph.",
+        )
+        self.state.parser.parse.return_value = ParseResult(success=True, document=sample_doc)
+
+        doc_rec, task_rec = self.state.register_document("doc_jina_ok", "dummy_jina.pdf", dummy_pdf_bytes)
+        self.state.run_pipeline_sync(task_rec.task_id, "doc_jina_ok")
+
+        task = self.state.get_task(task_rec.task_id)
+        self.assertIsNotNone(task)
+        self.assertEqual(task.status, "ready")
+        self.assertIsNotNone(doc_rec.chunks)
+        self.assertIsNotNone(doc_rec.vectors)
+        self.assertEqual(len(doc_rec.vectors), 1)
+        self.assertEqual(len(doc_rec.vectors[0]), 1024)
+        self.assertTrue(mock_http.post.called)
 
 
 if __name__ == "__main__":

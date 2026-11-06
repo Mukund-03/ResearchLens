@@ -58,7 +58,7 @@ export const LandingPage: React.FC = () => {
       {/* Hero Section */}
       <section className="relative overflow-hidden pt-12 pb-20 lg:pt-16 lg:pb-28">
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center space-y-8">
-          
+
           {/* Scientific Badge */}
           <div className="inline-flex items-center gap-2 rounded-full border border-[#EAE8E0] bg-[#F5F4EE] px-3.5 py-1 text-xs font-medium text-[#626B45]">
             <span className="flex h-1.5 w-1.5 rounded-full bg-[#626B45]" />
@@ -75,8 +75,8 @@ export const LandingPage: React.FC = () => {
             </h1>
 
             <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#73766F] leading-relaxed">
-              Extract multi-column reading order, tables, and typography with Docling. 
-              Retrieve section-aware evidence passages with Voyage AI, and synthesize strictly grounded answers with verified citations.
+              Extract multi-column reading order, tables, and typography with Docling.
+              Retrieve section-aware evidence passages with Jina AI, and synthesize strictly grounded answers with verified citations.
             </p>
           </div>
 

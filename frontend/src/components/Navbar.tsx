@@ -39,10 +39,10 @@ export const Navbar: React.FC = () => {
         <div className="flex items-center gap-4">
           {/* API Status Indicators */}
           <div className="hidden sm:flex items-center gap-2 rounded-md bg-[#F5F4EE] px-2.5 py-1 border border-[#EAE8E0] text-xs">
-            {/* Voyage Status */}
+            {/* Embedding Status */}
             <div className="flex items-center gap-1.5 px-1.5 py-0.5">
-              <span className="text-[#73766F] font-medium">Voyage AI:</span>
-              {status?.voyage_configured ? (
+              <span className="text-[#73766F] font-medium">{status?.embedding_provider === 'voyage' ? 'Voyage AI:' : 'Jina AI:'}</span>
+              {(status?.embedding_configured ?? status?.voyage_configured) ? (
                 <span className="flex items-center gap-1 text-[#626B45] font-semibold text-[11px]">
                   <CheckCircle2 className="h-3 w-3 text-[#626B45]" />
                   Ready

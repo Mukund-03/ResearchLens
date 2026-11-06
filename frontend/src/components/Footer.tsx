@@ -27,7 +27,7 @@ export const Footer: React.FC = () => {
               Docling Layout Analysis
             </span>
             <span className="rounded bg-[#FFFFFF] px-2.5 py-1 border border-[#EAE8E0] text-[#252821] font-mono text-[11px]">
-              Voyage AI (1024-dim)
+              Jina AI (1024-dim)
             </span>
             <span className="rounded bg-[#FFFFFF] px-2.5 py-1 border border-[#EAE8E0] text-[#252821] font-mono text-[11px]">
               Groq Synthesis

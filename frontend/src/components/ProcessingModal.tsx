@@ -27,7 +27,7 @@ const STAGES = [
   { id: 2, name: 'Docling Layout Analysis', desc: 'Two-column detection, tables, formulas & figures', icon: FileSearch },
   { id: 3, name: 'Structure Normalization', desc: 'Canonical reading order & element classification', icon: Layers },
   { id: 4, name: 'Semantic Chunking', desc: 'Section-aware passage segmentation', icon: Binary },
-  { id: 5, name: 'Vector Indexing', desc: 'Voyage AI embedding & local cache persistence', icon: Database },
+  { id: 5, name: 'Vector Indexing', desc: 'Jina AI embedding & local cache persistence', icon: Database },
 ];
 
 export const ProcessingModal: React.FC<ProcessingModalProps> = ({
@@ -254,7 +254,7 @@ export const ProcessingModal: React.FC<ProcessingModalProps> = ({
           </button>
         ) : (
           <p className="text-center text-[11px] text-[#73766F]">
-            Extracting layout, structured tables, and generating Voyage AI vector embeddings...
+            Extracting layout, structured tables, and generating Jina AI vector embeddings...
           </p>
         )}
       </div>

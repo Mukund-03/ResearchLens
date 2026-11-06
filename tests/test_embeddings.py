@@ -340,5 +340,175 @@ class TestVoyageEmbeddingService(unittest.TestCase):
         self.assertEqual(self.mock_client.embed.call_count, 1)
 
 
+class TestJinaEmbeddingService(unittest.TestCase):
+    """Test suite verifying Jina AI embeddings, task configuration, batching, and error handling."""
+
+    def setUp(self) -> None:
+        from src.embeddings import reset_global_rate_limiter
+        reset_global_rate_limiter()
+        self.mock_http = MagicMock()
+        self.fake_key = "jina_test_key_12345"
+
+    def test_missing_api_key_raises(self) -> None:
+        """When JINA_API_KEY is not set and no key passed, embedding raises ValueError."""
+        from src.embeddings import JinaEmbeddingService
+        with patch.dict(os.environ, {}, clear=True):
+            service = JinaEmbeddingService(api_key=None, http_client=None)
+            with self.assertRaises(ValueError) as ctx:
+                service.embed_documents(["Test passage."])
+            self.assertIn("Jina API key is not configured", str(ctx.exception))
+
+    def test_embed_documents_payload_and_parsing(self) -> None:
+        """Verify model='jina-embeddings-v5-text-small', task='retrieval.passage', 1024-dim, normalized."""
+        from src.embeddings import JinaEmbeddingService
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "model": "jina-embeddings-v5-text-small",
+            "data": [
+                {"index": 0, "embedding": [0.1, 0.2, 0.3]},
+                {"index": 1, "embedding": [0.4, 0.5, 0.6]},
+            ],
+            "usage": {"total_tokens": 40},
+        }
+        self.mock_http.post.return_value = mock_resp
+
+        service = JinaEmbeddingService(
+            api_key=self.fake_key,
+            http_client=self.mock_http,
+            output_dimension=1024,
+        )
+
+        texts = ["Document passage 1", "Document passage 2"]
+        vectors = service.embed_documents(texts)
+
+        self.assertEqual(len(vectors), 2)
+        self.assertEqual(vectors[0], [0.1, 0.2, 0.3])
+        self.assertEqual(vectors[1], [0.4, 0.5, 0.6])
+
+        self.mock_http.post.assert_called_once()
+        call_args, call_kwargs = self.mock_http.post.call_args
+        self.assertEqual(call_args[0], "https://api.jina.ai/v1/embeddings")
+        payload = call_kwargs["json"]
+        self.assertEqual(payload["model"], "jina-embeddings-v5-text-small")
+        self.assertEqual(payload["task"], "retrieval.passage")
+        self.assertEqual(payload["dimensions"], 1024)
+        self.assertTrue(payload["normalized"])
+        self.assertEqual(payload["input"], texts)
+        headers = call_kwargs["headers"]
+        self.assertEqual(headers["Authorization"], f"Bearer {self.fake_key}")
+
+    def test_embed_query_task_and_caching(self) -> None:
+        """Verify task='retrieval.query' for queries and caching."""
+        from src.embeddings import JinaEmbeddingService
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "model": "jina-embeddings-v5-text-small",
+            "data": [
+                {"index": 0, "embedding": [0.7, 0.8, 0.9]},
+            ],
+            "usage": {"total_tokens": 15},
+        }
+        self.mock_http.post.return_value = mock_resp
+
+        service = JinaEmbeddingService(
+            api_key=self.fake_key,
+            http_client=self.mock_http,
+            output_dimension=1024,
+        )
+
+        vec = service.embed_query("What is the throughput?")
+        self.assertEqual(vec, [0.7, 0.8, 0.9])
+
+        payload = self.mock_http.post.call_args[1]["json"]
+        self.assertEqual(payload["task"], "retrieval.query")
+        self.assertEqual(payload["input"], ["What is the throughput?"])
+
+        # Cached query should not trigger another HTTP post
+        cached_vec = service.embed_query("What is the throughput?")
+        self.assertEqual(cached_vec, [0.7, 0.8, 0.9])
+        self.assertEqual(self.mock_http.post.call_count, 1)
+
+    def test_authentication_error_handling(self) -> None:
+        """HTTP 401 raises PermissionError without leaking credentials."""
+        from src.embeddings import JinaEmbeddingService
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 401
+        mock_resp.text = "Invalid API key"
+        self.mock_http.post.return_value = mock_resp
+
+        service = JinaEmbeddingService(
+            api_key=self.fake_key,
+            http_client=self.mock_http,
+        )
+
+        with self.assertRaises(PermissionError) as ctx:
+            service.embed_documents(["Test text."])
+        self.assertIn("Jina AI authentication failed", str(ctx.exception))
+        self.assertNotIn(self.fake_key, str(ctx.exception))
+
+    def test_rate_limit_retry_handling(self) -> None:
+        """HTTP 429 retries with Retry-After header and succeeds."""
+        from src.embeddings import JinaEmbeddingService
+
+        rate_limit_resp = MagicMock()
+        rate_limit_resp.status_code = 429
+        rate_limit_resp.headers = {"retry-after": "0.01"}
+        rate_limit_resp.text = "Rate limit exceeded"
+
+        success_resp = MagicMock()
+        success_resp.status_code = 200
+        success_resp.json.return_value = {
+            "model": "jina-embeddings-v5-text-small",
+            "data": [{"index": 0, "embedding": [0.1, 0.2]}],
+        }
+
+        self.mock_http.post.side_effect = [rate_limit_resp, success_resp]
+
+        service = JinaEmbeddingService(
+            api_key=self.fake_key,
+            http_client=self.mock_http,
+            backoff_factor=0.01,
+        )
+
+        vectors = service.embed_documents(["Passage."])
+        self.assertEqual(len(vectors), 1)
+        self.assertEqual(vectors[0], [0.1, 0.2])
+        self.assertEqual(self.mock_http.post.call_count, 2)
+
+    def test_jina_cache_key_isolation_from_voyage(self) -> None:
+        """Confirm that Jina embeddings generate distinct cache keys from Voyage."""
+        from src.embeddings import JinaEmbeddingService, VoyageEmbeddingService
+        from src.storage import LocalVectorStore
+
+        store = LocalVectorStore()
+        doc_hash = "abc123doc"
+        chunk_hash = "xyz789chunk"
+
+        jina = JinaEmbeddingService(api_key="key")
+        voyage = VoyageEmbeddingService(api_key="key", client=MagicMock())
+
+        key_jina = store.compute_cache_key(
+            doc_content_hash=doc_hash,
+            chunk_config_hash=chunk_hash,
+            model_name=jina.get_model_name(),
+            dimension=jina.get_output_dimension(),
+        )
+        key_voyage = store.compute_cache_key(
+            doc_content_hash=doc_hash,
+            chunk_config_hash=chunk_hash,
+            model_name=voyage.get_model_name(),
+            dimension=voyage.get_output_dimension(),
+        )
+
+        self.assertNotEqual(key_jina, key_voyage)
+        self.assertEqual(jina.get_model_name(), "jina-embeddings-v5-text-small")
+        self.assertEqual(voyage.get_model_name(), "voyage-4-large")
+
+
 if __name__ == "__main__":
     unittest.main()

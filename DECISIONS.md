@@ -256,4 +256,35 @@ This document records significant technical decisions made during the developmen
 - **Trade-offs**: None. Cleanly decouples view presentation from backend API services.
 - **Revisit Conditions**: When adding split-pane synchronized side-by-side view with PDF canvas highlighting in future phases.
 
+---
+
+## Decision 17: Retirement of Streamlit in Favor of React + FastAPI as Sole Supported Application
+
+- **Decision**: Retire Streamlit as an actively maintained application. React + FastAPI is the sole primary application going forward. Existing Streamlit files (`app.py`, `src/ui/`) are preserved as an unmaintained legacy prototype, but no new features, bug fixes, or embedding integrations are ported to it.
+- **Reason**:
+  - The React frontend (`frontend/`) and FastAPI backend (`src/api/`) have achieved complete feature parity with Streamlit and surpassed it in usability, UX, desktop two-column split RAG, figure modal zooming, and asynchronous SSE processing.
+  - Maintaining two distinct user interfaces causes duplicate implementation overhead, testing fragmentation, and inconsistent state management.
+  - React + FastAPI is production-ready, performant, and suitable for professional portfolio and deployment demonstration.
+- **Alternatives Considered**:
+  - *Maintaining both interfaces indefinitely*: High overhead and risk of desynchronization.
+  - *Deleting Streamlit files immediately*: Unnecessary; keeping them as an unmaintained legacy reference preserves historical context without complicating the primary workflow.
+- **Trade-offs**: None for the primary application.
+
+---
+
+## Decision 18: Migration to Jina AI Embeddings (`jina-embeddings-v5-text-small`)
+
+- **Decision**: Adopt Jina AI's `jina-embeddings-v5-text-small` (1024 dimensions) via the synchronous `POST https://api.jina.ai/v1/embeddings` endpoint as the active embedding provider, replacing Voyage AI.
+- **Reason**:
+  - Voyage AI free-tier rate limits (3 RPM / 10,000 TPM) created significant indexing bottlenecks, often requiring 1–2 minutes of rate-limit pacing per academic paper.
+  - Jina AI provides significantly higher free-tier limits (100 RPM / 100,000 TPM) and state-of-the-art multilingual performance (Qwen3 backbone, 677M parameters).
+  - Native 1024 output dimensions perfectly match the existing vector storage and NumPy cosine similarity pipeline without requiring changes to matrix mathematics or downstream retrieval scoring.
+  - Task-specific LoRA adapters (`task="retrieval.passage"` for documents and `task="retrieval.query"` for search) optimize asymmetric retrieval performance natively.
+  - Built-in composite SHA-256 cache keys include the model name (`jina-embeddings-v5-text-small`), automatically isolating new Jina vector caches from legacy Voyage caches without manual cache clearing.
+- **Alternatives Considered**:
+  - *Jina Batch API (`/v1/batch/embeddings`)*: Rejected to avoid asynchronous polling complexity; synchronous endpoint easily satisfies performance needs.
+  - *Voyage AI paid tier*: Unnecessary recurring cost when Jina provides high quotas and superior benchmark performance.
+- **Trade-offs**: None. Legacy Voyage integration is retained in `src/embeddings.py` as an inactive fallback.
+
+
 

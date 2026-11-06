@@ -111,11 +111,15 @@ async def upload_document(
 
     document_id = state.compute_document_id(file_bytes, filename)
 
-    # Check if this document already exists and is ready
+    # Check if this document already exists and is ready with valid vector index
     existing_doc = state.get_document(document_id)
     if existing_doc and existing_doc.parsed_doc:
         existing_task = state.get_task_by_document(document_id)
-        if existing_task and existing_task.status == "ready":
+        retrieval_service = existing_doc.retrieval_service or SemanticRetrievalService(
+            embedding_service=state.get_embedding_service(),
+            vector_store=state.vector_store,
+        )
+        if existing_task and existing_task.status == "ready" and retrieval_service.is_document_ready(existing_doc.parsed_doc):
             return DocumentUploadResponse(
                 document_id=document_id,
                 task_id=existing_task.task_id,

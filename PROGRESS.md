@@ -1,9 +1,16 @@
 # ResearchLens Development Progress
 
 ## 1. Current Development Stage
-**Stage**: Phase 2 — Semantic Retrieval Milestone 1 (Completed & Verified)
+**Stage**: Phase 2 — Jina AI Embedding Migration & Ingestion Pipeline Hardening (Completed & Verified)
 
 ## 2. Completed Work
+- [x] **Jina AI Ingestion Pipeline & Strict Provider Enforcement**:
+  - **Single Active Provider**: Enforced `jina-embeddings-v5-text-small` (1024 dimensions) as the exclusive embedding provider in the active FastAPI backend (`src/api/state.py`), eliminating all Voyage AI runtime fallbacks.
+  - **Explicit Failure Mode**: Resolved the silent failure where documents skipped embedding if the provider was unconfigured; pipeline now explicitly fails with `RuntimeError` and status `error`, exposing root cause.
+  - **Cache & Re-Upload State Validation**: Updated document upload routing (`src/api/routers/documents.py`) and task reconstruction to check `retrieval_service.is_document_ready()` rather than blindly short-circuiting to `ready`.
+  - **Structured Diagnostic Ingestion Logging**: Added comprehensive structured logs across pipeline stages (document start, layout elements/sections, chunks created, provider/model/dimension, request batching, vector counts received, cache storage completion) without leaking secrets.
+  - **End-to-End Live Verification**: Verified full ingestion pipeline with Docling parsing, LayoutAwareChunker (21 chunks), live Jina API calls (`https://api.jina.ai/v1/embeddings`), 1024-dim vectors, local cache persistence, and semantic retrieval.
+  - **Automated Test Suite**: 154 offline unit/integration tests passing (including 35 API tests, 23 embedding tests).
 - [x] **Phase 1 Document Reader Baseline**:
   - Implemented domain models (`ParsedDocument`, `DocumentElement`, `DocumentMetadata`, `ElementType`, `BoundingBox`).
   - Implemented Docling parsing engine with `PyPdfiumDocumentBackend` for clean ligature decoding.
@@ -203,8 +210,32 @@
     - Frontend production build (`npm run build`) builds cleanly with zero errors.
     - Live end-to-end verification against running FastAPI (`:8000`) and Vite (`:5173`) confirmed 37 figures extracted, HTTP 200 PNG image delivery, and real cosine similarities (e.g. 0.5812, 0.5452, 0.5425) with zero Voyage rate-limit violations.
 
+- [x] **Phase 3.7 Jina AI Embedding Migration & Streamlit Retirement (Completed & Verified)**:
+  - **Streamlit Retirement**:
+    - Officially retired Streamlit as an actively maintained application. React + FastAPI established as the sole primary application.
+    - Preserved `app.py` and `src/ui/` as an unmaintained legacy prototype without adding dependencies or modifying its Voyage integration.
+    - Cleaned up primary documentation (`README.md`, `PROJECT.md`, `AGENTS.md`, `ARCHITECTURE.md`, `DECISIONS.md`) to guide users exclusively to React + FastAPI.
+  - **Jina AI Embeddings (`jina-embeddings-v5-text-small`) Integration**:
+    - Implemented `JinaEmbeddingService` in `src/embeddings.py` adhering to `EmbeddingService(ABC)`.
+    - Integrated with synchronous `POST https://api.jina.ai/v1/embeddings` using `httpx`.
+    - Configured 1024 output dimensions, `"normalized": True`, and asymmetric task LoRA routing (`retrieval.passage` for document chunks, `retrieval.query` for search questions).
+    - Configured rolling-window rate-limiting and token budgeting for Jina's 100 RPM and 100,000 TPM tier with `Retry-After` header extraction and jittered backoff.
+    - Preserved `VoyageEmbeddingService` as an inactive fallback without dual-execution bloat.
+  - **Cache Isolation**:
+    - Deterministic composite SHA-256 cache keys incorporate the model name (`jina-embeddings-v5-text-small`), guaranteeing that new Jina vectors and legacy Voyage vectors remain cleanly segregated on disk without manual cache purging.
+  - **FastAPI State & System Status**:
+    - Updated `AppState.get_embedding_service()` in `src/api/state.py` to activate `JinaEmbeddingService` by default.
+    - Updated `SystemStatusResponse` in `src/api/schemas.py` and `src/api/routers/system.py` to provide generic `embedding_*` fields alongside backward-compatible aliases.
+  - **React Frontend Reflection**:
+    - Updated `SystemStatus` interface in `frontend/src/api/client.ts`.
+    - Updated `WorkspaceSidebar.tsx`, `Navbar.tsx`, `ProcessingModal.tsx`, `FeatureSections.tsx`, `LandingPage.tsx`, and `Footer.tsx` to display Jina AI status accurately.
+  - **Verification & Test Coverage**:
+    - Added unit test suite `TestJinaEmbeddingService` in `tests/test_embeddings.py` covering request construction, task routing, query caching, authentication errors, rate-limit retries, and cache isolation.
+    - Verified all 153 tests pass 100% offline via `python -m unittest discover tests`.
+    - Verified frontend production build succeeds cleanly via `npm --prefix frontend run build`.
+
 ## 3. Work In Progress
-- [ ] Phase 3.6 complete. System verified end-to-end.
+- [ ] Phase 3.7 complete. System is verified end-to-end.
 
 ## 4. Outstanding Tasks (Phase 4 Roadmap)
 - [ ] **Phase 4: Advanced Cross-Referencing & Enhanced Visuals**:
@@ -221,16 +252,10 @@
 
 ### Backend Startup (FastAPI)
 ```powershell
-uvicorn src.api.main:app --reload --port 8000
+.\.venv\Scripts\python -m uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 - API Base URL: `http://localhost:8000`
 - Interactive API Docs: `http://localhost:8000/docs`
-
-### Streamlit Application Startup (Companion App)
-```powershell
-streamlit run app.py --server.port 8501
-```
-- Streamlit URL: `http://localhost:8501`
 
 ### Frontend Startup (React + Vite)
 ```powershell
@@ -243,8 +268,8 @@ npm run dev
 ### Environment Configuration (.env)
 Place the following keys in your root `.env` file (never commit this file):
 ```bash
-# Voyage AI embeddings (required for semantic chunking & retrieval)
-VOYAGE_API_KEY="your-voyage-api-key-here"
+# Jina AI API key (required for semantic chunking & retrieval)
+JINA_API_KEY="your-jina-api-key-here"
 
 # Groq API key (required for grounded RAG answer synthesis)
 GROQ_API_KEY="your-groq-api-key-here"
@@ -255,8 +280,9 @@ VITE_API_BASE_URL="http://localhost:8000"
 ```
 
 ## 6. Known Limitations
-- **Voyage AI Rate Limits**: 3 RPM and 10,000 TPM restrictions enforced by centralized global rate limiter.
+- **Jina AI Free Tier Limits**: 100 RPM and 100,000 TPM restrictions enforced by centralized global rate limiter.
 - **Groq Free Tier Rate Limits**: Standard TPM/RPM limits apply per model. Model defaults to `openai/gpt-oss-20b`.
+- **Legacy Streamlit Prototype**: `app.py` is unmaintained and retained solely for historical reference.
 
 
 

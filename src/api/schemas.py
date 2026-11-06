@@ -12,9 +12,16 @@ from pydantic import BaseModel, Field
 class SystemStatusResponse(BaseModel):
     """System health and credential status without exposing sensitive keys."""
     status: str = "ok"
-    voyage_configured: bool
-    voyage_model: str = "voyage-4-large"
-    voyage_rate_limit: str = "3 requests / 60s"
+    embedding_provider: str = "jina"
+    embedding_configured: bool = False
+    embedding_model: str = "jina-embeddings-v5-text-small"
+    embedding_rate_limit: str = "100 RPM / 100K TPM"
+    # Backward-compatible fields
+    voyage_configured: bool = False
+    voyage_model: str = "jina-embeddings-v5-text-small"
+    voyage_rate_limit: str = "100 RPM / 100K TPM"
+    jina_configured: bool = False
+    jina_model: str = "jina-embeddings-v5-text-small"
     groq_configured: bool
     groq_model: str = "openai/gpt-oss-20b"
 

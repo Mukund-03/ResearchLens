@@ -21,7 +21,7 @@ from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Set
 import uuid
 
 from src.chunker import LayoutAwareChunker
-from src.embeddings import VoyageEmbeddingService
+from src.embeddings import EmbeddingService, JinaEmbeddingService, VoyageEmbeddingService
 from src.evaluation import EvaluationStore
 from src.generation import GenerationService
 from src.models import ParsedDocument, TextChunk
@@ -90,7 +90,7 @@ class AppState:
         doc_storage_dir: str = "data/documents",
         figure_storage_dir: str = "data/figures",
         parser: Optional[DoclingParser] = None,
-        embedding_service: Optional[VoyageEmbeddingService] = None,
+        embedding_service: Optional[EmbeddingService] = None,
         generation_service: Optional[GenerationService] = None,
     ) -> None:
         self.cache_dir = Path(cache_dir)
@@ -118,10 +118,10 @@ class AppState:
         self._doc_to_task: Dict[str, str] = {}
         self._lock = asyncio.Lock()
 
-    def get_embedding_service(self) -> VoyageEmbeddingService:
-        """Get or lazily initialize VoyageEmbeddingService."""
+    def get_embedding_service(self) -> EmbeddingService:
+        """Get or lazily initialize JinaEmbeddingService (sole active provider, no Voyage fallback)."""
         if self._embedding_service is None:
-            self._embedding_service = VoyageEmbeddingService()
+            self._embedding_service = JinaEmbeddingService()
         return self._embedding_service
 
     def get_generation_service(self) -> GenerationService:
@@ -232,21 +232,26 @@ class AppState:
         return self._tasks.get(task_id)
 
     def get_task_by_document(self, document_id: str) -> Optional[TaskRecord]:
-        """Retrieve latest task record for a document ID, synthesizing ready state if restored."""
+        """Retrieve latest task record for a document ID, synthesizing ready state if restored and indexed."""
         task_id = self._doc_to_task.get(document_id)
         if task_id:
             return self._tasks.get(task_id)
         doc = self.get_document(document_id)
         if doc and doc.parsed_doc:
+            retrieval_service = doc.retrieval_service or SemanticRetrievalService(
+                embedding_service=self.get_embedding_service(),
+                vector_store=self.vector_store,
+            )
+            is_ready = retrieval_service.is_document_ready(doc.parsed_doc)
             task = TaskRecord(
                 task_id=f"restored_{document_id}",
                 document_id=document_id,
                 filename=doc.filename,
-                stage=5,
-                stage_name="Ready",
-                progress=1.0,
-                status="ready",
-                details="Document restored from persistent storage.",
+                stage=5 if is_ready else 4,
+                stage_name="Ready" if is_ready else "Needs Indexing",
+                progress=1.0 if is_ready else 0.8,
+                status="ready" if is_ready else "pending",
+                details="Document restored from persistent storage." if is_ready else "Document parsed but requires vector embedding.",
             )
             self._tasks[task.task_id] = task
             self._doc_to_task[document_id] = task.task_id
@@ -329,6 +334,14 @@ class AppState:
             )
             return
 
+        logger.info(
+            "[Pipeline Started] Document ID: %s | Filename: %s | Size: %d bytes | Task ID: %s",
+            document_id,
+            doc_record.filename,
+            len(doc_record.file_bytes),
+            task_id,
+        )
+
         try:
             # Stage 1: Validate & Hash
             self.update_task_progress(
@@ -358,6 +371,21 @@ class AppState:
 
             parsed_doc = parse_result.document
             doc_record.parsed_doc = parsed_doc
+            num_elements = len(parsed_doc.elements)
+            num_pages = parsed_doc.metadata.num_pages
+            num_sections = len(parsed_doc.get_sections())
+            num_figures = len(parsed_doc.get_figures())
+            num_tables = len(parsed_doc.get_tables())
+
+            logger.info(
+                "[Layout Analysis Complete] Document ID: %s | Pages: %d | Elements: %d | Sections: %d | Tables: %d | Figures: %d",
+                document_id,
+                num_pages,
+                num_elements,
+                num_sections,
+                num_tables,
+                num_figures,
+            )
 
             # Stage 3: Structure Normalization & Figure Asset Extraction
             self.update_task_progress(
@@ -366,10 +394,11 @@ class AppState:
                 stage_name="Structure Normalization",
                 progress=0.45,
                 status="processing",
-                details=f"Normalized {len(parsed_doc.elements)} elements across {parsed_doc.metadata.num_pages} pages. Extracting figure assets...",
+                details=f"Normalized {num_elements} elements across {num_pages} pages. Extracting figure assets...",
             )
 
             # Pre-extract and persist figure images to disk
+            extracted_fig_count = 0
             try:
                 from src.api.routers.documents import _extract_element_image
                 fig_dir = self.figure_storage_dir / document_id
@@ -393,8 +422,16 @@ class AppState:
                             )
                         if img_bytes:
                             fig_path.write_bytes(img_bytes)
+                            extracted_fig_count += 1
             except Exception as fig_exc:
                 logger.warning("Error pre-extracting figure assets: %s", fig_exc)
+
+            logger.info(
+                "[Figure Extraction] Document ID: %s | Total Figures: %d | Newly Saved Figures: %d",
+                document_id,
+                num_figures,
+                extracted_fig_count,
+            )
 
             # Stage 4: Semantic Chunking
             self.update_task_progress(
@@ -408,6 +445,12 @@ class AppState:
             chunker = LayoutAwareChunker()
             chunks = chunker.chunk(parsed_doc)
             doc_record.chunks = chunks
+
+            logger.info(
+                "[Semantic Chunking Complete] Document ID: %s | Chunks Created: %d",
+                document_id,
+                len(chunks),
+            )
 
             # Stage 5: Vector Indexing & Caching
             self.update_task_progress(
@@ -426,6 +469,19 @@ class AppState:
                 chunker=chunker,
             )
             doc_record.retrieval_service = retrieval_service
+
+            model_name = embedding_service.get_model_name()
+            dimension = embedding_service.get_output_dimension()
+            provider_name = "Jina AI" if isinstance(embedding_service, JinaEmbeddingService) else type(embedding_service).__name__
+
+            logger.info(
+                "[Vector Indexing Starting] Document ID: %s | Provider: %s | Model: %s | Dimension: %d | Configured: %s",
+                document_id,
+                provider_name,
+                model_name,
+                dimension,
+                embedding_service.is_configured(),
+            )
 
             def progress_cb(completed: int, total: int, status_text: str) -> None:
                 calc_progress = 0.75 + (0.24 * (completed / total)) if total > 0 else 0.85
@@ -457,16 +513,37 @@ class AppState:
                 )
                 doc_record.chunks = chunks
                 doc_record.vectors = vectors
+                logger.info(
+                    "[Vector Indexing Complete] Document ID: %s | Successfully indexed %d vectors (dimension: %d) with provider: %s",
+                    document_id,
+                    len(vectors),
+                    dimension,
+                    provider_name,
+                )
             else:
-                # Still check if document was previously indexed and cached
+                # Check if document was previously indexed and cached
                 if retrieval_service.is_document_ready(parsed_doc):
+                    logger.info(
+                        "[Vector Indexing Cache Hit] Document ID: %s | Loading cached vectors for model '%s'",
+                        document_id,
+                        model_name,
+                    )
                     chunks, vectors = retrieval_service.index_document(doc=parsed_doc)
                     doc_record.chunks = chunks
                     doc_record.vectors = vectors
-                else:
-                    logger.warning(
-                        "Voyage AI is not configured. Document %s parsed but not embedded.",
+                    logger.info(
+                        "[Vector Indexing Restored] Document ID: %s | Restored %d vectors from cache",
                         document_id,
+                        len(vectors),
+                    )
+                else:
+                    logger.error(
+                        "[Vector Indexing Failed] Embedding provider '%s' is not configured. JINA_API_KEY is missing.",
+                        provider_name,
+                    )
+                    raise RuntimeError(
+                        f"Embedding provider '{provider_name}' is not configured. "
+                        "Please set JINA_API_KEY in your .env file or environment variables."
                     )
 
             # Done!
@@ -477,6 +554,12 @@ class AppState:
                 progress=1.0,
                 status="ready",
                 details="Document parsing and indexing complete.",
+            )
+            logger.info(
+                "[Pipeline Complete] Document ID: %s is READY (chunks=%d, vectors=%d)",
+                document_id,
+                len(doc_record.chunks or []),
+                len(doc_record.vectors or []),
             )
 
         except Exception as exc:

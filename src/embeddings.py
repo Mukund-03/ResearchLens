@@ -1,13 +1,14 @@
-"""Voyage AI embedding service integration.
+"""Embedding service integration for ResearchLens.
 
-Provides high-dimensional semantic embeddings using the voyage-4-large model,
-respecting API batch limits, handling rate limits, pacing requests over rolling windows,
-and securing credentials.
+Provides high-dimensional semantic embeddings using Jina AI (default: jina-embeddings-v5-text-small)
+and Voyage AI (legacy/fallback: voyage-4-large), respecting API batch limits, handling rate limits,
+pacing requests over rolling windows, and securing credentials.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import logging
 import math
 import os
@@ -23,18 +24,32 @@ try:
 except ImportError:
     pass
 
-import voyageai
-from voyageai.error import (
-    APIConnectionError,
-    APIError,
-    AuthenticationError,
-    InvalidRequestError,
-    RateLimitError,
-    ServerError,
-    ServiceUnavailableError,
-    Timeout,
-    VoyageError,
-)
+import httpx
+
+try:
+    import voyageai
+    from voyageai.error import (
+        APIConnectionError,
+        APIError,
+        AuthenticationError,
+        InvalidRequestError,
+        RateLimitError,
+        ServerError,
+        ServiceUnavailableError,
+        Timeout,
+        VoyageError,
+    )
+except ImportError:
+    voyageai = None
+    APIConnectionError = Exception
+    APIError = Exception
+    AuthenticationError = Exception
+    InvalidRequestError = Exception
+    RateLimitError = Exception
+    ServerError = Exception
+    ServiceUnavailableError = Exception
+    Timeout = Exception
+    VoyageError = Exception
 
 logger = logging.getLogger(__name__)
 
@@ -644,5 +659,401 @@ class VoyageEmbeddingService(EmbeddingService):
         embeddings = self.embed_queries([query_text], wait_callback=wait_callback)
         if not embeddings or len(embeddings) == 0:
             raise RuntimeError("Voyage AI returned empty embedding for query.")
+
+        return embeddings[0]
+
+
+class JinaEmbeddingService(EmbeddingService):
+    """Official Jina AI embeddings client using the synchronous /v1/embeddings endpoint.
+
+    Employs jina-embeddings-v5-text-small at 1024 dimensions, configuring asymmetric task
+    parameters ('retrieval.passage' for documents, 'retrieval.query' for queries),
+    token-aware batch budgeting, centralized rolling-window rate-limiting, Retry-After compliance,
+    and API key security.
+    """
+
+    DEFAULT_MODEL = "jina-embeddings-v5-text-small"
+    DEFAULT_DIMENSION = 1024
+    DEFAULT_ENDPOINT = "https://api.jina.ai/v1/embeddings"
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: str = DEFAULT_MODEL,
+        output_dimension: int = DEFAULT_DIMENSION,
+        endpoint: str = DEFAULT_ENDPOINT,
+        max_retries: int = 3,
+        backoff_factor: float = 1.5,
+        timeout: float = 60.0,
+        rate_limit_config: Optional[RateLimitConfig] = None,
+        rate_limiter: Optional[RollingWindowRateLimiter] = None,
+        http_client: Optional[httpx.Client] = None,
+    ) -> None:
+        self.model = model
+        self.output_dimension = output_dimension
+        self.endpoint = endpoint
+        self.max_retries = max_retries
+        self.backoff_factor = backoff_factor
+        self.timeout = timeout
+
+        # Jina AI limits: 100 RPM, 100,000 TPM, up to 30,000 tokens per batch
+        self.rate_config = rate_limit_config or RateLimitConfig(
+            requests_per_minute=100,
+            tokens_per_minute=100000,
+            max_batch_tokens=30000,
+            max_batch_inputs=1000,
+            safety_margin_tokens=2000,
+            max_retries=max_retries,
+            backoff_factor=backoff_factor,
+        )
+        self.rate_limiter = rate_limiter or get_global_rate_limiter(self.rate_config)
+
+        resolved_key = api_key or os.environ.get("JINA_API_KEY")
+        self._api_key = resolved_key.strip() if resolved_key and resolved_key.strip() else None
+        self._has_key = bool(self._api_key)
+
+        self._custom_client = http_client
+        self._client: Optional[httpx.Client] = http_client
+
+        self._query_cache: dict[str, list[float]] = {}
+
+        logger.info(
+            "Initialized JinaEmbeddingService (model=%s, dimension=%d, configured=%s, limits=%d RPM / %d TPM)",
+            self.model,
+            self.output_dimension,
+            self.is_configured(),
+            self.rate_config.requests_per_minute,
+            self.rate_config.tokens_per_minute,
+        )
+
+    def __repr__(self) -> str:
+        # Strictly never expose API key in string representation
+        return (
+            f"JinaEmbeddingService(model={self.model!r}, "
+            f"dimension={self.output_dimension}, configured={self.is_configured()})"
+        )
+
+    def is_configured(self) -> bool:
+        """Return True if an API client or key is configured and ready."""
+        if self._custom_client is not None:
+            return True
+        if self._api_key:
+            return True
+        env_key = os.environ.get("JINA_API_KEY")
+        return bool(env_key and env_key.strip())
+
+    def get_model_name(self) -> str:
+        return self.model
+
+    def get_output_dimension(self) -> int:
+        return self.output_dimension
+
+    def _ensure_api_key(self) -> str:
+        """Return configured API key or raise informative ValueError."""
+        if self._api_key:
+            return self._api_key
+        env_key = os.environ.get("JINA_API_KEY")
+        if env_key and env_key.strip():
+            self._api_key = env_key.strip()
+            self._has_key = True
+            return self._api_key
+        raise ValueError(
+            "Jina API key is not configured. Please set the JINA_API_KEY "
+            "environment variable or provide it in your .env file."
+        )
+
+    def _get_http_client(self) -> httpx.Client:
+        """Return active httpx client or initialize default."""
+        if self._custom_client is not None:
+            return self._custom_client
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.Client(timeout=self.timeout)
+        return self._client
+
+    def count_tokens(self, texts: list[str]) -> int:
+        """Conservative token count for Jina text batch budgeting."""
+        if not texts:
+            return 0
+        return sum(estimate_token_count_safe(t) for t in texts)
+
+    def _call_embed_with_retry(
+        self,
+        texts: list[str],
+        task: str,
+        wait_callback: Optional[Callable[[float, str], None]] = None,
+    ) -> list[list[float]]:
+        """Call Jina /v1/embeddings respecting rate limits, Retry-After headers, and exponential backoff."""
+        api_key = self._ensure_api_key()
+        client = self._get_http_client()
+        attempt = 0
+        last_error: Optional[Exception] = None
+
+        tokens_for_call = self.count_tokens(texts)
+
+        payload = {
+            "model": self.model,
+            "task": task,
+            "dimensions": self.output_dimension,
+            "normalized": True,
+            "input": texts,
+        }
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+
+        while attempt <= self.max_retries:
+            self.rate_limiter.acquire(tokens_for_call, wait_callback=wait_callback)
+
+            try:
+                logger.info(
+                    "Sending Jina AI embeddings request: model=%s, task=%s, inputs=%d, estimated_tokens=%d",
+                    self.model,
+                    task,
+                    len(texts),
+                    tokens_for_call,
+                )
+                response = client.post(self.endpoint, json=payload, headers=headers)
+
+                if response.status_code == 200:
+                    data = response.json()
+                    raw_data = data.get("data", [])
+                    # Sort embeddings by item index to guarantee original ordering
+                    raw_data_sorted = sorted(raw_data, key=lambda item: item.get("index", 0))
+                    embeddings = [item["embedding"] for item in raw_data_sorted]
+                    if len(embeddings) != len(texts):
+                        raise RuntimeError(
+                            f"Jina AI returned {len(embeddings)} embeddings for {len(texts)} inputs."
+                        )
+                    logger.info(
+                        "Received Jina AI embeddings response: %d vectors returned (dim=%d, status=200)",
+                        len(embeddings),
+                        len(embeddings[0]) if embeddings else 0,
+                    )
+                    return embeddings
+
+                elif response.status_code == 401:
+                    logger.error("Jina AI Authentication Error: invalid API key.")
+                    raise PermissionError(
+                        "Jina AI authentication failed: Invalid or expired API key. "
+                        "Please check your JINA_API_KEY configuration."
+                    )
+
+                elif response.status_code == 429:
+                    last_error = RuntimeError(f"HTTP 429: {response.text}")
+                    retry_after_header = response.headers.get("retry-after") or response.headers.get("Retry-After")
+                    retry_after_sec: Optional[float] = None
+                    if retry_after_header:
+                        try:
+                            retry_after_sec = float(retry_after_header)
+                        except (ValueError, TypeError):
+                            pass
+
+                    wait_sec = (
+                        retry_after_sec
+                        if retry_after_sec is not None
+                        else self.rate_config.retry_after_fallback
+                    )
+                    if self.rate_config.backoff_jitter:
+                        wait_sec += random.uniform(0.1, 1.0)
+
+                    msg = (
+                        f"Jina AI Rate limit exceeded (attempt {attempt + 1}/{self.max_retries + 1}). "
+                        f"Waiting {wait_sec:.1f}s before retrying..."
+                    )
+                    logger.warning(msg)
+                    if wait_callback:
+                        wait_callback(wait_sec, msg)
+                    time.sleep(wait_sec)
+                    attempt += 1
+
+                elif response.status_code in (408, 500, 502, 503, 504):
+                    last_error = RuntimeError(f"HTTP {response.status_code}: {response.text}")
+                    wait_sec = self.backoff_factor * (2**attempt)
+                    if self.rate_config.backoff_jitter:
+                        wait_sec += random.uniform(0.1, 0.5)
+
+                    msg = (
+                        f"Jina AI server error HTTP {response.status_code} (attempt {attempt + 1}/{self.max_retries + 1}). "
+                        f"Retrying in {wait_sec:.1f}s..."
+                    )
+                    logger.warning(msg)
+                    if wait_callback:
+                        wait_callback(wait_sec, msg)
+                    time.sleep(wait_sec)
+                    attempt += 1
+
+                else:
+                    err_text = response.text
+                    logger.error("Jina AI Request Error (%d): %s", response.status_code, err_text)
+                    raise RuntimeError(f"Jina AI API request failed with status {response.status_code}: {err_text}")
+
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                last_error = exc
+                wait_sec = self.backoff_factor * (2**attempt)
+                if self.rate_config.backoff_jitter:
+                    wait_sec += random.uniform(0.1, 0.5)
+
+                msg = (
+                    f"Jina AI network error {type(exc).__name__} (attempt {attempt + 1}/{self.max_retries + 1}). "
+                    f"Retrying in {wait_sec:.1f}s..."
+                )
+                logger.warning(msg)
+                if wait_callback:
+                    wait_callback(wait_sec, msg)
+                time.sleep(wait_sec)
+                attempt += 1
+
+            except PermissionError:
+                raise
+
+            except Exception as exc:
+                logger.error("Unexpected error during Jina AI embedding: %s", exc)
+                raise RuntimeError(f"Unexpected error while generating Jina embeddings: {exc}") from exc
+
+        raise TimeoutError(
+            f"Failed to generate Jina embeddings after {self.max_retries + 1} attempts. "
+            f"Last error: {last_error}"
+        )
+
+    def _batch_texts(self, texts: list[str]) -> list[list[str]]:
+        """Partition texts into batches respecting max_batch_inputs and max_batch_tokens."""
+        batches: list[list[str]] = []
+        current_batch: list[str] = []
+        current_tokens = 0
+
+        max_chars = self.rate_config.max_batch_tokens * 3
+
+        flattened_texts: list[str] = []
+        for t in texts:
+            t_tokens = self.count_tokens([t])
+            if t_tokens > self.rate_config.max_batch_tokens:
+                sub_parts = split_oversized_text(t, max_chars)
+                flattened_texts.extend(sub_parts)
+            else:
+                flattened_texts.append(t)
+
+        for t in flattened_texts:
+            t_tokens = self.count_tokens([t])
+
+            too_many_inputs = len(current_batch) >= self.rate_config.max_batch_inputs
+            too_many_tokens = (current_tokens + t_tokens) > self.rate_config.max_batch_tokens
+
+            if (too_many_inputs or too_many_tokens) and current_batch:
+                batches.append(current_batch)
+                current_batch = [t]
+                current_tokens = t_tokens
+            else:
+                current_batch.append(t)
+                current_tokens += t_tokens
+
+        if current_batch:
+            batches.append(current_batch)
+
+        return batches
+
+    def embed_documents(
+        self,
+        texts: list[str],
+        progress_callback: Optional[Callable[[int, int, str], None]] = None,
+        wait_callback: Optional[Callable[[float, str], None]] = None,
+    ) -> list[list[float]]:
+        """Embed document chunks using task='retrieval.passage'."""
+        if not texts:
+            return []
+
+        batches = self._batch_texts(texts)
+        total_chunks = len(texts)
+        logger.info(
+            "Embedding %d document chunks across %d batch(es) using Jina model '%s'",
+            total_chunks,
+            len(batches),
+            self.model,
+        )
+
+        all_embeddings: list[list[float]] = []
+        completed = 0
+
+        for batch_idx, batch in enumerate(batches):
+            if progress_callback:
+                progress_callback(
+                    completed,
+                    total_chunks,
+                    f"Embedding batch {batch_idx + 1}/{len(batches)} ({len(batch)} chunks)...",
+                )
+
+            batch_embeddings = self._call_embed_with_retry(
+                texts=batch,
+                task="retrieval.passage",
+                wait_callback=wait_callback,
+            )
+            all_embeddings.extend(batch_embeddings)
+            completed = min(total_chunks, completed + len(batch))
+
+            if progress_callback:
+                progress_callback(
+                    completed,
+                    total_chunks,
+                    f"Completed batch {batch_idx + 1}/{len(batches)}",
+                )
+
+        return all_embeddings
+
+    def embed_queries(
+        self,
+        queries: list[str],
+        wait_callback: Optional[Callable[[float, str], None]] = None,
+    ) -> list[list[float]]:
+        """Embed multiple queries using task='retrieval.query', batching requests."""
+        if not queries:
+            return []
+
+        cleaned_queries = [(q or "").strip() for q in queries]
+        for q in cleaned_queries:
+            if not q:
+                raise ValueError("Query string cannot be empty or whitespace.")
+
+        results: list[Optional[list[float]]] = [self._query_cache.get(q) for q in cleaned_queries]
+        uncached_indices: list[int] = [i for i, r in enumerate(results) if r is None]
+        if not uncached_indices:
+            return [r for r in results if r is not None]
+
+        uncached_texts = [cleaned_queries[i] for i in uncached_indices]
+        batches = self._batch_texts(uncached_texts)
+
+        generated_embeddings: list[list[float]] = []
+        for batch in batches:
+            batch_emb = self._call_embed_with_retry(
+                texts=batch,
+                task="retrieval.query",
+                wait_callback=wait_callback,
+            )
+            generated_embeddings.extend(batch_emb)
+
+        if len(generated_embeddings) != len(uncached_texts):
+            raise RuntimeError(
+                f"Jina AI returned {len(generated_embeddings)} embeddings for {len(uncached_texts)} queries."
+            )
+
+        for idx, emb in zip(uncached_indices, generated_embeddings):
+            self._query_cache[cleaned_queries[idx]] = emb
+            results[idx] = emb
+
+        return [r for r in results if r is not None]
+
+    def embed_query(
+        self,
+        query: str,
+        wait_callback: Optional[Callable[[float, str], None]] = None,
+    ) -> list[float]:
+        """Embed a single query using task='retrieval.query'."""
+        query_text = (query or "").strip()
+        if not query_text:
+            raise ValueError("Query string cannot be empty or whitespace.")
+
+        embeddings = self.embed_queries([query_text], wait_callback=wait_callback)
+        if not embeddings or len(embeddings) == 0:
+            raise RuntimeError("Jina AI returned empty embedding for query.")
 
         return embeddings[0]

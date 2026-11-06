@@ -18,42 +18,36 @@ ResearchLens solves these challenges by combining advanced layout analysis with 
 - **Graduate Students & Literature Reviewers**: Navigating dense multi-column manuscripts and citing precise claims.
 - **AI/NLP Engineers & Data Scientists**: Extracting structured, high-quality document elements for downstream retrieval-augmented generation (RAG) and document QA.
 
-## 4. Feature Status
+## 4. Current Architecture & Feature Status
 
-### Currently Implemented
-- [x] **Document Reader Core**: Decoupled parsing engine leveraging Docling layout analysis.
+ResearchLens has transitioned from an initial Python prototype to a production-grade decoupled web application:
+- **Primary Frontend**: React 19 + Vite 8 + TypeScript + Tailwind CSS v4 (`frontend/`)
+- **Primary Backend**: FastAPI + Uvicorn (`src/api/`)
+- **Legacy Prototype**: Streamlit (`app.py`, `src/ui/`) is retained as an unmaintained legacy prototype.
+
+### Currently Implemented Features
+- [x] **Document Reader Core**: Decoupled parsing engine leveraging Docling layout analysis and PyPDFium2.
 - [x] **Preserved Reading Order**: Traversal of document structures honoring two-column and mixed-layout academic flows.
 - [x] **Structured Table Extraction**: Automatic conversion of detected tables into interactive pandas DataFrames with CSV export.
-- [x] **Figure & Caption Association**: Identification of visual figures and their associated captions.
+- [x] **High-Resolution Figure Extraction**: On-demand and pre-extracted PNG figure crops with modal zoom.
 - [x] **Multi-Modal Element Classification**: Automatic typing of titles, section headers, paragraphs, formulas, references, and headers/footers.
 - [x] **Page Provenance Tracking**: Association of every element with its source page number and bounding coordinates.
-- [x] **Interactive Streamlit Interface**: Clean UI with multi-view tabs (Reading View, Table Explorer, Figure Explorer, Document Outline, Export).
-- [x] **Defensive Error Handling**: Explicit validation for empty files, invalid file types, corrupted PDFs, and parser failures.
-- [x] **Configurable Processing**: Sidebar controls for OCR toggling, page filtering, element filtering, and provenance badges.
-
-### Planned Features (Future Phases)
-- [ ] **Semantic Chunking & Embedding Pipeline**: Provenance-aware chunking for vector search.
-- [ ] **Paper Summarization**: Section-by-section and executive summaries using LLMs.
-- [ ] **Contextual Research Q&A**: Interactive chat grounded in extracted document elements with page citations.
-- [ ] **Formula & Citation Cross-Referencing**: Automatic linking between in-text citations and the bibliography.
-- [ ] **Comparative Paper Analysis**: Side-by-side comparison of methodologies and benchmark tables across multiple papers.
+- [x] **Dense Vector Embeddings (Jina AI)**: Active `jina-embeddings-v5-text-small` (1024-dim) with task-specific adapters (`retrieval.passage` / `retrieval.query`).
+- [x] **Intent-Driven Semantic Retrieval**: NumPy cosine similarity ranking with section-aware boosts and reference penalties.
+- [x] **Grounded Research Q&A (RAG)**: Factually grounded answer generation with Groq (`openai/gpt-oss-20b`) and verified bracketed citations.
+- [x] **Retrieval Evaluation Suite**: Offline evaluation dataset generator, relevance labeling (`[0/1/2]`), and CSV export/import.
+- [x] **Defensive Error Handling**: Explicit validation for empty files, invalid file types, corrupted PDFs, and API rate-limiting with jittered backoff.
 
 ## 5. Technology Stack
-- **Core Language**: Python 3.13+
-- **Application Framework**: Streamlit
-- **Document Understanding Engine**: Docling (`docling`, `docling-core`)
-- **Data & Image Processing**: Pandas, Pillow, PyPDFium2
-- **Testing & Verification**: Python Standard Library `unittest`
+- **Frontend**: React 19, Vite 8, TypeScript, Tailwind CSS v4, Lucide Icons, Axios
+- **Backend API**: FastAPI, Pydantic, Uvicorn, Python 3.13+
+- **Document Understanding Engine**: Docling (`docling`, `docling-core`), PyPDFium2, Pillow, Pandas
+- **Embedding & Semantic Search**: Jina AI (`jina-embeddings-v5-text-small`, 1024-dim), NumPy
+- **Grounded LLM Generation**: Groq API (`openai/gpt-oss-20b`)
+- **Testing & Verification**: Python Standard Library `unittest` (all tests run 100% offline)
 
-## 6. Functional & Non-Functional Requirements
-- **Reliability**: Graceful handling of diverse PDF types (digital-born, scanned, malformed) without application crashes.
-- **Modularity**: Clean separation of parser logic, data models, and UI components.
-- **Performance**: Caching model instances across Streamlit reruns to prevent repeated PyTorch weight loads.
-- **Accuracy**: Avoiding naive string flattening; preserving structured data objects (DataFrames, hierarchies).
-- **Minimal Dependencies**: Relying on installed core libraries rather than introducing extraneous tools.
-
-## 7. Known Limitations & Design Considerations
+## 6. Known Limitations & Design Considerations
 - **First-Load Model Latency**: The initial instantiation of Docling layout models requires loading neural network weights into memory (cached on subsequent runs).
 - **OCR Overhead**: OCR on multi-page scanned documents is computationally intensive; OCR is disabled by default and toggleable when needed.
 - **Complex Nested Formulas**: Inline mathematical expressions are extracted as text or LaTeX strings; advanced LaTeX rendering depends on PDF typesetting quality.
-- **Vector / In-Memory Footprint**: Generating page images for extremely long documents (e.g., 100+ pages) requires significant memory.
+- **Free-Tier API Quotas**: Jina AI embeddings enforce 100 RPM / 100,000 TPM; Groq enforces standard free-tier rate limits. Both are managed defensively via rolling-window rate limiters.

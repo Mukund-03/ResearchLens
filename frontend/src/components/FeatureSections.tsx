@@ -50,7 +50,7 @@ export const FeatureSections: React.FC = () => {
               </li>
               <li className="flex items-start gap-2">
                 <BookmarkCheck className="h-4 w-4 text-[#626B45] shrink-0 mt-0.5" />
-                <span>High-dimensional Voyage AI vector retrieval with cosine similarity scoring</span>
+                <span>High-dimensional Jina AI vector retrieval with cosine similarity scoring</span>
               </li>
             </ul>
           </div>

@@ -110,27 +110,24 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             <button
               key={item.id}
               onClick={() => onTabChange(item.id)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium rounded-md transition-all ${
-                isActive
+              className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium rounded-md transition-all ${isActive
                   ? 'bg-[#F5F4EE] text-[#252821] font-semibold border-l-3 border-[#626B45]'
                   : 'text-[#73766F] hover:text-[#252821] hover:bg-[#F5F4EE]/60 border-l-3 border-transparent'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-2.5">
                 <Icon
-                  className={`w-4 h-4 ${
-                    isActive ? 'text-[#626B45]' : 'text-[#73766F]'
-                  }`}
+                  className={`w-4 h-4 ${isActive ? 'text-[#626B45]' : 'text-[#73766F]'
+                    }`}
                 />
                 <span>{item.label}</span>
               </div>
               {item.badge && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
-                    isActive
+                  className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${isActive
                       ? 'bg-[#E9DFC0] text-[#252821] font-semibold'
                       : 'bg-[#F5F4EE] text-[#73766F] border border-[#EAE8E0]'
-                  }`}
+                    }`}
                 >
                   {item.badge}
                 </span>
@@ -171,9 +168,11 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             </span>
           </div>
           <div className="flex items-center justify-between text-[#73766F]">
-            <span>Voyage AI:</span>
-            {systemStatus?.voyage_configured ? (
-              <span className="text-[#626B45]">voyage-4-large</span>
+            <span>{systemStatus?.embedding_provider === 'voyage' ? 'Voyage AI:' : 'Jina AI:'}</span>
+            {systemStatus?.embedding_configured ?? systemStatus?.voyage_configured ? (
+              <span className="text-[#626B45]">
+                {systemStatus?.embedding_model || (systemStatus?.embedding_provider === 'voyage' ? 'voyage-4-large' : 'v5-text-small')}
+              </span>
             ) : (
               <span className="text-[#B45309]">Key missing</span>
             )}
