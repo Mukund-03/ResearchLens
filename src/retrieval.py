@@ -9,13 +9,14 @@ from enum import Enum
 import logging
 import re
 from abc import ABC, abstractmethod
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 import numpy as np
 
 from src.chunker import DocumentChunker, LayoutAwareChunker
 from src.embeddings import EmbeddingService
 from src.models import ChunkingConfig, ParsedDocument, RetrievedPassage, TextChunk
+from src.validation import validate_chunks, validate_vectors
 from src.storage import LocalVectorStore, VectorStore
 
 logger = logging.getLogger(__name__)
@@ -469,7 +470,7 @@ class SemanticRetrievalService:
         config: Optional[ChunkingConfig] = None,
     ) -> str:
         """Compute composite cache key for document content, chunking, and embedding model."""
-        cfg = config or ChunkingConfig()
+        cfg = config or self.chunker.default_config
         doc_content_hash = doc.compute_content_hash()
         chunk_config_hash = cfg.compute_config_hash()
         model_name = self.embedding_service.get_model_name()
@@ -482,15 +483,28 @@ class SemanticRetrievalService:
             dimension=dimension,
         )
 
-    def is_document_ready(
-        self,
-        doc: ParsedDocument,
-        config: Optional[ChunkingConfig] = None,
-    ) -> bool:
-        """Return True if complete validated embeddings are persisted in local storage."""
-        doc_id = doc.metadata.filename or "document.pdf"
-        cache_key = self.get_cache_key(doc, config)
-        return self.vector_store.has_cache(doc_id, cache_key)
+    def _index_metadata(self, doc: ParsedDocument, config: Optional[ChunkingConfig] = None) -> dict[str, Any]:
+        cfg = config or self.chunker.default_config
+        return {"title": doc.metadata.title, "num_pages": doc.metadata.num_pages,
+                "model": self.embedding_service.get_model_name(),
+                "dimension": self.embedding_service.get_output_dimension(),
+                "content_hash": doc.compute_content_hash(), "config_hash": cfg.compute_config_hash()}
+
+    def load_validated_index(self, doc: ParsedDocument, config: Optional[ChunkingConfig] = None) -> Optional[tuple[list[TextChunk], list[list[float]]]]:
+        if doc.metadata.status != "success":
+            return None
+        cached = self.vector_store.load(doc.metadata.filename or "document.pdf", self.get_cache_key(doc, config))
+        if cached is None:
+            return None
+        chunks, vectors, meta = cached
+        expected = self.chunker.chunk(doc, config or self.chunker.default_config)
+        if not expected or [c.to_dict() for c in chunks] != [c.to_dict() for c in expected] or meta != self._index_metadata(doc, config):
+            logger.warning("Rejected index inconsistent with current document %s", doc.metadata.filename)
+            return None
+        return chunks, vectors
+
+    def is_document_ready(self, doc: ParsedDocument, config: Optional[ChunkingConfig] = None) -> bool:
+        return self.load_validated_index(doc, config) is not None
 
     def index_document(
         self,
@@ -514,16 +528,15 @@ class SemanticRetrievalService:
             progress_callback: Optional callback(completed_chunks, total_chunks, status_text).
             wait_callback: Optional callback(wait_seconds, reason_text) for rate limiter pacing.
         """
-        cfg = config or ChunkingConfig()
+        cfg = config or self.chunker.default_config
         doc_id = doc.metadata.filename or "document.pdf"
         cache_key = self.get_cache_key(doc, cfg)
-        model_name = self.embedding_service.get_model_name()
         dimension = self.embedding_service.get_output_dimension()
 
         # 1. Check full cache hit
-        cached = self.vector_store.load(doc_id, cache_key)
+        cached = self.load_validated_index(doc, cfg)
         if cached is not None:
-            chunks, vectors, _ = cached
+            chunks, vectors = cached
             if progress_callback:
                 progress_callback(len(chunks), len(chunks), "READY TO SEARCH (cached)")
             return chunks, vectors
@@ -532,8 +545,9 @@ class SemanticRetrievalService:
         if progress_callback:
             progress_callback(0, 0, "Chunking document text into layout-aware passages...")
         chunks = self.chunker.chunk(doc, cfg)
-        if not chunks:
-            return [], []
+        if doc.metadata.status != "success":
+            raise ValueError("Cannot index a failed or partial extraction.")
+        validate_chunks(chunks, doc_id.replace(" ", "_"))
 
         total_chunks = len(chunks)
 
@@ -543,10 +557,10 @@ class SemanticRetrievalService:
         start_idx = 0
 
         if partial is not None:
-            partial_chunks, partial_vectors, _ = partial
+            partial_chunks, partial_vectors, partial_meta = partial
             # Verify partial chunks match prefix of current chunks
-            if len(partial_chunks) <= len(chunks) and all(
-                pc.chunk_id == c.chunk_id for pc, c in zip(partial_chunks, chunks[: len(partial_chunks)])
+            if partial_meta == self._index_metadata(doc, cfg) and len(partial_chunks) <= len(chunks) and all(
+                pc.to_dict() == c.to_dict() for pc, c in zip(partial_chunks, chunks[: len(partial_chunks)])
             ):
                 start_idx = len(partial_vectors)
                 vectors = list(partial_vectors)
@@ -577,6 +591,7 @@ class SemanticRetrievalService:
                     batch,
                     wait_callback=wait_callback,
                 )
+                validate_vectors(batch_embeddings, len(batch), dimension)
                 vectors.extend(batch_embeddings)
 
                 # Persist partial progress after each completed batch
@@ -585,12 +600,7 @@ class SemanticRetrievalService:
                     cache_key=cache_key,
                     chunks=chunks[: len(vectors)],
                     vectors=vectors,
-                    metadata={
-                        "title": doc.metadata.title,
-                        "num_pages": doc.metadata.num_pages,
-                        "model": model_name,
-                        "dimension": dimension,
-                    },
+                    metadata=self._index_metadata(doc, cfg),
                 )
                 if progress_callback:
                     progress_callback(
@@ -608,12 +618,7 @@ class SemanticRetrievalService:
             cache_key=cache_key,
             chunks=chunks,
             vectors=vectors,
-            metadata={
-                "title": doc.metadata.title,
-                "num_pages": doc.metadata.num_pages,
-                "model": model_name,
-                "dimension": dimension,
-            },
+            metadata=self._index_metadata(doc, cfg),
         )
         self.vector_store.delete_partial(doc_id, cache_key)
 
@@ -658,13 +663,13 @@ class SemanticRetrievalService:
         if not doc.elements:
             return []
 
-        if require_ready and not self.is_document_ready(doc, config=config):
-            raise RuntimeError(
-                f"Document '{doc.metadata.filename}' is not indexed or indexing has not completed. "
-                "Please index the document first."
-            )
-
-        chunks, vectors = self.get_or_index_document(doc, config=config)
+        if require_ready:
+            cached = self.load_validated_index(doc, config)
+            if cached is None:
+                raise RuntimeError("Document is not indexed or indexing has not completed; index is missing or invalid. Reindex before searching.")
+            chunks, vectors = cached
+        else:
+            chunks, vectors = self.get_or_index_document(doc, config=config)
         if not chunks or not vectors:
             return []
 

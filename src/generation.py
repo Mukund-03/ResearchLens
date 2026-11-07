@@ -7,6 +7,7 @@ evidence passages and reliable, application-resolved citations.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import time
@@ -25,6 +26,7 @@ from src.models import (
     RetrievedPassage,
 )
 from src.retrieval import SemanticRetrievalService
+from src.validation import has_usable_text
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +58,54 @@ class GenerationError(RuntimeError):
     """Raised when answer generation fails."""
 
     pass
+
+
+class GenerationValidationError(GenerationError):
+    """Provider completion or evidence failed deterministic acceptance checks."""
+
+
+def validate_evidence(passages: Sequence[RetrievedPassage], chunks: Optional[Sequence[Any]] = None) -> None:
+    """Validate evidence identity, and exact provenance against the current index when supplied."""
+    seen: set[str] = set()
+    doc_id = passages[0].document_id if passages else None
+    indexed = {c.chunk_id: c for c in chunks} if chunks is not None else None
+    for passage in passages:
+        if not isinstance(passage.page_numbers, list) or type(passage.similarity_score) not in (int, float) or not math.isfinite(passage.similarity_score):
+            raise GenerationValidationError("Retrieved evidence has malformed provenance or score.")
+        pages = passage.page_numbers or [passage.page_no]
+        if not passage.chunk_id or passage.chunk_id in seen or not doc_id or passage.document_id != doc_id:
+            raise GenerationValidationError("Retrieved evidence has duplicate or inconsistent identifiers.")
+        seen.add(passage.chunk_id)
+        if not has_usable_text(passage.text) or any(type(p) is not int or p <= 0 for p in pages) or len(pages) != len(set(pages)) or passage.page_no != pages[0]:
+            raise GenerationValidationError("Retrieved evidence has invalid text or page provenance.")
+        if indexed is not None:
+            chunk = indexed.get(passage.chunk_id)
+            fields = ("document_id", "text", "page_no", "page_numbers", "section_heading")
+            if chunk is None or any(getattr(chunk, f) != getattr(passage, f) for f in fields):
+                raise GenerationValidationError("Retrieved evidence does not match the current document index.")
+
+
+def validate_completion(response: Any) -> tuple[str, str]:
+    """Accept only a completed plain-text response; never infer a missing finish reason."""
+    choices = getattr(response, "choices", None)
+    if not isinstance(choices, list) or len(choices) != 1:
+        raise GenerationValidationError("Groq returned malformed completion choices.")
+    choice = choices[0]
+    index = getattr(choice, "index", 0)
+    if type(index) is not int or index != 0:
+        raise GenerationValidationError("Groq returned an invalid completion choice index.")
+    finish = getattr(choice, "finish_reason", None)
+    if finish == "length":
+        raise GenerationValidationError("Groq answer was truncated by the token limit. Please narrow the question.")
+    if finish != "stop":
+        raise GenerationValidationError("Groq did not return a completed answer.")
+    message = getattr(choice, "message", None)
+    content = getattr(message, "content", None)
+    if not isinstance(content, str) or not has_usable_text(content) or "\x00" in content:
+        raise GenerationValidationError("Groq returned an empty or unusable answer.")
+    if getattr(message, "tool_calls", None) or getattr(message, "function_call", None):
+        raise GenerationValidationError("Groq returned unexpected tool output.")
+    return content.strip(), finish
 
 
 class GroqAuthenticationError(GenerationError):
@@ -251,23 +301,28 @@ def extract_citations(
 
     found_ids: list[int] = []
     invalid_tokens: list[str] = []
+    for dangling in re.finditer(r"\[(?:Evidence\s*)?\d+(?:\s*,\s*\d+)*\s*(?=\n|$)", answer_text, re.IGNORECASE):
+        invalid_tokens.append(dangling.group(0))
 
-    for match in pattern.finditer(answer_text):
-        full_match = match.group(0)
-        inner = match.group(1)
-        # Parse comma-separated IDs within brackets e.g. "1, 2"
-        parts = re.split(r"\s*,\s*", inner)
-        for part in parts:
-            cleaned = re.sub(r"[^\d]", "", part)
-            if cleaned.isdigit():
-                val = int(cleaned)
-                if 1 <= val <= len(passages):
-                    if val not in found_ids:
-                        found_ids.append(val)
-                else:
-                    invalid_tokens.append(f"[{val}]")
+    # Detect citation-like malformed tokens, without treating arbitrary scientific brackets as citations.
+    for candidate in re.finditer(r"\[([^\]\n]*)\]", answer_text):
+        token = candidate.group(0)
+        inner = candidate.group(1)
+        match = pattern.fullmatch(token)
+        if match is None:
+            if re.match(r"^\s*Evidence\b", inner, re.IGNORECASE) or re.fullmatch(r"[\d\s,;:\-\u2013\u2014]+", inner):
+                invalid_tokens.append(token)
+            continue
+        ids = [int(re.sub(r"[^\d]", "", part)) for part in match.group(1).split(",")]
+        if len(ids) != len(set(ids)):
+            invalid_tokens.append(token)
+            continue
+        for val in ids:
+            if 1 <= val <= len(passages):
+                if val not in found_ids:
+                    found_ids.append(val)
             else:
-                invalid_tokens.append(full_match)
+                invalid_tokens.append(f"[{val}]")
 
     valid_citations: list[GroundedCitation] = []
     for cit_id in found_ids:
@@ -389,6 +444,7 @@ class GenerationService:
                 is_insufficient_evidence=True,
             )
 
+        validate_evidence(passages)
         client = self._get_client()
 
         messages = [
@@ -404,12 +460,26 @@ class GenerationService:
                 temperature=self.temperature,
                 max_tokens=self.max_tokens,
             )
+            raw_text, finish_reason = validate_completion(response)
+            answer_text = clean_answer_markdown(raw_text)
+            if not has_usable_text(answer_text):
+                raise GenerationValidationError("Groq answer is unusable after formatting cleanup.")
+            valid_citations, invalid_citations = extract_citations(answer_text, passages)
+            if invalid_citations:
+                raise GenerationValidationError("Groq answer contains invalid citation references: " + ", ".join(invalid_citations))
+            raw_citations, raw_invalid = extract_citations(raw_text, passages)
+            if raw_invalid or [c.citation_id for c in raw_citations] != [c.citation_id for c in valid_citations]:
+                raise GenerationValidationError("Answer formatting changed citation integrity.")
             latency_ms = (time.perf_counter() - start_time) * 1000.0
 
             usage_obj = getattr(response, "usage", None)
             prompt_tokens = getattr(usage_obj, "prompt_tokens", 0) if usage_obj else 0
             completion_tokens = getattr(usage_obj, "completion_tokens", 0) if usage_obj else 0
             total_tokens = getattr(usage_obj, "total_tokens", 0) if usage_obj else (prompt_tokens + completion_tokens)
+            if any(type(v) is not int or v < 0 for v in (prompt_tokens, completion_tokens, total_tokens)):
+                raise GenerationValidationError("Groq returned malformed completion usage metadata.")
+            if usage_obj is not None and total_tokens != prompt_tokens + completion_tokens:
+                raise GenerationValidationError("Groq returned inconsistent completion token counts.")
 
             cached_tokens = 0
             details = getattr(usage_obj, "prompt_tokens_details", None) if usage_obj else None
@@ -417,6 +487,8 @@ class GenerationService:
                 cached_tokens = getattr(details, "cached_tokens", 0) or (
                     details.get("cached_tokens", 0) if isinstance(details, dict) else 0
                 )
+            if type(cached_tokens) is not int or not 0 <= cached_tokens <= prompt_tokens:
+                raise GenerationValidationError("Groq returned invalid cached token metadata.")
 
             logger.info(
                 "Groq generation usage metadata: prompt_tokens=%s, completion_tokens=%s, total_tokens=%s, cached_tokens=%s, details_type=%s",
@@ -460,6 +532,8 @@ class GenerationService:
                 except Exception as track_err:
                     logger.warning("Usage tracking error on failure: %s", track_err)
 
+            if isinstance(exc, GenerationValidationError):
+                raise
             err_msg = sanitize_api_error(str(exc))
             logger.error("Groq generation failed: %s", err_msg)
             low_msg = err_msg.lower()
@@ -472,14 +546,6 @@ class GenerationService:
             elif "connection" in low_msg or "timeout" in low_msg or "timed out" in low_msg:
                 raise GroqConnectionError(f"Groq connection error: {err_msg}") from exc
             raise GenerationError(f"Groq generation failed: {err_msg}") from exc
-
-        choice = response.choices[0]
-        raw_text = (choice.message.content or "").strip()
-        answer_text = clean_answer_markdown(raw_text)
-        finish_reason = getattr(choice, "finish_reason", "stop")
-
-        # Resolve citations against retrieved passages
-        valid_citations, invalid_citations = extract_citations(answer_text, passages)
 
         # Detect insufficient evidence refusal
         refusal_phrases = [
@@ -518,7 +584,8 @@ class GenerationService:
         if not clean_q:
             raise ValueError("Question cannot be empty.")
 
-        if not retrieval_service.is_document_ready(doc):
+        index = retrieval_service.load_validated_index(doc)
+        if index is None:
             raise RuntimeError(
                 f"Document '{doc.metadata.filename}' is not indexed or ready for search yet. "
                 "Ensure document indexing is complete before asking questions."
@@ -531,4 +598,5 @@ class GenerationService:
             require_ready=True,
         )
 
+        validate_evidence(passages, index[0])
         return self.generate_answer(question=clean_q, passages=passages)

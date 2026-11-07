@@ -10,6 +10,7 @@ import io
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 import pandas as pd
 from PIL import Image
@@ -20,6 +21,7 @@ from src.api.main import create_app
 from src.api.state import AppState, DocumentRecord, TaskRecord, set_app_state
 from src.generation import GenerationService
 from src.models import (
+    PageInfo,
     BoundingBox,
     DocumentElement,
     DocumentMetadata,
@@ -122,6 +124,7 @@ class BaseAPITestCase(unittest.TestCase):
         self.sample_doc = ParsedDocument(
             metadata=self.sample_metadata,
             elements=self.sample_elements,
+            pages={i: PageInfo(page_no=i) for i in range(1, self.sample_metadata.num_pages + 1)},
             full_markdown="# A Novel Approach\n\n## 1. Introduction\n\nNatural language processing...",
         )
         self.mock_parser.parse.return_value = ParseResult(
@@ -142,12 +145,17 @@ class BaseAPITestCase(unittest.TestCase):
         # Mocked Groq client (zero external network calls)
         self.mock_groq_client = MagicMock()
         mock_choice = MagicMock()
+        mock_choice.index = 0
+        mock_choice.finish_reason = "stop"
+        mock_choice.message.tool_calls = None
+        mock_choice.message.function_call = None
         mock_choice.message.content = (
             "The proposed system uses AES-256 for authenticated encryption [1]. "
             "Layout-aware processing is used for academic literature [2]."
         )
         mock_choice.finish_reason = "stop"
         mock_completion = MagicMock()
+        mock_completion.usage = None
         mock_completion.choices = [mock_choice]
         self.mock_groq_client.chat.completions.create.return_value = mock_completion
 
@@ -162,6 +170,7 @@ class BaseAPITestCase(unittest.TestCase):
             eval_storage_dir=self.eval_dir,
             doc_storage_dir=self.docs_dir,
             figure_storage_dir=self.figs_dir,
+            usage_storage_dir=Path(self.temp_dir.name) / "usage",
             parser=self.mock_parser,
             embedding_service=self.mock_embedding_service,
             generation_service=self.mock_gen_service,
@@ -188,49 +197,13 @@ class BaseAPITestCase(unittest.TestCase):
         )
         doc_record.parsed_doc = self.sample_doc
 
-        chunks = [
-            TextChunk(
-                chunk_id="chunk_1",
-                document_id=doc_id,
-                text="The proposed system implements AES-256 for authenticated encryption.",
-                page_no=2,
-                section_heading="2. Methodology",
-            ),
-            TextChunk(
-                chunk_id="chunk_2",
-                document_id=doc_id,
-                text="Natural language processing of academic papers requires layout-aware extraction.",
-                page_no=1,
-                section_heading="1. Introduction",
-            ),
-        ]
-        vectors = [
-            [1.0] + [0.0] * 1023,
-            [0.0, 1.0] + [0.0] * 1022,
-        ]
-        doc_record.chunks = chunks
-        doc_record.vectors = vectors
-
         retrieval_service = SemanticRetrievalService(
             embedding_service=self.mock_embedding_service,
             vector_store=self.app_state.vector_store,
         )
-        # Save to local vector store cache
-        cache_key = retrieval_service.get_cache_key(self.sample_doc)
-        self.app_state.vector_store.save(
-            doc_id=doc_id,
-            cache_key=cache_key,
-            chunks=chunks,
-            vectors=vectors,
-            metadata={"title": self.sample_doc.metadata.title},
-        )
-        self.app_state.vector_store.save(
-            doc_id=filename,
-            cache_key=cache_key,
-            chunks=chunks,
-            vectors=vectors,
-            metadata={"title": self.sample_doc.metadata.title},
-        )
+        chunks, vectors = retrieval_service.index_document(self.sample_doc)
+        doc_record.chunks = chunks
+        doc_record.vectors = vectors
         doc_record.retrieval_service = retrieval_service
 
         self.app_state.update_task_progress(
@@ -500,8 +473,9 @@ class TestGenerationAPI(BaseAPITestCase):
 
         first_citation = data["citations"][0]
         self.assertEqual(first_citation["citation_id"], 1)
-        self.assertEqual(first_citation["page_numbers"], [2])
-        self.assertEqual(first_citation["section_heading"], "2. Methodology")
+        self.assertEqual(first_citation["page_numbers"], data["retrieved_passages"][first_citation["citation_id"] - 1]["page_numbers"])
+        self.assertEqual(first_citation["passage"], data["retrieved_passages"][first_citation["citation_id"] - 1])
+        self.assertEqual(first_citation["section_heading"], data["retrieved_passages"][first_citation["citation_id"] - 1]["section_heading"])
 
     def test_synthesis_rejects_empty_question(self) -> None:
         """POST /api/generation/{id}/synthesis should reject blank questions."""
@@ -671,6 +645,54 @@ class TestEvaluationAPI(BaseAPITestCase):
         self.assertGreater(passage["cosine_similarity"], 0.0)
 
 
+class TestPhaseOneAPI(BaseAPITestCase):
+    """Check controlled public failures and ready-state gating at API boundaries."""
+
+    def test_incomplete_extraction_never_reaches_embeddings_or_ready(self) -> None:
+        for status_value, elements in (("partial_success", self.sample_elements), ("success", [])):
+            with self.subTest(status=status_value):
+                self.sample_doc.metadata.status = status_value
+                self.sample_doc.elements = elements
+                doc_id = "doc_failed_" + status_value
+                record, task = self.app_state.register_document(doc_id, "paper.pdf", b"%PDF-1.4 fixture")
+                self.app_state.run_pipeline_sync(task.task_id, doc_id)
+                self.assertEqual(task.status, "error")
+                self.assertTrue(task.error)
+                self.mock_embedding_service.embed_documents.assert_not_called()
+                self.assertIsNone(record.vectors)
+
+    def test_invalid_embedding_cannot_be_cached_or_marked_ready(self) -> None:
+        self.mock_embedding_service.embed_documents.side_effect = lambda texts, **kwargs: [[float("nan")] * 1024 for _ in texts]
+        record, task = self.app_state.register_document("doc_bad_vectors", "paper.pdf", b"%PDF-1.4 fixture")
+        self.app_state.run_pipeline_sync(task.task_id, record.document_id)
+        self.assertEqual(task.status, "error")
+        self.assertFalse(record.retrieval_service.is_document_ready(self.sample_doc))
+        self.assertEqual(list(Path(self.cache_dir).iterdir()), [])
+
+    def test_truncated_or_invalid_citation_answers_return_controlled_502(self) -> None:
+        doc_id, _ = self.create_ready_document()
+        choice = self.mock_groq_client.chat.completions.create.return_value.choices[0]
+        for content, finish in (("Truncated answer [1]", "length"), ("Bad citation [99]", "stop"), ("", "stop")):
+            with self.subTest(finish=finish, content=content):
+                choice.message.content = content
+                choice.finish_reason = finish
+                response = self.client.post(f"/api/generation/{doc_id}/synthesis", json={"question": "What result?"})
+                self.assertEqual(response.status_code, 502)
+                self.assertIn("detail", response.json())
+                self.assertNotIn("answer_text", response.json())
+
+    def test_corrupted_cache_cannot_report_indexed_or_serve_synthesis(self) -> None:
+        doc_id, _ = self.create_ready_document()
+        service = self.app_state.get_document(doc_id).retrieval_service
+        cache = self.app_state.vector_store._get_cache_path("paper.pdf", service.get_cache_key(self.sample_doc))
+        cache.write_text('{"incomplete":')
+        status_response = self.client.get(f"/api/retrieval/{doc_id}/status")
+        self.assertFalse(status_response.json()["is_indexed"])
+        response = self.client.post(f"/api/generation/{doc_id}/synthesis", json={"question": "What result?"})
+        self.assertEqual(response.status_code, 400)
+        self.mock_groq_client.chat.completions.create.assert_not_called()
+
+
 class TestJinaIngestionPipeline(unittest.TestCase):
     """Test suite ensuring Jina AI is the exclusive embedding provider in the ingestion pipeline."""
 
@@ -681,6 +703,7 @@ class TestJinaIngestionPipeline(unittest.TestCase):
             eval_storage_dir=os.path.join(self.temp_dir.name, "eval"),
             doc_storage_dir=os.path.join(self.temp_dir.name, "docs"),
             figure_storage_dir=os.path.join(self.temp_dir.name, "figs"),
+            usage_storage_dir=os.path.join(self.temp_dir.name, "usage"),
         )
 
     def tearDown(self) -> None:
@@ -715,6 +738,7 @@ class TestJinaIngestionPipeline(unittest.TestCase):
                 metadata=DocumentMetadata(filename="dummy.pdf", file_size_bytes=len(dummy_pdf_bytes), num_pages=1),
                 elements=[DocumentElement(id="e1", element_type=ElementType.PARAGRAPH, raw_label="p", text="Text passage.", page_no=1)],
                 full_markdown="Text passage.",
+                pages={1: PageInfo(page_no=1)},
             )
             self.state.parser.parse.return_value = ParseResult(success=True, document=sample_doc)
 
@@ -753,6 +777,7 @@ class TestJinaIngestionPipeline(unittest.TestCase):
             metadata=DocumentMetadata(filename="dummy_jina.pdf", file_size_bytes=len(dummy_pdf_bytes), num_pages=1),
             elements=[DocumentElement(id="e1", element_type=ElementType.PARAGRAPH, raw_label="p", text="Sample paragraph.", page_no=1)],
             full_markdown="Sample paragraph.",
+            pages={1: PageInfo(page_no=1)},
         )
         self.state.parser.parse.return_value = ParseResult(success=True, document=sample_doc)
 

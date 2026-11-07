@@ -246,9 +246,14 @@ class TestGenerationService(unittest.TestCase):
         """Verify generate_answer correctly invokes Groq client and resolves citations."""
         mock_client = MagicMock()
         mock_choice = MagicMock()
+        mock_choice.index = 0
+        mock_choice.finish_reason = "stop"
+        mock_choice.message.tool_calls = None
+        mock_choice.message.function_call = None
         mock_choice.message.content = "The authors propose a hybrid AES-256 and RSA-4096 protocol [1]."
         mock_choice.finish_reason = "stop"
         mock_response = MagicMock()
+        mock_response.usage = None
         mock_response.choices = [mock_choice]
         mock_client.chat.completions.create.return_value = mock_response
 
@@ -288,7 +293,7 @@ class TestGenerationService(unittest.TestCase):
         service = GenerationService(client=MagicMock())
         mock_doc = ParsedDocument(metadata=DocumentMetadata(filename="test.pdf", file_size_bytes=100))
         mock_retrieval_service = MagicMock()
-        mock_retrieval_service.is_document_ready.return_value = False
+        mock_retrieval_service.load_validated_index.return_value = None
 
         with self.assertRaises(RuntimeError) as ctx:
             service.ask_document("What is this paper about?", mock_doc, mock_retrieval_service)
@@ -298,15 +303,20 @@ class TestGenerationService(unittest.TestCase):
         """Verify ask_document integrates retrieval service and generation correctly."""
         mock_client = MagicMock()
         mock_choice = MagicMock()
+        mock_choice.index = 0
+        mock_choice.finish_reason = "stop"
+        mock_choice.message.tool_calls = None
+        mock_choice.message.function_call = None
         mock_choice.message.content = "The paper implements hybrid cryptography [1]."
         mock_response = MagicMock()
+        mock_response.usage = None
         mock_response.choices = [mock_choice]
         mock_client.chat.completions.create.return_value = mock_response
 
         service = GenerationService(client=mock_client)
-        mock_doc = ParsedDocument(metadata=DocumentMetadata(filename="test.pdf", file_size_bytes=100))
+        mock_doc = ParsedDocument(metadata=DocumentMetadata(filename="paper.pdf", file_size_bytes=100))
         mock_retrieval_service = MagicMock()
-        mock_retrieval_service.is_document_ready.return_value = True
+        mock_retrieval_service.load_validated_index.return_value = (self.sample_passages, [])
         mock_retrieval_service.find_evidence.return_value = self.sample_passages
 
         result = service.ask_document("What is this paper about?", mock_doc, mock_retrieval_service, top_k=3)
@@ -324,8 +334,13 @@ class TestGenerationService(unittest.TestCase):
         """Verify that generate_answer normalizes accidental Markdown into clean plain text."""
         mock_client = MagicMock()
         mock_choice = MagicMock()
+        mock_choice.index = 0
+        mock_choice.finish_reason = "stop"
+        mock_choice.message.tool_calls = None
+        mock_choice.message.function_call = None
         mock_choice.message.content = "### Summary\nThe system deploys **AES-256** and *RSA-4096* [1]."
         mock_response = MagicMock()
+        mock_response.usage = None
         mock_response.choices = [mock_choice]
         mock_client.chat.completions.create.return_value = mock_response
 

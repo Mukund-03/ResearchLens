@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useReducer, useEffect } from 'react';
 import {
   Send,
   BookOpen,
@@ -13,11 +13,11 @@ import {
   synthesizeAnswer,
 } from '../../api/client';
 import type {
-  SynthesisResponse,
-  RetrievedPassage,
-  GroundedCitation,
   SystemStatus,
 } from '../../api/client';
+
+import { CitationChips } from './CitationChips';
+import { answerReducer, initialAnswerState } from './answerState';
 
 interface AskAnswerViewProps {
   documentId: string;
@@ -25,19 +25,22 @@ interface AskAnswerViewProps {
   systemStatus: SystemStatus | null;
 }
 
-export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
+export const AskAnswerView: React.FC<AskAnswerViewProps> = (props) => (
+  <AskAnswerSession key={props.documentId} {...props} />
+);
+
+const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
   documentId,
   documentFilename,
   systemStatus,
 }) => {
   const [question, setQuestion] = useState('');
   const [topK, setTopK] = useState(5);
-  const [isLoading, setIsLoading] = useState(false);
-  const [synthesis, setSynthesis] = useState<SynthesisResponse | null>(null);
-  const [evidencePassages, setEvidencePassages] = useState<RetrievedPassage[]>([]);
-  const [activeCitationId, setActiveCitationId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [answerState, dispatch] = useReducer(answerReducer, initialAnswerState);
+  const { isLoading, synthesis, evidencePassages, activeCitationId, error, notice } = answerState;
+  const requestSequence = useRef(0);
+  const pending = useRef(false);
+  useEffect(() => () => { requestSequence.current += 1; pending.current = false; }, []);
 
   const evidenceContainerRef = useRef<HTMLDivElement>(null);
 
@@ -49,7 +52,7 @@ export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
   ];
 
   const scrollToEvidence = (chunkId: string) => {
-    setActiveCitationId(chunkId);
+    dispatch({ type: 'update', requestId: requestSequence.current, values: { activeCitationId: chunkId } });
     setTimeout(() => {
       const el = document.getElementById(`evidence-${chunkId}`);
       if (el) {
@@ -60,45 +63,46 @@ export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
 
   const handleAsk = async (queryToSubmit?: string) => {
     const q = (queryToSubmit ?? question).trim();
-    if (!q || isLoading) return;
-
-    setIsLoading(true);
-    setError(null);
-    setNotice(null);
-    setActiveCitationId(null);
+    if (!q || pending.current) return;
+    pending.current = true;
+    const requestId = ++requestSequence.current;
+    const current = () => requestSequence.current === requestId;
+    const update = (values: Partial<typeof answerState>) => {
+      if (current()) dispatch({ type: 'update', requestId, values });
+    };
+    const finish = () => { if (current()) { pending.current = false; update({ isLoading: false }); } };
+    dispatch({ type: 'begin', requestId });
 
     const isGroqReady = Boolean(systemStatus?.groq_configured);
 
     if (isGroqReady) {
       try {
         const resp = await synthesizeAnswer(documentId, q, topK);
-        setSynthesis(resp);
-        setEvidencePassages(resp.retrieved_passages || []);
+        update({ synthesis: resp, evidencePassages: resp.retrieved_passages });
       } catch (err: any) {
         console.error('Synthesis failed:', err);
         const errMsg = err.response?.data?.detail || err.message || 'Grounded answer generation failed.';
-        setError(`Synthesis error: ${errMsg}`);
+        if (!current()) return;
+        update({ error: `Synthesis error: ${errMsg}` });
         try {
           const fallbackResp = await searchEvidence(documentId, q, topK);
-          setEvidencePassages(fallbackResp.results || []);
-          setNotice('Displaying retrieved evidence passages from vector index.');
+          update({ synthesis: null, evidencePassages: fallbackResp.results, notice: 'Displaying retrieved evidence passages from vector index.' });
         } catch (searchErr: any) {
           console.error('Evidence search failed:', searchErr);
         }
       } finally {
-        setIsLoading(false);
+        finish();
       }
     } else {
-      setNotice('Groq API is not configured on the backend. Displaying retrieved evidence passages from Voyage AI vector index.');
+      update({ notice: 'Groq API is not configured on the backend. Displaying retrieved evidence passages from the vector index.' });
       try {
         const searchResp = await searchEvidence(documentId, q, topK);
-        setSynthesis(null);
-        setEvidencePassages(searchResp.results || []);
+        update({ synthesis: null, evidencePassages: searchResp.results });
       } catch (err: any) {
         console.error('Evidence search failed:', err);
-        setError(err.response?.data?.detail || err.message || 'Evidence retrieval failed.');
+        update({ error: err.response?.data?.detail || err.message || 'Evidence retrieval failed.' });
       } finally {
-        setIsLoading(false);
+        finish();
       }
     }
   };
@@ -129,6 +133,7 @@ export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
             <div className="flex items-center gap-1.5 bg-[#FDFCF8] border border-[#EAE8E0] px-2.5 py-1.5 rounded-md text-xs text-[#73766F]">
               <span className="font-mono text-[11px]">Top-K:</span>
               <select
+                disabled={isLoading}
                 value={topK}
                 onChange={(e) => setTopK(Number(e.target.value))}
                 className="bg-transparent text-[#252821] font-mono text-xs focus:outline-none cursor-pointer"
@@ -166,6 +171,7 @@ export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
           {sampleQuestions.map((sq, idx) => (
             <button
               key={idx}
+              disabled={isLoading}
               onClick={() => {
                 setQuestion(sq);
                 handleAsk(sq);
@@ -234,7 +240,7 @@ export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
                   <div
                     key={passage.chunk_id || idx}
                     id={`evidence-${passage.chunk_id}`}
-                    onClick={() => setActiveCitationId(passage.chunk_id)}
+                    onClick={() => dispatch({ type: 'update', requestId: requestSequence.current, values: { activeCitationId: passage.chunk_id } })}
                     className={`p-3.5 rounded-md border text-xs transition-all cursor-pointer ${
                       isSelected
                         ? 'border-[#626B45] bg-[#F7F3E8] ring-1 ring-[#626B45]'
@@ -300,7 +306,7 @@ export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
               {synthesis?.model && <span>Model: {synthesis.model}</span>}
               {synthesis?.citations && synthesis.citations.length > 0 && (
                 <span className="bg-[#E9DFC0]/60 text-[#252821] border border-[#EAE8E0] px-2 py-0.5 rounded font-medium">
-                  {synthesis.citations.length} verified citation(s)
+                  {synthesis.citations.length} resolved citation(s)
                 </span>
               )}
             </div>
@@ -343,30 +349,7 @@ export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
                     <div className="text-[10px] font-semibold text-[#73766F] uppercase tracking-wider font-mono">
                       Referenced Citations (Click to highlight passage on left):
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {synthesis.citations.map((c: GroundedCitation) => {
-                        const isSelected = activeCitationId === c.chunk_id;
-                        return (
-                          <button
-                            key={c.citation_number}
-                            onClick={() => scrollToEvidence(c.chunk_id)}
-                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-all cursor-pointer ${
-                              isSelected
-                                ? 'bg-[#626B45] text-white border-[#626B45] font-semibold shadow-2xs'
-                                : 'bg-[#F5F4EE] border-[#EAE8E0] text-[#252821] hover:border-[#626B45]'
-                            }`}
-                          >
-                            <span className="font-mono font-bold">[{c.citation_number}]</span>
-                            <span>Page {c.page_number ?? 'N/A'}</span>
-                            {c.section_heading && (
-                              <span className="opacity-80 max-w-[130px] truncate">
-                                • {c.section_heading}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <CitationChips citations={synthesis.citations} activeCitationId={activeCitationId} onSelect={scrollToEvidence} />
                   </div>
                 )}
               </div>
@@ -380,7 +363,7 @@ export const AskAnswerView: React.FC<AskAnswerViewProps> = ({
                     Ready to Synthesize Research Answers
                   </h4>
                   <p className="text-[11px] text-[#73766F] leading-relaxed">
-                    Type a question in the query bar above. ResearchLens extracts relevant passages from the paper and composes a verified, grounded answer with citations.
+                    Type a question in the query bar above. ResearchLens extracts relevant passages from the paper and composes a grounded answer with citations.
                   </p>
                 </div>
               </div>

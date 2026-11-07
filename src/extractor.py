@@ -56,7 +56,7 @@ def _extract_provenance(item: Any) -> list[ProvenanceInfo]:
     raw_prov_list = getattr(item, "prov", None) or []
     for prov in raw_prov_list:
         try:
-            page_no = int(getattr(prov, "page_no", 1))
+            page_no = int(getattr(prov, "page_no", 0))
             bbox = _extract_bounding_box(getattr(prov, "bbox", None))
             charspan = getattr(prov, "charspan", None)
             charspan_tuple = (
@@ -192,6 +192,7 @@ def build_parsed_document(
 
     # 2. Iterate items in reading order
     elements: list[DocumentElement] = []
+    extraction_errors = [str(e) for e in conversion_result.errors]
     detected_title: Optional[str] = None
     item_counter = 0
 
@@ -202,13 +203,12 @@ def build_parsed_document(
         elem_type = ElementType.from_docling_label(raw_label)
 
         prov_list = _extract_provenance(item)
-        page_no = prov_list[0].page_no if prov_list else 1
+        page_no = prov_list[0].page_no if prov_list else None
 
         # Track page element count
-        if page_no in pages_map:
-            pages_map[page_no].element_count += 1
-        else:
-            pages_map[page_no] = PageInfo(page_no=page_no, element_count=1)
+        for p in {prov.page_no for prov in prov_list}:
+            if p in pages_map:
+                pages_map[p].element_count += 1
 
         element_text = ""
         table_df: Optional[pd.DataFrame] = None
@@ -229,11 +229,16 @@ def build_parsed_document(
                 table_df = item.export_to_dataframe(doc)
             except Exception as exc:
                 logger.warning("Could not export table to DataFrame: %s", exc)
+                extraction_errors.append(f"{elem_id}: table DataFrame export failed: {exc}")
 
             try:
                 table_md = item.export_to_markdown(doc)
             except Exception as exc:
                 logger.warning("Could not export table to markdown: %s", exc)
+                extraction_errors.append(f"{elem_id}: table Markdown export failed: {exc}")
+
+            if table_md is None and (table_df is None or table_df.empty):
+                extraction_errors.append(f"{elem_id}: table content could not be extracted")
 
             try:
                 img = item.get_image(doc)
@@ -297,6 +302,7 @@ def build_parsed_document(
         full_md = doc.export_to_markdown()
     except Exception as exc:
         logger.warning("Could not export full markdown: %s", exc)
+        extraction_errors.append(f"Full Markdown export failed; structured elements retained: {exc}")
         full_md = "\n\n".join(e.text for e in elements if e.text)
 
     # Determine num pages
@@ -314,8 +320,9 @@ def build_parsed_document(
         title=detected_title or filename,
         parse_duration_seconds=duration_seconds,
         ocr_enabled=ocr_enabled,
-        status="success",
-        errors=[],
+        status=("partial_success" if conversion_result.errors else
+                getattr(conversion_result.status, "value", str(conversion_result.status))),
+        errors=extraction_errors,
     )
 
     return ParsedDocument(

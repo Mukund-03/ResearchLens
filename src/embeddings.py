@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import logging
+from src.validation import validate_vectors
 import math
 import os
 import random
@@ -818,14 +819,22 @@ class JinaEmbeddingService(EmbeddingService):
 
                 if response.status_code == 200:
                     data = response.json()
-                    raw_data = data.get("data", [])
-                    # Sort embeddings by item index to guarantee original ordering
-                    raw_data_sorted = sorted(raw_data, key=lambda item: item.get("index", 0))
-                    embeddings = [item["embedding"] for item in raw_data_sorted]
-                    if len(embeddings) != len(texts):
-                        raise RuntimeError(
-                            f"Jina AI returned {len(embeddings)} embeddings for {len(texts)} inputs."
-                        )
+                    if not isinstance(data, dict) or "error" in data:
+                        raise ValueError("Malformed Jina embedding response.")
+                    rows = data.get("data")
+                    if not isinstance(rows, list) or len(rows) != len(texts):
+                        raise ValueError("Jina embedding response count does not match inputs.")
+                    indexed = {}
+                    for row in rows:
+                        if not isinstance(row, dict) or type(row.get("index")) is not int:
+                            raise ValueError("Jina response has a missing or invalid index.")
+                        index = row["index"]
+                        if not 0 <= index < len(texts) or index in indexed:
+                            raise ValueError("Jina response has duplicate or out-of-range indices.")
+                        indexed[index] = row.get("embedding")
+                    # Mapping by validated provider indices is part of the provider contract.
+                    embeddings = [indexed[i] for i in range(len(texts))]
+                    validate_vectors(embeddings, len(texts), self.output_dimension)
                     logger.info(
                         "Received Jina AI embeddings response: %d vectors returned (dim=%d, status=200)",
                         len(embeddings),
@@ -923,19 +932,12 @@ class JinaEmbeddingService(EmbeddingService):
         current_batch: list[str] = []
         current_tokens = 0
 
-        max_chars = self.rate_config.max_batch_tokens * 3
-
-        flattened_texts: list[str] = []
         for t in texts:
+            if not isinstance(t, str) or not t.strip():
+                raise ValueError("Embedding input must be nonempty text.")
             t_tokens = self.count_tokens([t])
             if t_tokens > self.rate_config.max_batch_tokens:
-                sub_parts = split_oversized_text(t, max_chars)
-                flattened_texts.extend(sub_parts)
-            else:
-                flattened_texts.append(t)
-
-        for t in flattened_texts:
-            t_tokens = self.count_tokens([t])
+                raise ValueError("Embedding input exceeds the batch token limit; logical inputs cannot be split.")
 
             too_many_inputs = len(current_batch) >= self.rate_config.max_batch_inputs
             too_many_tokens = (current_tokens + t_tokens) > self.rate_config.max_batch_tokens

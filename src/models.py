@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 import hashlib
 import json
+import math
 from typing import Any, Optional
 import pandas as pd
 from PIL import Image
@@ -286,16 +287,16 @@ class ParsedDocument:
 
         Used for cache validation and vector store invalidation.
         """
-        hasher = hashlib.sha256()
-        hasher.update((self.metadata.filename or "").encode("utf-8"))
-        hasher.update(str(self.metadata.num_pages).encode("utf-8"))
-        if self.full_markdown:
-            hasher.update(self.full_markdown.encode("utf-8"))
-        else:
-            for el in self.elements:
-                hasher.update(el.id.encode("utf-8"))
-                hasher.update(el.text.encode("utf-8"))
-        return hasher.hexdigest()
+        elements = []
+        for el in self.elements:
+            record = el.to_dict()
+            # Image availability and parse timing do not determine embedding identity.
+            record.pop("has_image", None)
+            elements.append(record)
+        content = {"filename": self.metadata.filename, "num_pages": self.metadata.num_pages,
+                   "markdown": self.full_markdown, "elements": elements}
+        raw = json.dumps(content, sort_keys=True, ensure_ascii=False, allow_nan=False)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def to_dict(self, include_elements: bool = True) -> dict[str, Any]:
         """Serialize full parsed document to JSON-compatible dictionary."""
@@ -493,8 +494,21 @@ class GroundedCitation:
         if self.relevance_score == 0.0 and self.passage:
             self.relevance_score = self.passage.similarity_score
 
+    def validate(self) -> None:
+        """Check deterministic identity/provenance, without asserting semantic support."""
+        pages = self.passage.page_numbers or [self.passage.page_no]
+        if type(self.citation_id) is not int or self.citation_id < 1:
+            raise ValueError("Invalid citation identifier.")
+        if not self.passage.document_id or not self.passage.chunk_id or any(type(p) is not int or p <= 0 for p in pages) or self.passage.page_no != pages[0] or len(pages) != len(set(pages)):
+            raise ValueError("Citation source has invalid document or page provenance.")
+        if type(self.relevance_score) not in (int, float) or not math.isfinite(self.relevance_score):
+            raise ValueError("Citation relevance score is invalid.")
+        if self.chunk_id != self.passage.chunk_id or self.page_numbers != pages or self.section_heading != self.passage.section_heading or self.relevance_score != self.passage.similarity_score:
+            raise ValueError("Citation provenance does not match its retrieved passage.")
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize citation to dictionary."""
+        self.validate()
         return {
             "citation_id": self.citation_id,
             "passage": self.passage.to_dict(),
@@ -507,14 +521,22 @@ class GroundedCitation:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> GroundedCitation:
         """Instantiate a GroundedCitation from a dictionary."""
-        return cls(
-            citation_id=int(data["citation_id"]),
+        required = {"citation_id", "passage", "page_numbers", "section_heading", "chunk_id", "relevance_score"}
+        if not required.issubset(data) or type(data["citation_id"]) is not int:
+            raise ValueError("Malformed citation record.")
+        citation = cls(
+            citation_id=data["citation_id"],
             passage=RetrievedPassage.from_dict(data["passage"]),
             page_numbers=data.get("page_numbers", []),
             section_heading=data.get("section_heading"),
             chunk_id=data.get("chunk_id", ""),
             relevance_score=float(data.get("relevance_score", 0.0)),
         )
+        # Explicit serialized metadata must agree, even when constructor defaults populate it.
+        if any(data[f] != getattr(citation, f) for f in ("page_numbers", "section_heading", "chunk_id", "relevance_score")):
+            raise ValueError("Citation metadata is missing or mismatched.")
+        citation.validate()
+        return citation
 
 
 @dataclass
@@ -531,8 +553,23 @@ class GeneratedAnswer:
     is_insufficient_evidence: bool = False
     usage: Optional[dict[str, Any]] = None
 
+    def validate_citations(self) -> None:
+        """Bind each unique citation ID to this answer's ordered retrieval result."""
+        seen: set[int] = set()
+        if self.invalid_citations:
+            raise ValueError("Answer contains invalid citations.")
+        for citation in self.citations:
+            citation.validate()
+            identifier = citation.citation_id
+            if identifier in seen or identifier > len(self.retrieved_passages):
+                raise ValueError("Duplicate or unknown citation identifier.")
+            seen.add(identifier)
+            if citation.passage.to_dict() != self.retrieved_passages[identifier - 1].to_dict():
+                raise ValueError("Citation refers to evidence outside this retrieval result.")
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize generated answer to dictionary."""
+        self.validate_citations()
         return {
             "question": self.question,
             "answer_text": self.answer_text,

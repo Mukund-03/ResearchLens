@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional, Union
 
 from src.models import TextChunk
+from src.validation import validate_chunks, validate_vectors
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ class VectorStore(ABC):
         chunk_config_hash: str,
         model_name: str,
         dimension: int,
-        embedding_version: str = "v3_split_metadata",
+        embedding_version: str = "v4_validated_index",
     ) -> str:
         """Compute deterministic composite cache key."""
         pass
@@ -126,7 +127,7 @@ class LocalVectorStore(VectorStore):
         chunk_config_hash: str,
         model_name: str,
         dimension: int,
-        embedding_version: str = "v3_split_metadata",
+        embedding_version: str = "v4_validated_index",
     ) -> str:
         """Compute a SHA-256 composite cache key.
 
@@ -149,86 +150,83 @@ class LocalVectorStore(VectorStore):
         filename = f"{safe_id}_{cache_key[:16]}_partial.json"
         return self.cache_dir / filename
 
-    def save_partial(
-        self,
-        doc_id: str,
-        cache_key: str,
-        chunks: list[TextChunk],
-        vectors: list[list[float]],
-        metadata: Optional[dict[str, Any]] = None,
-    ) -> None:
-        """Persist partial batches of document chunks and embeddings for resumption."""
-        if len(chunks) != len(vectors):
-            raise ValueError(
-                f"Mismatch: received {len(chunks)} chunks and {len(vectors)} vectors."
-            )
+    @staticmethod
+    def _digest(payload: dict[str, Any]) -> str:
+        content = {k: v for k, v in payload.items() if k != "checksum"}
+        raw = json.dumps(content, sort_keys=True, ensure_ascii=False, allow_nan=False)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
-        partial_path = self._get_partial_cache_path(doc_id, cache_key)
+    def _validate_payload(self, data: Any, doc_id: str, cache_key: str, partial: bool) -> tuple[list[TextChunk], list[list[float]], dict[str, Any]]:
+        if not isinstance(data, dict) or data.get("version") != "2.0":
+            raise ValueError("Unsupported or malformed vector cache.")
+        if data.get("doc_id") != doc_id or data.get("cache_key") != cache_key or data.get("is_partial") is not partial:
+            raise ValueError("Vector cache identity mismatch.")
+        if data.get("checksum") != self._digest(data):
+            raise ValueError("Vector cache checksum mismatch.")
+        meta = data.get("metadata")
+        if not isinstance(meta, dict) or any(not isinstance(meta.get(k), str) or not meta[k] for k in ("model", "content_hash", "config_hash")):
+            raise ValueError("Missing vector cache configuration metadata.")
+        dimension = meta.get("dimension")
+        if type(dimension) is not int or dimension <= 0 or type(data.get("dimension")) is not int or data["dimension"] != dimension or self.compute_cache_key(meta["content_hash"], meta["config_hash"], meta["model"], dimension) != cache_key:
+            raise ValueError("Vector cache embedding configuration mismatch.")
+        records = data.get("chunks")
+        required = {"chunk_id", "document_id", "text", "page_no", "page_numbers", "element_ids", "section_heading", "metadata", "token_count"}
+        if not isinstance(records, list) or any(not isinstance(r, dict) or not required.issubset(r) for r in records):
+            raise ValueError("Malformed vector cache chunk records.")
+        chunks = [TextChunk.from_dict(r) for r in records]
+        validate_chunks(chunks, doc_id.replace(" ", "_"))
+        if type(data.get("count")) is not int or data["count"] != len(chunks):
+            raise ValueError("Vector cache count mismatch.")
+        mapping = [{"index": i, "chunk_id": c.chunk_id} for i, c in enumerate(chunks)]
+        stored_mapping = data.get("mapping")
+        if not isinstance(stored_mapping, list) or any(not isinstance(r, dict) or type(r.get("index")) is not int for r in stored_mapping) or stored_mapping != mapping:
+            raise ValueError("Vector cache ordered mapping mismatch.")
+        vectors = data.get("vectors")
+        validate_vectors(vectors, len(chunks), dimension)
+        return chunks, vectors, meta
+
+    def _save(self, doc_id: str, cache_key: str, chunks: list[TextChunk], vectors: list[list[float]], metadata: Optional[dict[str, Any]], partial: bool) -> None:
+        meta = dict(metadata or {})
         payload = {
-            "version": "1.0",
-            "is_partial": True,
-            "doc_id": doc_id,
-            "cache_key": cache_key,
-            "saved_at": time.time(),
-            "count": len(chunks),
-            "metadata": metadata or {},
-            "chunks": [c.to_dict() for c in chunks],
-            "vectors": vectors,
+            "version": "2.0", "is_partial": partial, "doc_id": doc_id,
+            "cache_key": cache_key, "saved_at": time.time(), "count": len(chunks),
+            "dimension": meta.get("dimension"), "metadata": meta,
+            "chunks": [c.to_dict() for c in chunks], "vectors": vectors,
+            "mapping": [{"index": i, "chunk_id": c.chunk_id} for i, c in enumerate(chunks)],
         }
-
-        temp_dir = self.cache_dir
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=str(temp_dir),
-            delete=False,
-        ) as tmp_file:
-            json.dump(payload, tmp_file)
-            tmp_path = Path(tmp_file.name)
-
+        payload["checksum"] = self._digest(payload)
+        self._validate_payload(payload, doc_id, cache_key, partial)
+        path = self._get_partial_cache_path(doc_id, cache_key) if partial else self._get_cache_path(doc_id, cache_key)
+        tmp_path = None
         try:
-            tmp_path.replace(partial_path)
-            logger.debug(
-                "Persisted partial cache (%d chunks) for '%s' at: %s",
-                len(chunks),
-                doc_id,
-                partial_path.name,
-            )
-        except Exception as exc:
-            if tmp_path.exists():
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.cache_dir, delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+                json.dump(payload, tmp, ensure_ascii=False, allow_nan=False)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            tmp_path.replace(path)
+        finally:
+            if tmp_path is not None and tmp_path.exists():
                 tmp_path.unlink()
-            logger.error("Failed to persist partial vector cache: %s", exc)
 
-    def load_partial(
-        self,
-        doc_id: str,
-        cache_key: str,
-    ) -> Optional[tuple[list[TextChunk], list[list[float]], dict[str, Any]]]:
-        """Load partially cached chunks and vectors if valid, or None."""
-        partial_path = self._get_partial_cache_path(doc_id, cache_key)
-        if not partial_path.exists():
-            return None
-
+    def _load(self, doc_id: str, cache_key: str, partial: bool) -> Optional[tuple[list[TextChunk], list[list[float]], dict[str, Any]]]:
+        path = self._get_partial_cache_path(doc_id, cache_key) if partial else self._get_cache_path(doc_id, cache_key)
         try:
-            with open(partial_path, "r", encoding="utf-8") as f:
+            with path.open(encoding="utf-8") as f:
                 data = json.load(f)
-
-            if data.get("cache_key") != cache_key or not data.get("is_partial"):
-                return None
-
-            chunks_data = data.get("chunks", [])
-            vectors = data.get("vectors", [])
-            meta = data.get("metadata", {})
-            chunks = [TextChunk.from_dict(cd) for cd in chunks_data]
-            logger.info(
-                "Loaded partial cache: %d completed chunks for document '%s'",
-                len(chunks),
-                doc_id,
-            )
-            return chunks, vectors, meta
-        except Exception as exc:
-            logger.warning("Error reading partial cache %s (%s).", partial_path.name, exc)
+            return self._validate_payload(data, doc_id, cache_key, partial)
+        except FileNotFoundError:
             return None
+        except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
+            logger.warning("Rejected vector cache %s: %s", path.name, exc)
+            return None
+
+    def save_partial(self, doc_id: str, cache_key: str, chunks: list[TextChunk], vectors: list[list[float]], metadata: Optional[dict[str, Any]] = None) -> None:
+        """Atomically persist validated partial progress; persistence errors propagate."""
+        self._save(doc_id, cache_key, chunks, vectors, metadata, partial=True)
+
+    def load_partial(self, doc_id: str, cache_key: str) -> Optional[tuple[list[TextChunk], list[list[float]], dict[str, Any]]]:
+        return self._load(doc_id, cache_key, partial=True)
 
     def delete_partial(self, doc_id: str, cache_key: str) -> bool:
         """Remove partial cache file for document and key."""
@@ -242,108 +240,14 @@ class LocalVectorStore(VectorStore):
         return False
 
     def has_cache(self, doc_id: str, cache_key: str) -> bool:
-        """Check if valid cache exists for doc_id and cache_key."""
-        cache_path = self._get_cache_path(doc_id, cache_key)
-        if not cache_path.exists():
-            return False
+        """Ready means a complete index passed all storage integrity checks."""
+        return self.load(doc_id, cache_key) is not None
 
-        try:
-            with open(cache_path, "r", encoding="utf-8") as f:
-                header = json.load(f)
-            return header.get("cache_key") == cache_key
-        except Exception:
-            return False
+    def save(self, doc_id: str, cache_key: str, chunks: list[TextChunk], vectors: list[list[float]], metadata: Optional[dict[str, Any]] = None) -> None:
+        self._save(doc_id, cache_key, chunks, vectors, metadata, partial=False)
 
-    def save(
-        self,
-        doc_id: str,
-        cache_key: str,
-        chunks: list[TextChunk],
-        vectors: list[list[float]],
-        metadata: Optional[dict[str, Any]] = None,
-    ) -> None:
-        """Atomically persist chunks and vectors to local cache."""
-        if len(chunks) != len(vectors):
-            raise ValueError(
-                f"Mismatch: received {len(chunks)} chunks and {len(vectors)} vectors."
-            )
-
-        cache_path = self._get_cache_path(doc_id, cache_key)
-        payload = {
-            "version": "1.0",
-            "doc_id": doc_id,
-            "cache_key": cache_key,
-            "saved_at": time.time(),
-            "count": len(chunks),
-            "dimension": len(vectors[0]) if vectors else 0,
-            "metadata": metadata or {},
-            "chunks": [c.to_dict() for c in chunks],
-            "vectors": vectors,
-        }
-
-        # Atomic write via temporary file
-        temp_dir = self.cache_dir
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=str(temp_dir),
-            delete=False,
-        ) as tmp_file:
-            json.dump(payload, tmp_file)
-            tmp_path = Path(tmp_file.name)
-
-        try:
-            tmp_path.replace(cache_path)
-            logger.info(
-                "Cached %d embeddings for document '%s' at: %s",
-                len(chunks),
-                doc_id,
-                cache_path.name,
-            )
-        except Exception as exc:
-            if tmp_path.exists():
-                tmp_path.unlink()
-            logger.error("Failed to persist vector cache: %s", exc)
-            raise
-
-    def load(
-        self,
-        doc_id: str,
-        cache_key: str,
-    ) -> Optional[tuple[list[TextChunk], list[list[float]], dict[str, Any]]]:
-        """Load chunks, vectors, and metadata from cache. Returns None on cache miss."""
-        cache_path = self._get_cache_path(doc_id, cache_key)
-        if not cache_path.exists():
-            return None
-
-        try:
-            with open(cache_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-
-            if data.get("cache_key") != cache_key:
-                logger.info("Cache key mismatch for '%s'. Invalidating cache.", doc_id)
-                return None
-
-            chunks_data = data.get("chunks", [])
-            vectors = data.get("vectors", [])
-            meta = data.get("metadata", {})
-
-            chunks = [TextChunk.from_dict(cd) for cd in chunks_data]
-
-            logger.info(
-                "Cache HIT: Loaded %d embeddings for document '%s'",
-                len(chunks),
-                doc_id,
-            )
-            return chunks, vectors, meta
-
-        except Exception as exc:
-            logger.warning(
-                "Error reading cache file %s (%s). Falling back to fresh embed.",
-                cache_path.name,
-                exc,
-            )
-            return None
+    def load(self, doc_id: str, cache_key: str) -> Optional[tuple[list[TextChunk], list[list[float]], dict[str, Any]]]:
+        return self._load(doc_id, cache_key, partial=False)
 
     def delete(self, doc_id: str) -> bool:
         """Remove all cache files associated with a given document identifier."""

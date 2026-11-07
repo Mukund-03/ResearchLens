@@ -24,6 +24,7 @@ from src.chunker import LayoutAwareChunker
 from src.embeddings import EmbeddingService, JinaEmbeddingService, VoyageEmbeddingService
 from src.evaluation import EvaluationStore
 from src.generation import GenerationService
+from src.validation import validate_extraction
 from src.models import ParsedDocument, TextChunk
 from src.parser import DoclingParser
 from src.retrieval import SemanticRetrievalService
@@ -208,6 +209,7 @@ class AppState:
 
                 parse_res = self.parser.parse(file_bytes, filename)
                 if parse_res.success and parse_res.document:
+                    validate_extraction(parse_res.document)
                     chunker = LayoutAwareChunker()
                     chunks = chunker.chunk(parse_res.document)
                     retrieval_service = SemanticRetrievalService(
@@ -374,6 +376,7 @@ class AppState:
                 raise RuntimeError(parse_result.error_message or "Docling parsing failed.")
 
             parsed_doc = parse_result.document
+            validate_extraction(parsed_doc)
             doc_record.parsed_doc = parsed_doc
             num_elements = len(parsed_doc.elements)
             num_pages = parsed_doc.metadata.num_pages
@@ -549,6 +552,9 @@ class AppState:
                         f"Embedding provider '{provider_name}' is not configured. "
                         "Please set JINA_API_KEY in your .env file or environment variables."
                     )
+
+            if not doc_record.chunks or not doc_record.vectors or not retrieval_service.is_document_ready(parsed_doc):
+                raise RuntimeError("Index validation failed; document cannot be marked ready.")
 
             # Done!
             self.update_task_progress(

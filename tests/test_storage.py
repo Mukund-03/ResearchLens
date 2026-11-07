@@ -30,6 +30,8 @@ class TestLocalVectorStore(unittest.TestCase):
             dimension=self.dim,
         )
 
+        self.metadata = {"model": self.model, "dimension": self.dim, "content_hash": self.doc_hash, "config_hash": self.config_hash}
+
         self.chunks = [
             TextChunk(
                 chunk_id="chunk_0000",
@@ -65,7 +67,7 @@ class TestLocalVectorStore(unittest.TestCase):
             cache_key=self.cache_key,
             chunks=self.chunks,
             vectors=self.vectors,
-            metadata={"title": "AES/RSA Paper"},
+            metadata={**self.metadata, "title": "AES/RSA Paper"},
         )
 
         self.assertTrue(self.store.has_cache(self.doc_id, self.cache_key))
@@ -91,6 +93,7 @@ class TestLocalVectorStore(unittest.TestCase):
             cache_key=self.cache_key,
             chunks=self.chunks,
             vectors=self.vectors,
+            metadata=self.metadata,
         )
 
         new_doc_hash = "hash_content_v2_updated"
@@ -112,6 +115,7 @@ class TestLocalVectorStore(unittest.TestCase):
             cache_key=self.cache_key,
             chunks=self.chunks,
             vectors=self.vectors,
+            metadata=self.metadata,
         )
 
         new_cfg_hash = "hash_cfg_800_tokens"
@@ -132,6 +136,7 @@ class TestLocalVectorStore(unittest.TestCase):
             cache_key=self.cache_key,
             chunks=self.chunks,
             vectors=self.vectors,
+            metadata=self.metadata,
         )
 
         new_key = self.store.compute_cache_key(
@@ -161,6 +166,7 @@ class TestLocalVectorStore(unittest.TestCase):
             cache_key=self.cache_key,
             chunks=self.chunks,
             vectors=self.vectors,
+            metadata=self.metadata,
         )
         self.assertTrue(self.store.has_cache(self.doc_id, self.cache_key))
 
@@ -186,7 +192,7 @@ class TestLocalVectorStore(unittest.TestCase):
             cache_key=self.cache_key,
             chunks=partial_chunk,
             vectors=partial_vector,
-            metadata={"batch": 1},
+            metadata={**self.metadata, "batch": 1},
         )
 
         # 1. Full cache check must be False (not ready)
@@ -215,12 +221,14 @@ class TestLocalVectorStore(unittest.TestCase):
             cache_key=self.cache_key,
             chunks=[self.chunks[0]],
             vectors=[self.vectors[0]],
+            metadata=self.metadata,
         )
         self.store.save(
             doc_id=self.doc_id,
             cache_key=self.cache_key,
             chunks=self.chunks,
             vectors=self.vectors,
+            metadata=self.metadata,
         )
 
         self.assertTrue(self.store.has_cache(self.doc_id, self.cache_key))

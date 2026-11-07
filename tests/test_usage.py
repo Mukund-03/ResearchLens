@@ -263,8 +263,13 @@ class TestGenerationServiceUsageTracking(unittest.TestCase):
         """Verify full usage metadata including prompt_tokens_details.cached_tokens is captured."""
         mock_completion = MagicMock()
         mock_choice = MagicMock()
+        mock_choice.index = 0
+        mock_choice.finish_reason = "stop"
+        mock_choice.message.tool_calls = None
+        mock_choice.message.function_call = None
         mock_choice.message.content = "The system implements AES-256 [1]."
         mock_choice.finish_reason = "stop"
+        mock_completion.usage = None
         mock_completion.choices = [mock_choice]
 
         mock_usage = MagicMock()
@@ -299,8 +304,13 @@ class TestGenerationServiceUsageTracking(unittest.TestCase):
         """Verify generation succeeds when Groq returns None or missing usage attribute."""
         mock_completion = MagicMock()
         mock_choice = MagicMock()
+        mock_choice.index = 0
+        mock_choice.finish_reason = "stop"
+        mock_choice.message.tool_calls = None
+        mock_choice.message.function_call = None
         mock_choice.message.content = "Grounded response [1]."
         mock_choice.finish_reason = "stop"
+        mock_completion.usage = None
         mock_completion.choices = [mock_choice]
         mock_completion.usage = None  # Missing usage object
 
@@ -320,8 +330,13 @@ class TestGenerationServiceUsageTracking(unittest.TestCase):
         """Verify zero cached tokens when prompt_tokens_details is missing."""
         mock_completion = MagicMock()
         mock_choice = MagicMock()
+        mock_choice.index = 0
+        mock_choice.finish_reason = "stop"
+        mock_choice.message.tool_calls = None
+        mock_choice.message.function_call = None
         mock_choice.message.content = "Answer without caching details [1]."
         mock_choice.finish_reason = "stop"
+        mock_completion.usage = None
         mock_completion.choices = [mock_choice]
 
         mock_usage = MagicMock()
@@ -344,8 +359,13 @@ class TestGenerationServiceUsageTracking(unittest.TestCase):
         """A failure inside usage tracking must never cause answer generation to fail."""
         mock_completion = MagicMock()
         mock_choice = MagicMock()
+        mock_choice.index = 0
+        mock_choice.finish_reason = "stop"
+        mock_choice.message.tool_calls = None
+        mock_choice.message.function_call = None
         mock_choice.message.content = "Answer that must succeed [1]."
         mock_choice.finish_reason = "stop"
+        mock_completion.usage = None
         mock_completion.choices = [mock_choice]
         mock_completion.usage = MagicMock()
         mock_completion.usage.prompt_tokens = 100

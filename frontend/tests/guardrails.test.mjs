@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+// Use the project's installed TypeScript and Node test runner; no test dependencies or emitted files.
+const require = createRequire(new URL('../package.json', import.meta.url));
+const ts = require('typescript');
+function load(relative) {
+  const source = readFileSync(new URL(relative, import.meta.url), 'utf8');
+  const { outputText } = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
+  }});
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', outputText)(require, module, module.exports);
+  return module.exports;
+}
+const { validateSynthesisResponse, validateSearchResponse } = load('../src/api/responseValidation.ts');
+const { answerReducer, initialAnswerState } = load('../src/components/workspace/answerState.ts');
+const { CitationChips } = load('../src/components/workspace/CitationChips.tsx');
+const { renderToStaticMarkup } = require('react-dom/server');
+
+const passage = { document_id: 'paper.pdf', chunk_id: 'c1', text: 'Measured accuracy was 90%.', similarity_score: 0.9, page_no: 2, page_numbers: [2, 3], section_heading: 'Results' };
+function answer() {
+  return { question: 'Accuracy?', answer_text: '90% [1].', citations: [{ citation_id: 1, chunk_id: 'c1', page_numbers: [2, 3], section_heading: 'Results', passage: structuredClone(passage), relevance_score: 0.9 }], invalid_citations: [], model: 'openai/gpt-oss-20b', is_insufficient_evidence: false, finish_reason: 'stop', retrieved_passages: [structuredClone(passage)] };
+}
+
+test('authoritative backend citation contract and multiple pages render and select evidence', () => {
+  const response = validateSynthesisResponse(answer(), 'Accuracy?');
+  let selected;
+  const chips = CitationChips({ citations: response.citations, activeCitationId: null, onSelect: id => { selected = id; } });
+  const markup = renderToStaticMarkup(chips);
+  assert.match(markup, /\[1\]/);
+  assert.match(markup, /Page 2, 3/);
+  assert.match(markup, /Results/);
+  chips.props.children[0].props.onClick();
+  assert.equal(selected, 'c1');
+});
+
+test('empty evidence refusal is valid', () => {
+  const response = { ...answer(), citations: [], retrieved_passages: [], answer_text: 'Insufficient evidence.', is_insufficient_evidence: true, finish_reason: 'no_evidence' };
+  assert.equal(validateSynthesisResponse(response, 'Accuracy?'), response);
+});
+
+test('malformed, incomplete and truncated API responses are rejected', () => {
+  for (const value of [null, {}, [], { ...answer(), finish_reason: 'length' }, { ...answer(), answer_text: '' }, { ...answer(), retrieved_passages: null }, { ...answer(), citations: null }, { ...answer(), invalid_citations: ['[9]'] }, { ...answer(), question: 'Old question' }, { ...answer(), finish_reason: null }]) {
+    assert.throws(() => validateSynthesisResponse(value, 'Accuracy?'));
+  }
+});
+
+test('unknown, duplicated and mismatched citation references fail validation', () => {
+  for (const mutate of [a => { a.citations[0].citation_id = 2; }, a => { a.citations.push(a.citations[0]); }, a => { a.citations[0].passage.document_id = 'other.pdf'; }, a => { a.citations[0].chunk_id = 'foreign'; }, a => { a.citations[0].page_numbers = [4]; }, a => { a.citations[0].passage.text = 'Unrelated'; }, a => { a.citations[0].passage.page_no = 4; }]) {
+    const value = answer(); mutate(value);
+    assert.throws(() => validateSynthesisResponse(value, 'Accuracy?'));
+  }
+});
+
+test('search responses must match the current document, query and count', () => {
+  const response = { document_id: 'doc_123', query: 'Accuracy?', query_intent: 'general', total_results: 1, results: [passage] };
+  assert.equal(validateSearchResponse(response, 'doc_123', 'Accuracy?'), response);
+  for (const value of [{ ...response, document_id: 'old' }, { ...response, query: 'old' }, { ...response, total_results: 2 }, { ...response, results: [passage, passage] }, { ...response, results: [{ ...passage, similarity_score: NaN }] }]) {
+    assert.throws(() => validateSearchResponse(value, 'doc_123', 'Accuracy?'));
+  }
+});
+
+test('new request clears previous synthesis, evidence, errors and active citation immediately', () => {
+  const old = { ...initialAnswerState, requestId: 1, synthesis: answer(), evidencePassages: [passage], activeCitationId: 'c1', error: 'old error', notice: 'old notice' };
+  const current = answerReducer(old, { type: 'begin', requestId: 2 });
+  assert.equal(current.isLoading, true);
+  assert.equal(current.synthesis, null);
+  assert.deepEqual(current.evidencePassages, []);
+  assert.equal(current.activeCitationId, null);
+  assert.equal(current.error, null);
+  assert.equal(current.notice, null);
+});
+
+test('failed request and evidence fallback cannot revive an old answer', () => {
+  let state = answerReducer({ ...initialAnswerState, synthesis: answer(), evidencePassages: [passage] }, { type: 'begin', requestId: 2 });
+  state = answerReducer(state, { type: 'update', requestId: 2, values: { error: 'Generation failed', isLoading: false } });
+  assert.equal(state.synthesis, null);
+  assert.deepEqual(state.evidencePassages, []);
+  state = answerReducer(state, { type: 'update', requestId: 2, values: { evidencePassages: [passage], notice: 'Evidence only' } });
+  assert.equal(state.synthesis, null);
+  assert.equal(state.evidencePassages.length, 1);
+});
+
+test('late success, error and finish events do not change the newer request', () => {
+  const state = answerReducer(initialAnswerState, { type: 'begin', requestId: 3 });
+  for (const values of [{ synthesis: answer(), evidencePassages: [passage] }, { error: 'old failure' }, { isLoading: false }]) {
+    assert.equal(answerReducer(state, { type: 'update', requestId: 2, values }), state);
+  }
+});

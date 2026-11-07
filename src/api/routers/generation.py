@@ -125,6 +125,7 @@ async def synthesize_answer(
             detail=f"Grounded synthesis failed: {exc}",
         )
 
+    generated_answer.validate_citations()
     return SynthesisResponse(
         question=generated_answer.question,
         answer_text=generated_answer.answer_text,

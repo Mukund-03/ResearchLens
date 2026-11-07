@@ -25,6 +25,7 @@ from docling_core.types.io import DocumentStream
 
 from src.extractor import build_parsed_document
 from src.models import ParseResult
+from src.validation import validate_extraction
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +176,7 @@ class DoclingParser(DocumentParser):
         try:
             stream = DocumentStream(name=filename, stream=io.BytesIO(raw_bytes))
             converter = self._get_converter()
-            conversion_res = converter.convert(stream)
+            conversion_res = converter.convert(stream, raises_on_error=False)
 
             duration = time.perf_counter() - start_time
 
@@ -196,9 +197,21 @@ class DoclingParser(DocumentParser):
                 ocr_enabled=self.do_ocr,
             )
 
-            # Check for empty content
-            if len(parsed_doc.elements) == 0:
-                logger.warning("No structured elements extracted from %s", filename)
+            expected_pages = getattr(conversion_res.input, "page_count", None)
+            try:
+                if type(expected_pages) is not int or expected_pages <= 0:
+                    raise ValueError("Source PDF page count could not be verified.")
+                validate_extraction(parsed_doc, expected_pages)
+            except ValueError as exc:
+                parsed_doc.metadata.errors.append(str(exc))
+                if parsed_doc.metadata.status == "success":
+                    parsed_doc.metadata.status = "failed_validation"
+                return ParseResult(
+                    success=False,
+                    document=parsed_doc,
+                    error_message=str(exc),
+                    error_details=f"Status: {conversion_res.status}; Errors: {parsed_doc.metadata.errors}",
+                )
 
             return ParseResult(
                 success=True,

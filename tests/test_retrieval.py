@@ -342,6 +342,7 @@ class TestSemanticRetrievalService(unittest.TestCase):
             cache_key=cache_key,
             chunks=[all_chunks[0]],
             vectors=[[0.1, 0.2]],
+            metadata=self.service._index_metadata(two_para_doc),
         )
 
         # Now run index_document: it must only call embed_documents for the SECOND chunk!

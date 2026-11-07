@@ -367,8 +367,8 @@ class TestJinaEmbeddingService(unittest.TestCase):
         mock_resp.json.return_value = {
             "model": "jina-embeddings-v5-text-small",
             "data": [
-                {"index": 0, "embedding": [0.1, 0.2, 0.3]},
-                {"index": 1, "embedding": [0.4, 0.5, 0.6]},
+                {"index": 0, "embedding": [0.1] * 1024},
+                {"index": 1, "embedding": [0.4] * 1024},
             ],
             "usage": {"total_tokens": 40},
         }
@@ -384,8 +384,8 @@ class TestJinaEmbeddingService(unittest.TestCase):
         vectors = service.embed_documents(texts)
 
         self.assertEqual(len(vectors), 2)
-        self.assertEqual(vectors[0], [0.1, 0.2, 0.3])
-        self.assertEqual(vectors[1], [0.4, 0.5, 0.6])
+        self.assertEqual(vectors[0], [0.1] * 1024)
+        self.assertEqual(vectors[1], [0.4] * 1024)
 
         self.mock_http.post.assert_called_once()
         call_args, call_kwargs = self.mock_http.post.call_args
@@ -408,7 +408,7 @@ class TestJinaEmbeddingService(unittest.TestCase):
         mock_resp.json.return_value = {
             "model": "jina-embeddings-v5-text-small",
             "data": [
-                {"index": 0, "embedding": [0.7, 0.8, 0.9]},
+                {"index": 0, "embedding": [0.7] * 1024},
             ],
             "usage": {"total_tokens": 15},
         }
@@ -421,7 +421,7 @@ class TestJinaEmbeddingService(unittest.TestCase):
         )
 
         vec = service.embed_query("What is the throughput?")
-        self.assertEqual(vec, [0.7, 0.8, 0.9])
+        self.assertEqual(vec, [0.7] * 1024)
 
         payload = self.mock_http.post.call_args[1]["json"]
         self.assertEqual(payload["task"], "retrieval.query")
@@ -429,7 +429,7 @@ class TestJinaEmbeddingService(unittest.TestCase):
 
         # Cached query should not trigger another HTTP post
         cached_vec = service.embed_query("What is the throughput?")
-        self.assertEqual(cached_vec, [0.7, 0.8, 0.9])
+        self.assertEqual(cached_vec, [0.7] * 1024)
         self.assertEqual(self.mock_http.post.call_count, 1)
 
     def test_authentication_error_handling(self) -> None:
@@ -464,7 +464,7 @@ class TestJinaEmbeddingService(unittest.TestCase):
         success_resp.status_code = 200
         success_resp.json.return_value = {
             "model": "jina-embeddings-v5-text-small",
-            "data": [{"index": 0, "embedding": [0.1, 0.2]}],
+            "data": [{"index": 0, "embedding": [0.1] * 1024}],
         }
 
         self.mock_http.post.side_effect = [rate_limit_resp, success_resp]
@@ -477,7 +477,7 @@ class TestJinaEmbeddingService(unittest.TestCase):
 
         vectors = service.embed_documents(["Passage."])
         self.assertEqual(len(vectors), 1)
-        self.assertEqual(vectors[0], [0.1, 0.2])
+        self.assertEqual(vectors[0], [0.1] * 1024)
         self.assertEqual(self.mock_http.post.call_count, 2)
 
     def test_jina_cache_key_isolation_from_voyage(self) -> None:

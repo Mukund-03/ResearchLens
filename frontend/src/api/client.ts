@@ -1,3 +1,4 @@
+import { validateSearchResponse, validateSynthesisResponse } from './responseValidation';
 /**
  * Centralized API client for ResearchLens backend.
  * Uses axios with configurable base URL and typed response models.
@@ -138,6 +139,8 @@ export interface RetrievalStatusResponse {
 }
 
 export interface RetrievedPassage {
+  document_id: string;
+  page_numbers: number[];
   chunk_id: string;
   text: string;
   score?: number;
@@ -146,8 +149,8 @@ export interface RetrievedPassage {
   cosine_similarity?: number;
   ranking_score?: number;
   rank?: number;
-  page_no?: number;
-  section_heading?: string;
+  page_no: number | null;
+  section_heading: string | null;
   element_id?: string;
 }
 
@@ -160,15 +163,12 @@ export interface SearchResponse {
 }
 
 export interface GroundedCitation {
-  citation_number: number;
+  citation_id: number;
   chunk_id: string;
-  page_number?: number;
-  section_heading?: string;
-  text_snippet: string;
-  cosine_similarity?: number;
-  relevance_score?: number;
-  is_valid: boolean;
-  validation_notes?: string;
+  page_numbers: number[];
+  section_heading: string | null;
+  passage: RetrievedPassage;
+  relevance_score: number;
 }
 
 export interface SynthesisResponse {
@@ -376,7 +376,7 @@ export async function searchEvidence(
     query,
     top_k: topK,
   });
-  return response.data;
+  return validateSearchResponse(response.data, documentId, query);
 }
 
 /**
@@ -395,7 +395,7 @@ export async function synthesizeAnswer(
     model,
     temperature,
   });
-  return response.data;
+  return validateSynthesisResponse(response.data, question);
 }
 
 /**

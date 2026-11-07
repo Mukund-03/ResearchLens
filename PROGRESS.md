@@ -1,9 +1,17 @@
 # ResearchLens Development Progress
 
 ## 1. Current Development Stage
-**Stage**: Phase 4 — Dedicated Admin API Usage Dashboard & Groq Prompt Caching Telemetry (Completed & Verified)
+**Stage**: RAG Guardrails Phase 1 — Deterministic Correctness & Reliability (Completed & Verified, 2026-11-08)
 
 ## 2. Completed Work
+- [x] **RAG Guardrails Phase 1 — Deterministic Correctness & Reliability**:
+  - Extraction accepts complete usable Docling output with source-page coverage/provenance checks; empty/partial/unusable results cannot silently become ready. Sparse equations, real tables, and image-heavy pages with usable content remain valid. Rejected results retain diagnostics.
+  - Jina response validation enforces configured dimensions, finite numeric entries, exact count, and unique/ranged integer indices. Invalid responses never enter query cache or persisted indexes; oversized inputs fail without splitting logical vector mappings.
+  - Full and partial vector caches now use validated format `2.0`, explicit ordered mappings, configuration identity, SHA-256 corruption checks, and atomic persistence with propagated errors. Current-document chunk/provenance comparison governs readiness and partial resumption. Cache-key version `v4_validated_index` invalidates older indexes; explicit reindexing rebuilds them.
+  - Generation rejects malformed/empty/truncated/incomplete Groq responses and invalid citations with HTTP 502. Citation IDs and document/chunk/page/section provenance are validated against current evidence. This phase does not verify semantic claim support. Existing prompts, ranking, models, and fresh retrieval per question remain intact.
+  - Frontend citation fields match the backend contract; all cited pages render. Runtime response validation and request-state resets prevent malformed responses or old answers/evidence being displayed as current results. Previous document sessions ignore late responses.
+  - No new dependencies, services, models, schema migrations, or LLM calls. Architecture/acceptance decisions documented in `ARCHITECTURE.md` and `DECISIONS.md`.
+  - Verification: **214 Python tests passed, zero failures/errors/skips**, using unittest discovery with external socket connections disabled and loopback permitted for FastAPI's in-process test infrastructure. The original real Docling PDF conversion test passed using installed local model assets. **8 frontend Node tests passed**; **frontend TypeScript/Vite production build passed**. Windows sandbox worker/temp-directory restrictions required verification outside the sandbox; no live Jina/Groq experiments, installs, or test deletions were used.
 - [x] **Phase 4 Dedicated Admin API Usage Dashboard & Groq Prompt Caching Telemetry**:
   - **Zero-PII Backend Telemetry Store (`src/usage.py`)**:
     - Created normalized `UsageRecord` dataclass matching a future relational (PostgreSQL) schema: `id`, `timestamp`, `model`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cached_tokens`, `latency_ms`, `success`, `error_type`, `cost_estimate_usd`.
