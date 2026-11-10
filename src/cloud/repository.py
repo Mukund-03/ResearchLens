@@ -202,7 +202,10 @@ class CloudState:
 
     def list_documents(self) -> list[dict]:
         with self.db.transaction(self.user.user_id) as conn:
-            return conn.execute('select id,original_filename,ingestion_status,created_at from researchlens.documents order by created_at desc').fetchall()
+            return conn.execute(
+                'select id,original_filename,ingestion_status,progress_stage,progress_stage_name,progress_value,last_error,created_at '
+                'from researchlens.documents order by created_at desc'
+            ).fetchall()
 
     def delete_document(self,document_id: str) -> None:
         if not self.row(document_id): raise HTTPException(404,'Document unavailable')

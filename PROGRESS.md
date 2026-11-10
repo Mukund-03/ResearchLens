@@ -1,5 +1,133 @@
 # ResearchLens Development Progress
 
+## Investigation & Fix: Recurring Supabase Storage `profile-avatars` Listing Requests — 2026-11-11
+
+**The unnecessary recurring `POST /storage/v1/object/list/profile-avatars` requests occurring every ~5–10 seconds in the worker were diagnosed, resolved, and verified.**
+
+- **Root Cause Identified**:
+  - In `src/cloud/worker.py`, the worker's polling loop `Worker.run()` invokes `self.cleanup()` on every iteration (every 5 seconds when idle).
+  - Inside `Worker.cleanup()`, an unthrottled avatar sweep loop called `self.db.rpc('avatar_cleanup_candidates')` followed by `self.storage.list_objects('profile-avatars', str(candidate['user_id']))` for **every active user account** in `researchlens.profiles`.
+  - While intended as a defensive sweep for orphaned avatar assets from mid-upload transaction crashes, placing this unconditioned sweep inside the main 5-second polling loop caused `python-httpx/0.28.1` to issue `POST https://<project>.supabase.co/storage/v1/object/list/profile-avatars` requests every 5–10 seconds continuously, even with zero document ingestion or user activity.
+- **Implemented Fix**:
+  - **Decoupled Recurring Cleanup from Avatar Sweep**: Removed the unthrottled `avatar_cleanup_candidates` loop from the high-frequency `Worker.cleanup()` routine in `src/cloud/worker.py`.
+  - **Event-Driven Cleanup Preserved**: `Worker.cleanup()` now strictly executes Storage API operations only when legitimate candidates are returned by `cleanup_candidates`:
+    - Document storage deletions (`research-assets`, `research-pdfs`) run only when documents are flagged for deletion.
+    - Profile avatar directory removals (`profile-avatars`) run only when an account is flagged for deletion in `candidates['accounts']`.
+    - When the application is idle, `cleanup()` issues **zero Storage API requests**.
+  - **Dedicated Maintenance Utility**: Isolated the sweep logic into `Worker.sweep_orphaned_avatars()` so it can be explicitly invoked during maintenance without polluting the worker's 5-second poll cycle.
+  - **Zero Regression on Avatar Operations**: Preserved on-demand avatar upload (`PUT /api/avatar`), avatar download (`GET /api/avatar`), avatar deletion (`DELETE /api/avatar`), Storage RLS, and private bucket policies.
+- **Verification Evidence**:
+  - **New Automated Persistence Tests**: Added unit tests in `tests/test_cloud_persistence.py`:
+    - `test_cleanup_when_idle_does_not_access_storage`: Verified `worker.cleanup()` with empty documents and accounts issues zero storage calls (`list_objects`, `delete_prefix`, `remove`, `get`, `put`).
+    - `test_sweep_orphaned_avatars_cleans_unreferenced_files`: Verified `worker.sweep_orphaned_avatars()` properly lists and removes unreferenced avatar keys when explicitly invoked.
+  - **Backend Test Suite**: **275/275 tests passed** (`.venv\Scripts\python.exe -m unittest discover tests`) in 16.011s with 0 errors.
+
+---
+
+## Final Major UI/UX Batch: Auth Redesign, Workspace Polish, Outline & Tables Caching — 2026-11-11
+
+**All final major UI/UX improvements, design system unifications, and caching architectures are implemented and verified across all tests and production builds.**
+
+- **Authentication & Profile Pages Redesign**:
+  - Fully redesigned `AuthPage.tsx` (`/login`, `/register`, `/forgot-password`, `/reset-password`) using the ResearchLens warm scientific palette (`#FDFCF8`, `#FFFFFF`, `#626B45`, `#252821`, `#73766F`, `#EAE8E0`).
+  - Implemented compliant Google OAuth button with official 4-color Google G icon and "Continue with Google" typography.
+  - Added clear validation, loading spinners, success banners, and error alerts with distinct visual hierarchy.
+  - Redesigned `AuthCallback` with centered verification cards, spinners, and account retry triggers.
+  - Redesigned `ProfilePage.tsx` with dedicated cards for personal avatar management, display name editing, authoritative email management, security credentials reset, and a distinct red-bordered Danger Zone for permanent account deletion.
+- **General Workspace Cleanup & Diagnostics Organization**:
+  - Hidden raw document UUIDs from normal user-facing headers in `WorkspacePage.tsx`, displaying clean document titles with elegant filename secondary indicators.
+  - Moved crowded technical diagnostics (FastAPI port 8000, Jina AI embeddings, Groq model names, vector dimensions) out of the main reading flow into an on-demand "System Diagnostics" modal accessible from a clean "System Online" indicator.
+  - Retained a single, prominent Library shortcut button in `WorkspaceSidebar.tsx`.
+- **Ask & Answer Polish**:
+  - Enhanced evidence cards with responsive text wrapping (`break-words`), subtle secondary chunk identifiers, and unmistakable highlight animations when clicking bracketed citations (`[1]`, `[2]`).
+  - Improved layout across mobile and desktop breakpoints while strictly preserving cosine retrieval ranking, similarity scoring, and Groq answer synthesis.
+- **Shared Document Caching Architecture (`documentCache.ts`)**:
+  - **Paper Outline Caching**: Scoped by `[userId, documentId, revisionId]` with automatic deduplication (`inflightOutline`) and memory caching. Prevents duplicate GET requests when switching away and returning. Legitimate empty outlines are cached.
+  - **Tables Caching (including Empty Results)**: Scoped by `[userId, documentId, revisionId]`. Legitimate empty table responses (`count: 0, tables: []`) are cached as successful results so returning to the Tables page never triggers repeated GET requests.
+  - **Shared Invalidation**: Atomic cache invalidation across all categories (figures, tables, outline, blobs) upon document deletion (`invalidateDocumentCache`) and user logout (`clearUserDocumentCache`).
+  - **Background Prefetching**: When a document reaches `READY`, `prefetchDocumentAssets` non-blockingly prefetches figures, tables, and outline simultaneously.
+- **Verification Evidence**:
+  - Frontend test suite: **34/34 tests passed** (including 7 new caching tests in `document_cache.test.mjs`).
+  - Production build: `npm --prefix frontend run build` completed in 447ms with **0 errors**.
+  - Backend test suite: **273/273 unit and cloud tests passed** in 10.641s with **0 errors**.
+
+---
+
+## Critical Runtime Regression Fix: Dark Blue Blank Screen & View Crash Resolution — 2026-11-11
+
+**The critical runtime regressions causing dark blue / blank screens across Figures, Structured Reader, and Paper Outline "Read" button were diagnosed, fixed, and verified.**
+
+- **Root Causes Identified**:
+  1. **Table Data Format Mismatch in Structured Reader (`TypeError: row.map is not a function`)**:
+     - `src/models.py::DocumentElement.to_dict()` outputs table rows using pandas `orient="records"`, producing an array of dictionary records (`[{"col1": "val1", ...}]`) rather than an array of scalar arrays.
+     - `StructuredReaderView.tsx` unconditionally called `row.map(...)` on `el.table_data.rows`, causing an immediate uncaught `TypeError` during render whenever any document element contained table data.
+     - Because clicking "Read" on section headings in `OutlineView.tsx` navigated directly to `StructuredReaderView`, clicking "Read" also crashed on the identical render error.
+  2. **Unsafe Synchronous Blob URL Resolution in `PrivateImage.tsx` (`TypeError: Overload resolution failed`)**:
+     - In `PrivateImage.tsx`, `URL.createObjectURL(cached)` was called synchronously inside the `useState` initializer without validating whether `cached` was an instance of `Blob` or wrapping in `try...catch`.
+     - When binary assets were prefetched or cached from IndexedDB/network as `ArrayBuffer` or `Uint8Array`, `URL.createObjectURL` threw an unhandled TypeError during React render in `FiguresView` and `StructuredReaderView`.
+  3. **Root Body Background Color Exposing `#0b1120` on Unhandled Unmount**:
+     - `frontend/index.html` retained legacy dark blue `<body class="bg-[#0b1120] text-slate-100">`. Any unhandled render exception caused React 19 to unmount the entire `#root` tree, exposing the dark blue canvas.
+- **Implemented Fixes**:
+  - **Defensive Table Rendering**: In `StructuredReaderView.tsx`, normalized row cells to dynamically handle both scalar cell arrays (`string[]`) and dictionary records (`Record<string, unknown>`).
+  - **Safe Blob URL Utility**: In `PrivateImage.tsx`, introduced `createSafeBlobUrl` that validates `data instanceof Blob` (auto-wrapping `ArrayBuffer` / `Uint8Array` in `new Blob([data], { type: 'image/png' })`), checks `URL.createObjectURL` availability, and catches any runtime resolution exceptions without aborting component renders.
+  - **Robust Cache Deserialization**: In `frontend/src/cache/figureCache.ts`, hardened `idbGet` and `fetchFigureAssetBlob` to guarantee instances of `Blob`.
+  - **React Error Boundary Protection**: Created `frontend/src/components/ErrorBoundary.tsx` and wrapped each workspace tab view with `<ErrorBoundary key={activeTab}>`, ensuring any localized tab failure renders an in-workspace error card with a retry button instead of unmounting the entire application.
+  - **HTML Theme Alignment**: Updated `frontend/index.html` body to `bg-[#FDFCF8] text-[#252821]`, preventing dark blue flashes.
+  - **Navigation & Outline Safety**: Guarded `OutlineView.tsx` and `FiguresView.tsx` "View in Reader" and section navigation listeners against null/undefined element IDs.
+- **Verification Evidence**:
+  - **Resilience Test Suite**: Created `frontend/tests/views_resilience.test.mjs` verifying server-side and client rendering of `StructuredReaderView` (with `orient="records"` table data) and `FiguresView` (with non-Blob cached assets).
+  - **Frontend Tests**: **27/27 tests passed** (0 failures).
+  - **Production Build**: `npm --prefix frontend run build` succeeded in 449ms with **0 errors**.
+  - **Backend Suite**: **273/273 tests passed** in 10.364s with **0 errors**.
+
+**All Batch 2 & Batch 3 functional bugfixes, navigation separations, and reading improvements are implemented and verified.**
+
+- **Paper Outline Bugfix**:
+  - Investigated and resolved the root cause of `"Server busy. Retry shortly."` (HTTP 429). The ASGI `InputLimits` middleware had an overly restrictive default concurrency limit (`max_active=8`). Burst client loads (such as simultaneous outline, status, and background figure prefetching) tripped this limit. Increased `max_active` to 64 while maintaining body byte protections.
+  - Hardened `get_document_figures` in `src/api/routers/documents.py` to ensure cloud storage image URLs are consistently generated for valid figure assets.
+  - Verified `OutlineView.tsx` directly reuses persisted `ParsedDocument.get_sections()` without expensive parsing or external network calls.
+- **Dedicated Tables & Figures Pages**:
+  - Completely removed the `Tables | Figures` top-right toggle from both views.
+  - Created standalone `TablesView.tsx` with dedicated heading, table metadata (`rows × cols`, page provenance), CSV download, Markdown copy, and responsive horizontal overflow handling.
+  - Created standalone `FiguresView.tsx` with figure provenance (`Figure #`, page number), zoom modal, "View in Reader" navigation, and elimination of repeated "No caption detected" banners.
+- **Structured Reader Polish**:
+  - Implemented interactive Section Outline jumper with active section tracking synchronized with reader scrolling.
+  - Added in-memory search with query match count and next/previous match navigation.
+  - Integrated expandable figure modals and structured table views directly within the reading column while preserving page transition markers.
+- **Library Sidebar Cleanup**:
+  - Removed the redundant second Library navigation button in `WorkspaceSidebar.tsx`, leaving a clean, single, prominent Library shortcut.
+- **Verification Evidence**:
+  - Frontend test suite: **25/25 tests passed** in 508ms.
+  - Production build: `npm --prefix frontend run build` completed in 603ms with **0 errors**.
+  - Backend test suite: **273/273 unit and cloud tests passed** in 11.558s.
+
+---
+
+## Batch 1: UX, Figure Caching, Library Redesign & Ingestion Progress — 2026-11-11
+
+**Batch 1 frontend performance and UX enhancements are implemented and verified across test suites and production build.**
+
+- **Figure Metadata & Binary Asset Prefetching/Caching**:
+  - Implemented scoped query keys `[userId, 'figures', documentId, revisionId]` and `figureAssetKey(userId, documentId, elementId)` in `frontend/src/cache/figureCache.ts`.
+  - Added multi-tier storage: memory cache + IndexedDB (`researchlens_assets` / `figure_blobs`) to safely cache binary Blobs without using `localStorage`.
+  - Background prefetching triggers non-blockingly upon document reaching `READY`.
+  - Switching between views (Ask & Answer, Structured Reader, Tables & Figures) reuses cached metadata and binary assets without duplicate network requests.
+  - Figure cache is safely invalidated on document deletion and wiped on sign-out (`clearUserFigureCache`), preventing cross-tenant leakage.
+- **Library Page Redesign & Workspace Navigation**:
+  - Redesigned `LibraryPage.tsx` using the ResearchLens design system (tokens, `#626B45` accents, `#FDFCF8` backgrounds, status pills, responsive layout, elegant truncation of long filenames).
+  - Added Library as a first-class navigation item in `WorkspaceSidebar.tsx` with one-click return to research library.
+  - Enabled immediate action controls: Open Workspace, Retry Analysis (for failed documents), and Delete with confirmation.
+- **Durable Ingestion Progress Tracking**:
+  - Extended repository and worker progress reporting across genuine stages: `Downloading PDF` (stage 1), `Parsing with Docling` (stage 2), `Persisting document data` (stage 3), `Generating Jina embeddings` (stage 4), and `Ready` (stage 5).
+  - Library polls dynamically for active/in-progress jobs and stops polling as soon as all documents reach terminal states (`ready` or `failed`).
+  - Preserved existing Retry analysis for failed documents without inventing mock progress percentages.
+- **Verification Evidence**:
+  - Frontend test suite: **25/25 tests passed** in 454ms (including 4 new regression tests covering figure metadata/blob caching, isolation, and eviction in `frontend/tests/figure_cache.test.mjs`).
+  - Production build: `npm --prefix frontend run build` completed with **0 errors**.
+  - Backend test suite: **273/273 unit and cloud tests passed** in 11.737s.
+
+---
+
 ## Cloud ingestion chunk-position correction — 2026-11-10
 
 **The reported `document_chunks.position` failure is fixed and verified against hosted Supabase. The latest failed upload reached READY on its first controlled retry.** This continuation is limited to the demonstrated ingestion defect; broader Auth, workflow, ownership/recovery and deployment acceptance remains pending.

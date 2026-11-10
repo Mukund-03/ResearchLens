@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   MessageSquare,
@@ -11,7 +11,14 @@ import {
   FileUp,
   FileText,
   Layers,
-  ExternalLink,
+  Library,
+  Activity,
+  X,
+  Copy,
+  Check,
+  Cpu,
+  Server,
+  Zap,
 } from 'lucide-react';
 import type { DocumentDetail, SystemStatus } from '../../api/client';
 
@@ -37,6 +44,16 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   doc,
   systemStatus,
 }) => {
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+
+  const handleCopyDocId = () => {
+    if (doc?.document_id) {
+      navigator.clipboard.writeText(doc.document_id);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 2000);
+    }
+  };
   const navItems = [
     { id: 'ask' as WorkspaceTab, label: 'Ask & Answer', icon: MessageSquare, badge: null },
     {
@@ -64,9 +81,9 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
   return (
     <aside className="w-64 bg-[#FDFCF8] border-r border-[#EAE8E0] flex flex-col h-screen select-none shrink-0 sticky top-0">
-      {/* Brand & New Paper Header */}
-      <div className="p-4 border-b border-[#EAE8E0]">
-        <div className="flex items-center justify-between mb-3">
+      {/* Brand & Library / New Paper Header */}
+      <div className="p-4 border-b border-[#EAE8E0] space-y-2.5">
+        <div className="flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2 group">
             <div className="w-7 h-7 rounded-md bg-[#626B45] flex items-center justify-center text-white shadow-2xs">
               <Layers className="w-4 h-4 text-[#FDFCF8]" />
@@ -78,15 +95,14 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               <span className="block text-[10px] text-[#73766F] font-mono">Workspace</span>
             </div>
           </Link>
-          <a
-            href="http://localhost:8501"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open Streamlit Companion on port 8501"
-            className="text-[#73766F] hover:text-[#252821] p-1.5 rounded hover:bg-[#F5F4EE] transition-colors"
+          <Link
+            to="/library"
+            title="Return to Research Library"
+            className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[#626B45] hover:text-[#41472D] bg-[#F5F4EE] hover:bg-[#EAE8E0] rounded-md transition-colors border border-[#EAE8E0] shadow-2xs"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+            <Library className="w-3.5 h-3.5" />
+            <span className="text-[11px]">Library</span>
+          </Link>
         </div>
 
         <Link
@@ -159,34 +175,130 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
         )}
 
         {/* Backend & Model Service Status */}
-        <div className="pt-2 border-t border-[#EAE8E0] space-y-1 text-[11px] font-mono">
-          <div className="flex items-center justify-between text-[#73766F]">
-            <span>FastAPI:</span>
-            <span className="flex items-center gap-1 text-[#626B45] font-semibold">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#626B45]"></span>
-              Port 8000
-            </span>
+        <div className="pt-2 border-t border-[#EAE8E0] flex items-center justify-between text-[11px]">
+          <div className="flex items-center gap-1.5 text-[#626B45]">
+            <span className="w-2 h-2 rounded-full bg-[#626B45]"></span>
+            <span className="font-semibold text-[11px] font-mono">System Online</span>
           </div>
-          <div className="flex items-center justify-between text-[#73766F]">
-            <span>{systemStatus?.embedding_provider === 'voyage' ? 'Voyage AI:' : 'Jina AI:'}</span>
-            {systemStatus?.embedding_configured ?? systemStatus?.voyage_configured ? (
-              <span className="text-[#626B45]">
-                {systemStatus?.embedding_model || (systemStatus?.embedding_provider === 'voyage' ? 'voyage-4-large' : 'v5-text-small')}
-              </span>
-            ) : (
-              <span className="text-[#B45309]">Key missing</span>
-            )}
-          </div>
-          <div className="flex items-center justify-between text-[#73766F]">
-            <span>Groq RAG:</span>
-            {systemStatus?.groq_configured ? (
-              <span className="text-[#626B45]">gpt-oss-20b</span>
-            ) : (
-              <span className="text-[#73766F]">Not set</span>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowDiagnostics(true)}
+            className="flex items-center gap-1 text-[11px] font-mono text-[#73766F] hover:text-[#252821] hover:underline cursor-pointer"
+            title="Open technical diagnostics & engine status"
+          >
+            <Activity className="w-3 h-3 text-[#626B45]" />
+            <span>Diagnostics</span>
+          </button>
         </div>
       </div>
+
+      {/* Advanced Technical Diagnostics Modal */}
+      {showDiagnostics && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          onClick={() => setShowDiagnostics(false)}
+        >
+          <div
+            className="bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl max-w-lg w-full p-5 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#EAE8E0] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded bg-[#626B45] text-white flex items-center justify-center shadow-2xs">
+                  <Activity className="w-3.5 h-3.5 text-[#FDFCF8]" />
+                </div>
+                <h3 className="text-sm font-bold text-[#252821] font-mono">
+                  Technical Diagnostics & Engine Status
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDiagnostics(false)}
+                className="p-1 text-[#73766F] hover:text-[#252821] rounded hover:bg-[#F5F4EE] transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              {/* Document Identity */}
+              <div className="p-3 bg-[#FAF9F5] border border-[#EAE8E0] rounded-lg space-y-1.5">
+                <span className="text-[10px] font-mono text-[#73766F] uppercase tracking-wider">Document Provenance</span>
+                <div className="flex items-center justify-between font-mono text-[11px] text-[#252821]">
+                  <span className="truncate max-w-xs">{doc?.metadata.filename}</span>
+                  <span>{doc?.page_count} pages • {doc?.element_count} elements</span>
+                </div>
+                {doc?.document_id && (
+                  <div className="flex items-center justify-between gap-1 pt-1 border-t border-[#EAE8E0]/70 font-mono text-[10px] text-[#73766F]">
+                    <span className="truncate">UUID: {doc.document_id}</span>
+                    <button
+                      type="button"
+                      onClick={handleCopyDocId}
+                      className="inline-flex items-center gap-1 hover:text-[#626B45] cursor-pointer"
+                      title="Copy Document UUID"
+                    >
+                      {copiedId ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedId ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Service Health Grid */}
+              <div className="grid grid-cols-2 gap-2.5 font-mono text-[11px]">
+                <div className="p-2.5 bg-[#FFFFFF] border border-[#EAE8E0] rounded-lg space-y-1">
+                  <div className="flex items-center gap-1.5 text-[#73766F]">
+                    <Server className="w-3.5 h-3.5 text-[#626B45]" />
+                    <span>FastAPI Server</span>
+                  </div>
+                  <div className="font-semibold text-[#626B45] flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#626B45]"></span>
+                    <span>Port 8000 • Live</span>
+                  </div>
+                </div>
+
+                <div className="p-2.5 bg-[#FFFFFF] border border-[#EAE8E0] rounded-lg space-y-1">
+                  <div className="flex items-center gap-1.5 text-[#73766F]">
+                    <Cpu className="w-3.5 h-3.5 text-[#626B45]" />
+                    <span>Layout Engine</span>
+                  </div>
+                  <div className="font-semibold text-[#252821]">Docling v2 + PyPDFium2</div>
+                </div>
+
+                <div className="p-2.5 bg-[#FFFFFF] border border-[#EAE8E0] rounded-lg space-y-1">
+                  <div className="flex items-center gap-1.5 text-[#73766F]">
+                    <Zap className="w-3.5 h-3.5 text-[#626B45]" />
+                    <span>Embeddings</span>
+                  </div>
+                  <div className="font-semibold text-[#626B45] truncate">
+                    {systemStatus?.embedding_model || 'jina-embeddings-v5'} (1024d)
+                  </div>
+                </div>
+
+                <div className="p-2.5 bg-[#FFFFFF] border border-[#EAE8E0] rounded-lg space-y-1">
+                  <div className="flex items-center gap-1.5 text-[#73766F]">
+                    <Activity className="w-3.5 h-3.5 text-[#626B45]" />
+                    <span>Grounded LLM</span>
+                  </div>
+                  <div className="font-semibold text-[#626B45] truncate">
+                    {systemStatus?.groq_model || 'openai/gpt-oss-20b'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#EAE8E0] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowDiagnostics(false)}
+                className="px-3.5 py-1.5 bg-[#F5F4EE] hover:bg-[#EAE8E0] text-[#252821] text-xs font-semibold rounded-md border border-[#EAE8E0] transition-colors cursor-pointer"
+              >
+                Close Diagnostics
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 };

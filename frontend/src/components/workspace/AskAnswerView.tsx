@@ -54,9 +54,21 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
   const scrollToEvidence = (chunkId: string) => {
     dispatch({ type: 'update', requestId: requestSequence.current, values: { activeCitationId: chunkId } });
     setTimeout(() => {
-      const el = document.getElementById(`evidence-${chunkId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      try {
+        const el = document.getElementById(`evidence-${chunkId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('ring-2', 'ring-[#626B45]', 'bg-[#E9DFC0]/70');
+          setTimeout(() => {
+            try {
+              el.classList.remove('bg-[#E9DFC0]/70');
+            } catch {
+              // ignore
+            }
+          }, 1800);
+        }
+      } catch {
+        // ignore scroll error
       }
     }, 50);
   };
@@ -272,17 +284,21 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-[#252821] text-xs leading-relaxed whitespace-pre-wrap font-sans">
+                    <p className="text-[#252821] text-xs leading-relaxed whitespace-pre-wrap font-sans break-words">
                       {passage.text}
                     </p>
 
-                    <div className="mt-2 pt-1.5 border-t border-[#EAE8E0]/70 flex items-center justify-between text-[10px] text-[#73766F] font-mono">
-                      <div className="flex items-center gap-1">
-                        <Hash className="w-3 h-3 text-[#73766F]" />
-                        <span className="truncate max-w-[180px]">{passage.chunk_id}</span>
+                    <div className="mt-2.5 pt-2 border-t border-[#EAE8E0]/70 flex items-center justify-between text-[10px] text-[#73766F] font-mono">
+                      <div className="flex items-center gap-1 text-[#73766F]/80" title={`Chunk ID: ${passage.chunk_id}`}>
+                        <Hash className="w-3 h-3 text-[#73766F]/60" />
+                        <span className="truncate max-w-[140px]">{passage.chunk_id}</span>
                       </div>
-                      {isSelected && (
-                        <span className="text-[#626B45] font-semibold">Active Citation</span>
+                      {isSelected ? (
+                        <span className="px-1.5 py-0.5 rounded bg-[#626B45] text-white font-semibold text-[10px]">
+                          Active Citation
+                        </span>
+                      ) : (
+                        <span className="text-[#73766F]/60 text-[10px]">Click to inspect</span>
                       )}
                     </div>
                   </div>

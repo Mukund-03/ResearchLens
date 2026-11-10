@@ -1,4 +1,20 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  User,
+  Mail,
+  Shield,
+  KeyRound,
+  Trash2,
+  Camera,
+  CheckCircle2,
+  AlertCircle,
+  Library,
+  Save,
+  Send,
+  Copy,
+  Check,
+} from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { useAuth } from '../auth/AuthProvider';
 import { supabase } from '../auth/supabase';
@@ -7,54 +23,393 @@ import { PrivateImage } from '../components/PrivateImage';
 import { authCallbackUrl } from '../auth/navigation';
 
 export function ProfilePage() {
-  const {account, refresh} = useAuth();
+  const { account, refresh } = useAuth();
   const [name, setName] = useState(account?.profile.display_name || '');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [isSuccess, setIsSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
-  const run = async (action: () => Promise<unknown>) => {
-    setBusy(true); setMessage('');
-    try { await action(); await refresh(); setMessage('Settings updated.'); }
-    catch (e) { setMessage(e instanceof Error ? e.message : 'Update failed'); }
-    finally {setBusy(false);}
+  const [copiedId, setCopiedId] = useState(false);
+
+  const run = async (action: () => Promise<unknown>, successMsg = 'Settings updated successfully.') => {
+    setBusy(true);
+    setMessage('');
+    setIsSuccess(false);
+    try {
+      await action();
+      await refresh();
+      setIsSuccess(true);
+      setMessage(successMsg);
+    } catch (e) {
+      setIsSuccess(false);
+      setMessage(e instanceof Error ? e.message : 'Action failed. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
-  return <><Navbar/><main className="max-w-xl mx-auto p-8 space-y-6">
-    <h1 className="text-2xl font-semibold">Profile and account</h1>
-    {account?.avatar_url && (account.profile.avatar_path
-      ? <PrivateImage src="/api/me/avatar" alt="Your profile picture" className="h-20 w-20 rounded-full"/>
-      : <img src={account.avatar_url} referrerPolicy="no-referrer" alt="Google profile" className="h-20 w-20 rounded-full"/>)}
-    <form onSubmit={e=>{e.preventDefault(); void run(()=>apiClient.patch('/api/me', {display_name:name}));}} className="space-y-2">
-      <label className="block">Display name<input className="block border p-2 rounded" maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></label><button disabled={busy}>Save profile</button>
-    </form>
-    <label className="block">Upload a profile picture (PNG, JPEG or WebP, up to 2 MB)<input disabled={busy} type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{
-      const file=e.target.files?.[0]; if (!file) return;
-      if (file.size>2_000_000) {setMessage('Choose a picture smaller than 2 MB.'); return;}
-      void run(async()=>{const form=new FormData(); form.append('file',file); await apiClient.put('/api/me/avatar',form);});
-    }}/></label>
-    {account?.profile.avatar_path && <button disabled={busy} onClick={()=>void run(()=>apiClient.delete('/api/me/avatar'))}>Remove custom picture</button>}
-    <p>Current email: {account?.email}</p>
-    <form className="space-y-2" onSubmit={async e=>{
-      e.preventDefault(); setBusy(true);
-      try {
-        if (!supabase) throw new Error('Auth not configured');
-        const {error}=await supabase.auth.updateUser({email}, {emailRedirectTo:authCallbackUrl(window.location.origin, '/profile', window.sessionStorage)});
-        if (error) throw error;
-        setMessage('Follow the verification emails sent by Supabase. Your current email remains authoritative until verification finishes.');
-      } catch(error) {setMessage(error instanceof Error ? error.message : 'Email change failed');}
-      finally {setBusy(false);}
-    }}>
-      <label className="block">New email<input type="email" required className="block border p-2 rounded" value={email} onChange={e=>setEmail(e.target.value)}/></label><button disabled={busy}>Request verified email change</button>
-    </form>
-    <button disabled={busy} onClick={async()=>{
-      if (!account || !supabase) return;
-      const {error}=await supabase.auth.resetPasswordForEmail(account.email,{redirectTo:window.location.origin+'/reset-password'});
-      setMessage(error?.message || 'Check your email for a password reset link.');
-    }}>Send password reset email</button>
-    <hr/><p>Account deletion permanently removes your private papers, extracted content, evaluations and profile.</p>
-    <button disabled={busy} className="text-red-700" onClick={()=>{
-      if (window.confirm('Permanently delete your ResearchLens account and all papers?')) void run(async()=>{
-        await apiClient.delete('/api/me'); await supabase?.auth.signOut(); window.location.assign('/');
-      });
-    }}>Delete account</button><p role="status">{message}</p>
-  </main></>;
+
+  const handleCopyUserId = () => {
+    if (account?.user_id) {
+      navigator.clipboard.writeText(account.user_id);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 2000);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FDFCF8] text-[#252821] flex flex-col font-sans">
+      <Navbar />
+
+      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-8 space-y-6">
+        {/* Top Header & Breadcrumb */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#EAE8E0] pb-5">
+          <div className="space-y-1">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#252821]">
+              Account & Profile Settings
+            </h1>
+            <p className="text-xs text-[#73766F]">
+              Manage your personal researcher identity, security credentials, and preferences.
+            </p>
+          </div>
+
+          <Link
+            to="/library"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-[#F5F4EE] text-[#252821] border border-[#EAE8E0] text-xs font-semibold shadow-2xs transition-all"
+          >
+            <Library className="w-3.5 h-3.5 text-[#626B45]" />
+            <span>Return to Library</span>
+          </Link>
+        </div>
+
+        {/* Global Feedback Alert */}
+        {message && (
+          <div
+            role="status"
+            className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 shadow-2xs ${
+              isSuccess
+                ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
+                : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+            }`}
+          >
+            {isSuccess ? (
+              <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
+            )}
+            <div className="flex-1 leading-relaxed">{message}</div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Left Column: Avatar & Account Metadata Card */}
+          <div className="md:col-span-1 space-y-6">
+            <div className="bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl p-5 shadow-2xs space-y-5 text-center">
+              {/* Avatar Preview */}
+              <div className="relative inline-block mx-auto">
+                {account?.avatar_url ? (
+                  account.profile.avatar_path ? (
+                    <PrivateImage
+                      src="/api/me/avatar"
+                      alt="Your profile picture"
+                      className="h-24 w-24 rounded-full object-cover border-2 border-[#626B45]/30 shadow-xs"
+                    />
+                  ) : (
+                    <img
+                      src={account.avatar_url}
+                      referrerPolicy="no-referrer"
+                      alt="Google profile"
+                      className="h-24 w-24 rounded-full object-cover border-2 border-[#626B45]/30 shadow-xs"
+                    />
+                  )
+                ) : (
+                  <div className="h-24 w-24 rounded-full bg-[#F5F4EE] border-2 border-[#EAE8E0] flex items-center justify-center text-[#626B45] shadow-xs">
+                    <User className="h-10 w-10 text-[#626B45]" />
+                  </div>
+                )}
+              </div>
+
+              {/* Name & Role Badges */}
+              <div className="space-y-1.5">
+                <h3 className="text-sm font-bold text-[#252821]">
+                  {account?.profile.display_name || account?.email?.split('@')[0] || 'Researcher'}
+                </h3>
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#F5F4EE] text-[#626B45] border border-[#EAE8E0]">
+                    {account?.profile.role || 'USER'}
+                  </span>
+                  {account?.email_verified && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#ECFDF5] text-emerald-800 border border-emerald-200">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      Verified
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Upload New Avatar */}
+              <div className="pt-2 border-t border-[#EAE8E0] space-y-2">
+                <label className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-[#EAE8E0] bg-[#FDFCF8] hover:bg-[#F5F4EE] text-xs font-semibold text-[#252821] transition-all cursor-pointer">
+                  <Camera className="w-3.5 h-3.5 text-[#626B45]" />
+                  <span>Upload Picture</span>
+                  <input
+                    disabled={busy}
+                    type="file"
+                    className="hidden"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 2_000_000) {
+                        setIsSuccess(false);
+                        setMessage('Please choose an image file smaller than 2 MB.');
+                        return;
+                      }
+                      void run(async () => {
+                        const form = new FormData();
+                        form.append('file', file);
+                        await apiClient.put('/api/me/avatar', form);
+                      }, 'Profile picture updated.');
+                    }}
+                  />
+                </label>
+                <p className="text-[10px] text-[#73766F]">PNG, JPEG, WebP up to 2 MB</p>
+
+                {account?.profile.avatar_path && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run(() => apiClient.delete('/api/me/avatar'), 'Custom picture removed.')}
+                    className="text-[11px] text-[#DC2626] hover:underline cursor-pointer block mx-auto pt-1"
+                  >
+                    Remove custom picture
+                  </button>
+                )}
+              </div>
+
+              {/* User ID Section */}
+              <div className="pt-3 border-t border-[#EAE8E0] text-left space-y-1">
+                <span className="text-[10px] uppercase font-mono tracking-wider text-[#73766F]">User Identifier</span>
+                <div className="flex items-center justify-between gap-1 p-1.5 rounded bg-[#F5F4EE] border border-[#EAE8E0] font-mono text-[10px] text-[#252821]">
+                  <span className="truncate" title={account?.user_id}>
+                    {account?.user_id ? `${account.user_id.slice(0, 16)}…` : '—'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyUserId}
+                    className="p-1 hover:text-[#626B45] text-[#73766F] cursor-pointer"
+                    title="Copy full User ID"
+                  >
+                    {copiedId ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Settings Forms */}
+          <div className="md:col-span-2 space-y-6">
+            {/* Display Name Form */}
+            <div className="bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl p-5 shadow-2xs space-y-4">
+              <div className="flex items-center gap-2 border-b border-[#EAE8E0] pb-3">
+                <User className="w-4 h-4 text-[#626B45]" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#252821]">
+                  Personal Profile
+                </h3>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run(() => apiClient.patch('/api/me', { display_name: name }), 'Display name updated.');
+                }}
+                className="space-y-4"
+              >
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#252821]">
+                    Display Name
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Dr. Jane Doe"
+                    className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] focus:ring-1 focus:ring-[#626B45] rounded-lg px-3 py-2 text-xs text-[#252821] focus:outline-none transition-colors"
+                    disabled={busy}
+                  />
+                  <p className="text-[10px] text-[#73766F]">
+                    This name is displayed on your research evaluations and notes.
+                  </p>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={busy || name === account?.profile.display_name}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#626B45] hover:bg-[#505738] disabled:bg-[#F5F4EE] disabled:text-[#73766F] disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Save Changes</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Email Address & Verification */}
+            <div className="bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl p-5 shadow-2xs space-y-4">
+              <div className="flex items-center gap-2 border-b border-[#EAE8E0] pb-3">
+                <Mail className="w-4 h-4 text-[#626B45]" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#252821]">
+                  Email Management
+                </h3>
+              </div>
+
+              <div className="space-y-4">
+                <div className="p-3 bg-[#FAF9F5] rounded-lg border border-[#EAE8E0] space-y-1 text-xs">
+                  <span className="text-[11px] font-mono text-[#73766F]">Current Registered Email:</span>
+                  <div className="font-semibold text-[#252821]">{account?.email || 'Loading…'}</div>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setBusy(true);
+                    setMessage('');
+                    try {
+                      if (!supabase) throw new Error('Authentication is not configured.');
+                      const { error } = await supabase.auth.updateUser(
+                        { email },
+                        { emailRedirectTo: authCallbackUrl(window.location.origin, '/profile', window.sessionStorage) }
+                      );
+                      if (error) throw error;
+                      setIsSuccess(true);
+                      setMessage(
+                        'Verification instructions have been dispatched by Supabase. Your current email remains authoritative until verification completes.'
+                      );
+                      setEmail('');
+                    } catch (err: any) {
+                      setIsSuccess(false);
+                      setMessage(err instanceof Error ? err.message : 'Email change request failed.');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#252821]">
+                      Request New Email Address
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="new.email@institution.edu"
+                      className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] focus:ring-1 focus:ring-[#626B45] rounded-lg px-3 py-2 text-xs text-[#252821] focus:outline-none transition-colors"
+                      disabled={busy}
+                    />
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={busy || !email.trim() || email === account?.email}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#626B45] hover:bg-[#505738] disabled:bg-[#F5F4EE] disabled:text-[#73766F] disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Request Email Change</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            {/* Password & Security Card */}
+            <div className="bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl p-5 shadow-2xs space-y-4">
+              <div className="flex items-center gap-2 border-b border-[#EAE8E0] pb-3">
+                <Shield className="w-4 h-4 text-[#626B45]" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#252821]">
+                  Security Credentials
+                </h3>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="space-y-0.5">
+                  <span className="font-semibold text-[#252821]">Reset Password</span>
+                  <p className="text-[11px] text-[#73766F]">
+                    Receive a secure link on your registered email to update your account password.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (!account || !supabase) return;
+                    setBusy(true);
+                    try {
+                      const { error } = await supabase.auth.resetPasswordForEmail(account.email, {
+                        redirectTo: window.location.origin + '/reset-password',
+                      });
+                      if (error) throw error;
+                      setIsSuccess(true);
+                      setMessage('Password reset email dispatched. Check your inbox.');
+                    } catch (err: any) {
+                      setIsSuccess(false);
+                      setMessage(err?.message || 'Failed to dispatch reset email.');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#F5F4EE] hover:bg-[#EAE8E0] text-[#252821] border border-[#EAE8E0] text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-[#626B45]" />
+                  <span>Send Reset Email</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Danger Zone: Account Deletion */}
+            <div className="bg-[#FFFFFF] border border-red-200 rounded-xl p-5 shadow-2xs space-y-4">
+              <div className="flex items-center gap-2 border-b border-red-100 pb-3 text-red-800">
+                <Trash2 className="w-4 h-4 text-red-600" />
+                <h3 className="text-xs font-bold uppercase tracking-wider">
+                  Danger Zone
+                </h3>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-xs text-[#73766F] leading-relaxed">
+                  Permanently delete your ResearchLens account. This irreversibly purges your private papers, extracted layout elements, embeddings, evaluations, and user profile.
+                </p>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        'Are you sure you want to permanently delete your ResearchLens account and all private research documents?'
+                      )
+                    ) {
+                      void run(async () => {
+                        await apiClient.delete('/api/me');
+                        await supabase?.auth.signOut();
+                        window.location.assign('/');
+                      }, 'Account deleted.');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Permanently Delete Account</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
 }
+export default ProfilePage;

@@ -77,7 +77,51 @@ export const Navbar: React.FC = () => {
             </div>
           </div>
 
-          {session ? <nav className="flex items-center gap-3 text-sm"><Link to="/library">Library</Link><Link to="/profile">Profile</Link>{account?.profile.role === 'ADMIN' && <Link to="/admin/usage">Usage</Link>}<button onClick={()=>void supabase?.auth.signOut()}>Sign out</button></nav> : <nav className="flex gap-3 text-sm"><Link to="/login">Sign in</Link><Link to="/register">Register</Link></nav>}
+          {session ? (
+            <nav className="flex items-center gap-2 text-xs">
+              <Link
+                to="/library"
+                className="px-2.5 py-1.5 rounded-md font-medium text-[#252821] hover:bg-[#F5F4EE] transition-colors"
+              >
+                Library
+              </Link>
+              <Link
+                to="/profile"
+                className="px-2.5 py-1.5 rounded-md font-medium text-[#252821] hover:bg-[#F5F4EE] transition-colors"
+              >
+                Profile
+              </Link>
+              {account?.profile.role === 'ADMIN' && (
+                <Link
+                  to="/admin/usage"
+                  className="px-2.5 py-1.5 rounded-md font-semibold text-[#626B45] hover:bg-[#F5F4EE] transition-colors"
+                >
+                  Admin Usage
+                </Link>
+              )}
+              <button
+                onClick={() => void supabase?.auth.signOut()}
+                className="px-2.5 py-1.5 rounded-md font-medium text-[#73766F] hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+              >
+                Sign out
+              </button>
+            </nav>
+          ) : (
+            <nav className="flex items-center gap-2 text-xs">
+              <Link
+                to="/login"
+                className="px-3 py-1.5 rounded-md font-medium text-[#252821] hover:bg-[#F5F4EE] transition-colors"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/register"
+                className="px-3 py-1.5 rounded-md font-semibold text-white bg-[#626B45] hover:bg-[#505738] shadow-2xs transition-colors"
+              >
+                Register
+              </Link>
+            </nav>
+          )}
         </div>
       </div>
     </header>

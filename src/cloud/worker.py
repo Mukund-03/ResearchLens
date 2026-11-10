@@ -37,7 +37,7 @@ class Worker:
 
     def ingest(self,job: dict) -> None:
         cancelled=threading.Event()
-        stage=[2,0.2,'Docling Layout Analysis']
+        stage=[1,0.05,'Downloading PDF']
         def heartbeat() -> None:
             while not cancelled.wait(25):
                 if self.stop.is_set():cancelled.set();return
@@ -56,6 +56,8 @@ class Worker:
                     if len(content)!=job['size_bytes'] or hashlib.sha256(content).hexdigest()!=job['sha256']:
                         raise ValueError('Stored source checksum mismatch')
                     (directory/'source.pdf').write_bytes(content)
+                    stage[:]=[2,0.2,'Parsing with Docling']
+                    self.progress(job,*stage)
                     payload=parse_isolated(directory,job['original_filename'],self.settings,cancelled)
                     if cancelled.is_set():raise RuntimeError('Job cancelled')
                     validate_chunk_positions(payload['chunks'])
@@ -74,7 +76,7 @@ class Worker:
                                 asset_mime_type='image/png',asset_sha256=hashlib.sha256(image).hexdigest(),asset_size_bytes=len(image))
                     # Verify codec/hash parity before saving anything.
                     decode_document(payload,payload['elements'])
-                    stage[:]=[3,0.45,'Persisting parsed content']
+                    stage[:]=[3,0.45,'Persisting document data']
                     self.progress(job,*stage)
                     self.db.rpc('job_parse',(job['id'],job['lease_token'],Jsonb(payload)))
                     # References are durable before uploads: retry can recreate missing assets.
@@ -99,7 +101,7 @@ class Worker:
             for start in range(0,len(chunks),50):
                 if cancelled.is_set() or self.stop.is_set():raise RuntimeError('Job cancelled')
                 selected=[(i,chunks[i]) for i in range(start,min(start+50,len(chunks))) if rows[i]['embedding'] is None]
-                stage[:]=[5,0.65+0.3*start/len(chunks),'Vector Indexing'];self.progress(job,*stage)
+                stage[:]=[4,0.65+0.3*start/len(chunks),'Generating Jina embeddings'];self.progress(job,*stage)
                 if selected:
                     batch=float32_vectors(self.embeddings.embed_documents([c.get_embedding_text() for _,c in selected]))
                     payload=[{'chunk_id':c.chunk_id,'vector':json.dumps(vector,allow_nan=False)} for (_,c),vector in zip(selected,batch)]
@@ -161,14 +163,17 @@ class Worker:
             with httpx.Client(timeout=20,follow_redirects=False) as client:
                 result=client.delete(self.settings.supabase_url+'/auth/v1/admin/users/'+str(account['user_id']),headers=headers)
             if result.status_code not in (200,204,404):raise RuntimeError('Native Auth deletion failed; marker retained for retry')
-        # Serialize avatar sweep with replacement; crashed transactions leave unreferenced objects.
-        for candidate in self.db.rpc('avatar_cleanup_candidates'):
-            if candidate['deleting']: continue
-            with self.db.transaction() as conn:
-                profile=Database.call(conn,'lock_avatar_cleanup',(candidate['user_id'],))
-                objects=self.storage.list_objects('profile-avatars',str(candidate['user_id']))
-                self.storage.remove('profile-avatars',[key for key in objects if key!=profile['avatar_path']])
         self.db.rpc('retention_cleanup')
+
+    def sweep_orphaned_avatars(self) -> None:
+        """Maintenance sweep for orphaned avatar objects left by crashed uploads; execute only when explicitly scheduled."""
+        for candidate in self.db.rpc('avatar_cleanup_candidates'):
+            if candidate.get('deleting'):
+                continue
+            with self.db.transaction() as conn:
+                profile = Database.call(conn, 'lock_avatar_cleanup', (candidate['user_id'],))
+                objects = self.storage.list_objects('profile-avatars', str(candidate['user_id']))
+                self.storage.remove('profile-avatars', [key for key in objects if key != profile.get('avatar_path')])
 
     def run(self) -> None:
         while not self.stop.is_set():

@@ -262,6 +262,26 @@ class TestWorkerRecovery(unittest.TestCase):
             with self.assertRaises(RuntimeError):worker.cleanup()
         self.assertIn('cleanup_account',[c.args[0] for c in worker.db.rpc.call_args_list])
 
+    def test_cleanup_when_idle_does_not_access_storage(self) -> None:
+        worker = self.worker()
+        worker.db.rpc.return_value = {'documents': [], 'accounts': []}
+        worker.cleanup()
+        worker.storage.list_objects.assert_not_called()
+        worker.storage.delete_prefix.assert_not_called()
+        worker.storage.remove.assert_not_called()
+        worker.storage.get.assert_not_called()
+        worker.storage.put.assert_not_called()
+        self.assertNotIn('avatar_cleanup_candidates', [c.args[0] for c in worker.db.rpc.call_args_list])
+
+    def test_sweep_orphaned_avatars_cleans_unreferenced_files(self) -> None:
+        worker = self.worker()
+        worker.db.rpc.return_value = [{'user_id': UID, 'deleting': False}]
+        worker.storage.list_objects.return_value = [f'{UID}/current.png', f'{UID}/orphaned.png']
+        with patch('src.cloud.worker.Database.call', return_value={'avatar_path': f'{UID}/current.png'}):
+            worker.sweep_orphaned_avatars()
+        worker.storage.list_objects.assert_called_once_with('profile-avatars', str(UID))
+        worker.storage.remove.assert_called_once_with('profile-avatars', [f'{UID}/orphaned.png'])
+
 
 class TestGuestBoundaries(unittest.TestCase):
     def test_all_workspace_routes_require_auth(self) -> None:

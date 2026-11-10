@@ -336,7 +336,7 @@ def get_document_figures(
 
     for f in figures:
         is_cached = bool(fig_dir and (fig_dir / f"{f.id}.png").exists())
-        has_img = is_cached or f.image is not None or (f.bbox is not None and has_pdf)
+        has_img = is_cached or f.image is not None or (f.bbox is not None and has_pdf) or cloud
         img_url = f"/api/documents/{document_id}/figures/{f.id}/image" if has_img else None
         items.append(
             FigureItem(

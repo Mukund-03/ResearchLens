@@ -22,15 +22,19 @@ test('safe return destination rejects external, protocol-relative and malformed 
 const React=require('react');
 const {renderToStaticMarkup}=require('react-dom/server');
 const {MemoryRouter}=require('react-router-dom');
-const {ProtectedRoute,AuthContext}=load('../src/auth/AuthProvider.tsx',{'./supabase':{supabase:null,safeReturn},'../api/client':{apiClient:{}},'./errors':errorHelpers,'./session':sessionHelpers});
+const {ProtectedRoute,AuthContext}=load('../src/auth/AuthProvider.tsx',{'./supabase':{supabase:null,safeReturn},'../api/client':{apiClient:{}},'./errors':errorHelpers,'./session':sessionHelpers,'../cache/figureCache':{clearUserFigureCache:()=>{}}});
 const content=React.createElement('span',null,'PRIVATE WORKSPACE');
 const user={session:{},account:{profile:{role:'USER'}},loading:false,error:null,refresh:async()=>{}};
 function guard(value,admin=false){
   return renderToStaticMarkup(React.createElement(MemoryRouter,{initialEntries:['/workspace/uuid']},
     React.createElement(AuthContext.Provider,{value},React.createElement(ProtectedRoute,{admin},content))));
 }
-test('guests, loading and invalid accounts never render workspace',()=>{
-  for(const value of [{...user,session:null},{...user,loading:true},{...user,account:null}]) assert.ok(!guard(value).includes('PRIVATE WORKSPACE'));
+test('guests, initial loading and invalid accounts never render workspace',()=>{
+  for(const value of [{...user,session:null},{...user,loading:true,account:null},{...user,account:null}]) assert.ok(!guard(value).includes('PRIVATE WORKSPACE'));
+});
+test('background loading does not unmount or hide already authenticated workspace',()=>{
+  const backgroundLoading = {...user, loading: true, account: {profile: {role: 'USER'}}};
+  assert.ok(guard(backgroundLoading).includes('PRIVATE WORKSPACE'));
 });
 test('USER can render workspace but cannot render administrator route',()=>{
   assert.ok(guard(user).includes('PRIVATE WORKSPACE'));

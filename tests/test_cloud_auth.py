@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from src.api.auth import Principal, check_token_context, require_user, verify_admin_access
+from src.api.auth import Principal, check_token_context, require_user, verify_admin_access, TokenValidationCache, token_cache
 from src.api.routers.account import google_picture, ProfileEdit
 from src.api.main import create_app
 from src.cloud.database import DatabaseUnavailable
@@ -136,6 +136,72 @@ class TestAuth(unittest.IsolatedAsyncioTestCase):
                         {'identities': [{'provider': 'google', 'identity_data': {'picture': 'https://[invalid'}}]},
                         {'identities': [{'provider': 'google', 'identity_data': {'picture': 'https://user:secret@lh3.googleusercontent.com/p'}}]}):
             self.assertIsNone(google_picture(account))
+
+    async def test_token_cache_reuses_principal_within_ttl(self) -> None:
+        await token_cache.clear()
+        runtime = MagicMock()
+        runtime.settings.supabase_url = URL
+        conn = runtime.db.transaction.return_value.__enter__.return_value
+        conn.execute.return_value.fetchone.return_value = {'role': 'USER', 'is_active': True}
+        response = MagicMock(status_code=200)
+        response.json.return_value = {'id': UID, 'email_confirmed_at': 'verified'}
+
+        user_token = token()
+        with patch('src.api.auth.get_runtime', return_value=runtime), patch('src.api.auth.httpx.AsyncClient') as factory:
+            factory.return_value.__aenter__.return_value.get = AsyncMock(return_value=response)
+            # First request validates remotely and populates cache
+            u1 = await require_user(HTTPAuthorizationCredentials(scheme='Bearer', credentials=user_token))
+            self.assertEqual(u1.user_id, UID)
+            self.assertEqual(factory.return_value.__aenter__.return_value.get.call_count, 1)
+
+            # Second request reuses cached entry without calling Supabase again
+            u2 = await require_user(HTTPAuthorizationCredentials(scheme='Bearer', credentials=user_token))
+            self.assertEqual(u2.user_id, UID)
+            self.assertEqual(factory.return_value.__aenter__.return_value.get.call_count, 1)
+
+    async def test_token_cache_expires_with_jwt_exp(self) -> None:
+        cache = TokenValidationCache(ttl=30.0)
+        short_exp = time.time() + 2
+        short_token = token(exp=short_exp)
+        p = Principal(user_id=UID, token=short_token, account={'id': UID}, profile={'role': 'USER', 'is_active': True})
+        await cache.put(short_token, p, token_exp=short_exp)
+
+        # Before expiration
+        self.assertIsNotNone(await cache.get(short_token))
+
+        # After simulated token expiry
+        with patch('src.api.auth.time.time', return_value=time.time() + 5):
+            self.assertIsNone(await cache.get(short_token))
+
+    async def test_invalid_token_is_never_cached(self) -> None:
+        await token_cache.clear()
+        cache = TokenValidationCache()
+        bad_token = 'invalid.bad.token'
+        self.assertIsNone(await cache.get(bad_token))
+
+        runtime = MagicMock()
+        runtime.settings.supabase_url = URL
+        response = MagicMock(status_code=401)
+        with patch('src.api.auth.get_runtime', return_value=runtime), patch('src.api.auth.httpx.AsyncClient') as factory:
+            factory.return_value.__aenter__.return_value.get = AsyncMock(return_value=response)
+            with self.assertRaises(HTTPException):
+                await require_user(HTTPAuthorizationCredentials(scheme='Bearer', credentials=token()))
+            # Cache must remain empty
+            self.assertEqual(len(token_cache._entries), 0)
+
+    async def test_token_cache_isolation_and_capacity_bound(self) -> None:
+        cache = TokenValidationCache(ttl=60.0, max_size=3)
+        tokens = [token(sub=f'user-{i}', exp=time.time() + 100) for i in range(5)]
+        for i, t in enumerate(tokens):
+            p = Principal(user_id=f'user-{i}', token=t, account={'id': f'user-{i}'}, profile={'role': 'USER', 'is_active': True})
+            await cache.put(t, p, token_exp=time.time() + 100)
+
+        # Cache size must not exceed max_size (3)
+        self.assertEqual(len(cache._entries), 3)
+        # Oldest tokens should have been evicted
+        self.assertIsNone(await cache.get(tokens[0]))
+        self.assertIsNone(await cache.get(tokens[1]))
+        self.assertIsNotNone(await cache.get(tokens[4]))
 
 
 class TestAuthHTTPFailures(unittest.TestCase):

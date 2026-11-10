@@ -8,24 +8,40 @@ import type { WorkspaceTab } from '../components/workspace/WorkspaceSidebar';
 import { AskAnswerView } from '../components/workspace/AskAnswerView';
 import { StructuredReaderView } from '../components/workspace/StructuredReaderView';
 import { OutlineView } from '../components/workspace/OutlineView';
-import { TablesFiguresView } from '../components/workspace/TablesFiguresView';
+import { TablesView } from '../components/workspace/TablesView';
+import { FiguresView } from '../components/workspace/FiguresView';
 import { EvaluationView } from '../components/workspace/EvaluationView';
 import { ExportView } from '../components/workspace/ExportView';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { useAuth } from '../auth/AuthProvider';
+import { prefetchDocumentAssets } from '../cache/documentCache';
+
+// Module-level document cache to avoid losing document state and showing loading spinners
+// during tab switches, background re-validations, or route revisits.
+const documentCache = new Map<string, DocumentDetail>();
 
 export const WorkspacePage: React.FC = () => {
+  const { account } = useAuth();
+  const userId = account?.user_id;
   const { documentId } = useParams<{ documentId: string }>();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('ask');
-  const [doc, setDoc] = useState<DocumentDetail | null>(null);
+  const [doc, setDoc] = useState<DocumentDetail | null>(() => (documentId ? documentCache.get(documentId) ?? null : null));
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => (documentId ? !documentCache.has(documentId) : true));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!documentId) return;
 
     let isMounted = true;
-    setDoc(null); setSystemStatus(null); setActiveTab('ask');
-    setIsLoading(true);
+    const cached = documentCache.get(documentId);
+    if (cached) {
+      setDoc(cached);
+      setIsLoading(false);
+    } else {
+      setDoc(null);
+      setIsLoading(true);
+    }
     setError(null);
 
     Promise.all([
@@ -34,19 +50,27 @@ export const WorkspacePage: React.FC = () => {
     ])
       .then(([docResp, statusResp]) => {
         if (isMounted) {
+          documentCache.set(documentId, docResp);
           setDoc(docResp);
           if (statusResp) setSystemStatus(statusResp);
           setIsLoading(false);
+          // Prefetch document assets (figures, tables, outline) in background once ready
+          if (userId) {
+            prefetchDocumentAssets(userId, documentId);
+          }
         }
       })
       .catch((err) => {
         if (isMounted) {
           console.error('Failed to load document workspace:', err);
-          setError(
-            err.response?.data?.detail ||
-              err.message ||
-              `Could not load document with ID '${documentId}'.`
-          );
+          // Only show fatal error page if we don't already have cached doc
+          if (!cached) {
+            setError(
+              err.response?.data?.detail ||
+                err.message ||
+                `Could not load document with ID '${documentId}'.`
+            );
+          }
           setIsLoading(false);
         }
       });
@@ -59,13 +83,21 @@ export const WorkspacePage: React.FC = () => {
   const handleNavigateToSection = (elementId: string) => {
     setActiveTab('reader');
     setTimeout(() => {
-      const el = document.getElementById(elementId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        el.classList.add('bg-[#E9DFC0]/40', 'transition-all');
-        setTimeout(() => {
-          el.classList.remove('bg-[#E9DFC0]/40');
-        }, 2000);
+      try {
+        const el = document.getElementById(elementId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          el.classList.add('bg-[#E9DFC0]/40', 'transition-all');
+          setTimeout(() => {
+            try {
+              el.classList.remove('bg-[#E9DFC0]/40');
+            } catch {
+              // ignore
+            }
+          }, 2000);
+        }
+      } catch {
+        // ignore navigation scroll errors
       }
     }, 150);
   };
@@ -125,11 +157,15 @@ export const WorkspacePage: React.FC = () => {
       <main className="flex-1 flex flex-col h-screen overflow-hidden bg-[#FDFCF8]">
         {/* Top Mini Header */}
         <header className="h-12 border-b border-[#EAE8E0] bg-[#FFFFFF] px-6 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 text-xs text-[#73766F] truncate">
-            <span className="font-semibold text-[#252821] truncate max-w-sm" title={doc.metadata.filename}>
-              {doc.metadata.filename}
+          <div className="flex items-center gap-2 text-xs text-[#73766F] min-w-0">
+            <span className="font-semibold text-[#252821] truncate max-w-md" title={doc.metadata.title || doc.metadata.filename}>
+              {doc.metadata.title || doc.metadata.filename}
             </span>
-            <span className="text-[#73766F] font-mono text-[10px] hidden sm:inline">({doc.document_id})</span>
+            {doc.metadata.title && doc.metadata.title !== doc.metadata.filename && (
+              <span className="text-[#73766F] text-[11px] font-mono truncate hidden md:inline" title={doc.metadata.filename}>
+                ({doc.metadata.filename})
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2 text-xs">
@@ -153,44 +189,49 @@ export const WorkspacePage: React.FC = () => {
 
         {/* Tab View Container */}
         <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-          {activeTab === 'ask' && (
-            <AskAnswerView
-              documentId={doc.document_id}
-              documentFilename={doc.metadata.filename}
-              systemStatus={systemStatus}
-            />
-          )}
+          <ErrorBoundary key={activeTab} fallbackTitle={`Failed to display ${activeTab} section`}>
+            {activeTab === 'ask' && (
+              <AskAnswerView
+                documentId={doc.document_id}
+                documentFilename={doc.metadata.filename}
+                systemStatus={systemStatus}
+              />
+            )}
 
-          {activeTab === 'reader' && <StructuredReaderView doc={doc} />}
+            {activeTab === 'reader' && <StructuredReaderView doc={doc} />}
 
-          {activeTab === 'outline' && (
-            <OutlineView
-              documentId={doc.document_id}
-              onNavigateToSection={handleNavigateToSection}
-            />
-          )}
+            {activeTab === 'outline' && (
+              <OutlineView
+                documentId={doc.document_id}
+                onNavigateToSection={handleNavigateToSection}
+              />
+            )}
 
-          {activeTab === 'tables' && (
-            <TablesFiguresView documentId={doc.document_id} defaultSubTab="tables" />
-          )}
+            {activeTab === 'tables' && (
+              <TablesView documentId={doc.document_id} />
+            )}
 
-          {activeTab === 'figures' && (
-            <TablesFiguresView documentId={doc.document_id} defaultSubTab="figures" />
-          )}
+            {activeTab === 'figures' && (
+              <FiguresView
+                documentId={doc.document_id}
+                onNavigateToSection={handleNavigateToSection}
+              />
+            )}
 
-          {activeTab === 'evaluation' && (
-            <EvaluationView
-              documentId={doc.document_id}
-              documentFilename={doc.metadata.filename}
-            />
-          )}
+            {activeTab === 'evaluation' && (
+              <EvaluationView
+                documentId={doc.document_id}
+                documentFilename={doc.metadata.filename}
+              />
+            )}
 
-          {activeTab === 'export' && (
-            <ExportView
-              documentId={doc.document_id}
-              documentFilename={doc.metadata.filename}
-            />
-          )}
+            {activeTab === 'export' && (
+              <ExportView
+                documentId={doc.document_id}
+                documentFilename={doc.metadata.filename}
+              />
+            )}
+          </ErrorBoundary>
         </div>
       </main>
     </div>

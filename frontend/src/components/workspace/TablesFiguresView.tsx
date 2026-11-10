@@ -13,8 +13,10 @@ import {
 } from 'lucide-react';
 import { PrivateImage } from '../PrivateImage';
 import { apiClient } from '../../api/client';
-import { getDocumentTables, getDocumentFigures, getFigureImageUrl } from '../../api/client';
+import { getDocumentTables, getFigureImageUrl } from '../../api/client';
 import type { TableItem, FigureItem } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
+import { fetchFigureMetadata, getCachedFigureMetadata } from '../../cache/figureCache';
 
 interface TablesFiguresViewProps {
   documentId: string;
@@ -25,10 +27,17 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
   documentId,
   defaultSubTab = 'tables',
 }) => {
+  const { account } = useAuth();
+  const userId = account?.user_id || 'anonymous';
   const [subTab, setSubTab] = useState<'tables' | 'figures'>(defaultSubTab);
   const [tables, setTables] = useState<TableItem[]>([]);
-  const [figures, setFigures] = useState<FigureItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [figures, setFigures] = useState<FigureItem[]>(() => {
+    return getCachedFigureMetadata(userId, documentId) || [];
+  });
+  const [isLoading, setIsLoading] = useState<boolean>(() => {
+    const cachedFigs = getCachedFigureMetadata(userId, documentId);
+    return !cachedFigs;
+  });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [enlargedFigure, setEnlargedFigure] = useState<FigureItem | null>(null);
@@ -37,23 +46,29 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
+    const cachedFigs = getCachedFigureMetadata(userId, documentId);
+    if (cachedFigs) {
+      setFigures(cachedFigs);
+      setIsLoading(false);
+    }
 
     Promise.all([
       getDocumentTables(documentId),
-      getDocumentFigures(documentId),
+      fetchFigureMetadata(userId, documentId),
     ])
-      .then(([tablesResp, figuresResp]) => {
+      .then(([tablesResp, figuresList]) => {
         if (isMounted) {
           setTables(tablesResp.tables || []);
-          setFigures(figuresResp.figures || []);
+          setFigures(figuresList || []);
           setIsLoading(false);
         }
       })
       .catch((err) => {
         if (isMounted) {
           console.error('Failed to load visual assets:', err);
-          setError(err.response?.data?.detail || err.message || 'Failed to load visual assets.');
+          if (!cachedFigs) {
+            setError(err.response?.data?.detail || err.message || 'Failed to load visual assets.');
+          }
           setIsLoading(false);
         }
       });
@@ -61,7 +76,7 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [documentId]);
+  }, [documentId, userId]);
 
   const handleCopyMarkdown = (markdown: string, id: string) => {
     navigator.clipboard.writeText(markdown);
@@ -311,6 +326,8 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
                         <PrivateImage
                           src={imageUrl}
                           alt={fig.caption || `Figure ${idx + 1}`}
+                          documentId={documentId}
+                          elementId={fig.element_id}
                           onLoad={() => setLoadedImageIds((prev) => new Set(prev).add(fig.element_id))}
                           onError={() => handleImageError(fig.element_id)}
                           onFetchError={() => handleImageError(fig.element_id)}
@@ -405,6 +422,8 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
               <PrivateImage
                 src={getFigureImageUrl(documentId, enlargedFigure.element_id)}
                 alt={enlargedFigure.caption || 'Enlarged figure'}
+                documentId={documentId}
+                elementId={enlargedFigure.element_id}
                 className="max-h-[70vh] w-auto object-contain shadow-xs"
               />
             </div>

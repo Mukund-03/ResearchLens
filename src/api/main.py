@@ -29,10 +29,19 @@ from src.cloud.limits import InputLimits
 from src.api.routers.account import router as account_router
 from src.cloud.database import DatabaseConfigurationError, DatabaseUnavailable
 from src.cloud.runtime import get_runtime
+from src.api.auth import init_auth_client, close_auth_client
+from contextlib import asynccontextmanager
 
 # Configure API logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("researchlens.api")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_auth_client()
+    yield
+    await close_auth_client()
 
 
 def create_app() -> FastAPI:
@@ -47,6 +56,7 @@ def create_app() -> FastAPI:
         ),
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
     # 1. CORS Middleware configuration

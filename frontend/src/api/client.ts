@@ -97,6 +97,17 @@ export interface DocumentDetail {
   elements: DocumentElement[];
 }
 
+export interface LibraryDocument {
+  id: string;
+  original_filename: string;
+  ingestion_status: 'pending_upload' | 'queued' | 'processing' | 'ready' | 'failed' | 'deleting' | string;
+  progress_stage?: number;
+  progress_stage_name?: string;
+  progress_value?: number;
+  last_error?: string | null;
+  created_at: string;
+}
+
 export interface OutlineItem {
   element_id: string;
   text: string;
@@ -371,6 +382,28 @@ export async function getDocumentTables(documentId: string): Promise<TablesRespo
 export async function getDocumentFigures(documentId: string): Promise<FiguresResponse> {
   const response = await apiClient.get<FiguresResponse>(`/api/documents/${documentId}/figures`);
   return response.data;
+}
+
+/**
+ * List documents in the authenticated user's library.
+ */
+export async function getLibraryDocuments(): Promise<LibraryDocument[]> {
+  const response = await apiClient.get<{ documents: LibraryDocument[] }>('/api/documents');
+  return response.data.documents;
+}
+
+/**
+ * Delete a document from the user's library.
+ */
+export async function deleteDocument(documentId: string): Promise<void> {
+  await apiClient.delete(`/api/documents/${documentId}`);
+}
+
+/**
+ * Retry failed document analysis.
+ */
+export async function retryDocument(documentId: string): Promise<void> {
+  await apiClient.post(`/api/documents/${documentId}/retry`);
 }
 
 /**

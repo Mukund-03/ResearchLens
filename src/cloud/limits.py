@@ -5,7 +5,7 @@ from typing import Any
 from starlette.responses import JSONResponse
 
 class InputLimits:
-    def __init__(self,app: Any,max_body: int=50_100_000,max_active: int=8) -> None:
+    def __init__(self,app: Any,max_body: int=50_100_000,max_active: int=64) -> None:
         self.app=app
         self.max_body=max_body
         self.max_active=max_active
