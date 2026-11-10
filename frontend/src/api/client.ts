@@ -5,6 +5,7 @@ import { validateSearchResponse, validateSynthesisResponse } from './responseVal
  */
 
 import axios from 'axios';
+import { supabase } from '../auth/supabase';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
@@ -13,6 +14,13 @@ export const apiClient = axios.create({
   headers: {
     'Accept': 'application/json',
   },
+});
+
+apiClient.interceptors.request.use(async config => {
+  if (config.headers.Authorization) return config;
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  if (session) config.headers.Authorization = 'Bearer '+session.access_token;
+  return config;
 });
 
 export interface SystemStatus {
@@ -298,8 +306,31 @@ export async function getDocumentStatus(documentId: string): Promise<ProgressSta
 /**
  * Create an EventSource connection for Server-Sent Events (SSE) progress streaming.
  */
-export function createProgressEventSource(documentId: string): EventSource {
-  return new EventSource(`${BASE_URL}/api/documents/${documentId}/progress`);
+export interface ProgressSource { onmessage: ((event: {data:string})=>void) | null; onerror: (()=>void) | null; close: ()=>void; }
+export function createProgressEventSource(documentId: string): ProgressSource {
+  const controller=new AbortController();
+  const source: ProgressSource={onmessage:null,onerror:null,close:()=>controller.abort()};
+  void (async()=>{
+    try {
+      const session=supabase ? (await supabase.auth.getSession()).data.session : null;
+      if(!session) throw new Error('Sign in required');
+      const response=await fetch(BASE_URL+'/api/documents/'+encodeURIComponent(documentId)+'/progress', {headers:{Authorization:'Bearer '+session.access_token},signal:controller.signal});
+      if(!response.ok || !response.body) throw new Error('Progress unavailable');
+      const reader=response.body.getReader(); const decoder=new TextDecoder(); let buffer='';
+      while(!controller.signal.aborted){
+        const {value,done}=await reader.read(); if(done) break;
+        buffer+=decoder.decode(value,{stream:true});
+        let boundary: number;
+        while((boundary=buffer.indexOf('\n\n'))>=0){
+          const event=buffer.slice(0,boundary); buffer=buffer.slice(boundary+2);
+          const line=event.split('\n').find(line=>line.startsWith('data: '));
+          if(line) source.onmessage?.({data:line.slice(6)});
+        }
+      }
+      if(!controller.signal.aborted) source.onerror?.();
+    }catch{if(!controller.signal.aborted) source.onerror?.();}
+  })();
+  return source;
 }
 
 /**
@@ -474,17 +505,6 @@ export async function importEvaluationCsv(
 // -------------------------------------------------------------------------
 // Admin Usage Analytics Interfaces & API
 // -------------------------------------------------------------------------
-export const ADMIN_KEY_STORAGE = 'researchlens_admin_key';
-export const DEFAULT_DEV_ADMIN_KEY = 'dev-admin-secret-key-change-in-prod';
-
-export function getStoredAdminKey(): string {
-  return localStorage.getItem(ADMIN_KEY_STORAGE) || DEFAULT_DEV_ADMIN_KEY;
-}
-
-export function setStoredAdminKey(key: string): void {
-  localStorage.setItem(ADMIN_KEY_STORAGE, key.trim());
-}
-
 export interface UsageOverview {
   total_requests: number;
   successful_requests: number;
@@ -563,30 +583,20 @@ export interface UsageHistoryResponse {
   records: UsageRecordItem[];
 }
 
-function getAdminAuthHeaders(customKey?: string) {
-  const key = customKey || getStoredAdminKey();
-  return {
-    'X-Admin-Key': key,
-  };
-}
-
-export async function getAdminOverview(customKey?: string): Promise<UsageOverview> {
+export async function getAdminOverview(): Promise<UsageOverview> {
   const response = await apiClient.get<UsageOverview>('/api/admin/usage/overview', {
-    headers: getAdminAuthHeaders(customKey),
   });
   return response.data;
 }
 
-export async function getAdminCacheStats(customKey?: string): Promise<CacheStats> {
+export async function getAdminCacheStats(): Promise<CacheStats> {
   const response = await apiClient.get<CacheStats>('/api/admin/usage/cache', {
-    headers: getAdminAuthHeaders(customKey),
   });
   return response.data;
 }
 
-export async function getAdminModelStats(customKey?: string): Promise<ModelUsageResponse> {
+export async function getAdminModelStats(): Promise<ModelUsageResponse> {
   const response = await apiClient.get<ModelUsageResponse>('/api/admin/usage/models', {
-    headers: getAdminAuthHeaders(customKey),
   });
   return response.data;
 }
@@ -601,8 +611,7 @@ export interface UsageHistoryParams {
 }
 
 export async function getAdminHistory(
-  params: UsageHistoryParams = {},
-  customKey?: string
+  params: UsageHistoryParams = {}
 ): Promise<UsageHistoryResponse> {
   const queryParams: Record<string, any> = {};
   if (params.page) queryParams.page = params.page;
@@ -614,7 +623,6 @@ export async function getAdminHistory(
 
   const response = await apiClient.get<UsageHistoryResponse>('/api/admin/usage/history', {
     params: queryParams,
-    headers: getAdminAuthHeaders(customKey),
   });
   return response.data;
 }

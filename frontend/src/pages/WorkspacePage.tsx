@@ -24,6 +24,7 @@ export const WorkspacePage: React.FC = () => {
     if (!documentId) return;
 
     let isMounted = true;
+    setDoc(null); setSystemStatus(null); setActiveTab('ask');
     setIsLoading(true);
     setError(null);
 

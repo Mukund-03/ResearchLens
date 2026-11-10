@@ -70,14 +70,16 @@ async def synthesize_answer(
             detail="Groq AI is not configured. Please set GROQ_API_KEY on the backend to enable answer synthesis.",
         )
 
-    # Allow custom model/temperature overrides if supplied
+    if request.model and request.model != DEFAULT_GROQ_MODEL:
+        raise HTTPException(400, "Only the configured generation model is available")
+    # Preserve existing temperature behaviour within validated bounds.
     custom_gen_service = gen_service
-    if request.model or request.temperature is not None:
+    if (request.model and request.model != gen_service.model) or (request.temperature is not None and request.temperature != gen_service.temperature):
         custom_gen_service = GenerationService(
             api_key=gen_service.api_key,
             model=request.model or gen_service.model or DEFAULT_GROQ_MODEL,
             temperature=request.temperature if request.temperature is not None else gen_service.temperature,
-            client=gen_service._client,
+            client=gen_service._get_client(),
             usage_store=state.usage_store,
         )
 
@@ -122,7 +124,7 @@ async def synthesize_answer(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Grounded synthesis failed: {exc}",
+            detail="Grounded synthesis failed. Please retry.",
         )
 
     generated_answer.validate_citations()

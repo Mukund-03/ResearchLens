@@ -10,13 +10,11 @@ import logging
 import os
 from typing import Any, Dict
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass
+from src.cloud.settings import load_environment
 
-from fastapi import FastAPI, HTTPException, Request, status
+load_environment()
+
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -26,7 +24,11 @@ from src.api.routers.evaluation import router as evaluation_router
 from src.api.routers.generation import router as generation_router
 from src.api.routers.retrieval import router as retrieval_router
 from src.api.routers.system import router as system_router
-from src.api.state import get_app_state
+from src.api.auth import require_user
+from src.cloud.limits import InputLimits
+from src.api.routers.account import router as account_router
+from src.cloud.database import DatabaseConfigurationError, DatabaseUnavailable
+from src.cloud.runtime import get_runtime
 
 # Configure API logging
 logging.basicConfig(level=logging.INFO)
@@ -49,15 +51,10 @@ def create_app() -> FastAPI:
 
     # 1. CORS Middleware configuration
     # Supports both local Vite React dev server (port 5173) and production hosts
+    app.add_middleware(InputLimits)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "*",
-        ],
+        allow_origins=[origin.strip() for origin in os.getenv('FRONTEND_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',') if origin.strip()],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -68,29 +65,46 @@ def create_app() -> FastAPI:
     async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail},
+            content={"detail": exc.detail}, headers=exc.headers,
         )
 
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled server exception on %s %s: %s", request.method, request.url.path, exc)
+        logger.error("Unhandled server exception on %s %s (%s)", request.method, request.url.path, type(exc).__name__)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"detail": "An unexpected server error occurred during processing."},
         )
 
+    @app.exception_handler(DatabaseConfigurationError)
+    @app.exception_handler(DatabaseUnavailable)
+    async def database_exception_handler(request: Request, exc: RuntimeError) -> JSONResponse:
+        logger.error('Database request failed (%s)', type(exc).__name__)
+        message = ('ResearchLens database connection is not configured correctly. Please contact the administrator.'
+                   if isinstance(exc, DatabaseConfigurationError) else
+                   'ResearchLens database service unavailable. Please retry shortly.')
+        return JSONResponse(status_code=503, content={'detail': message})
+
     # 3. Mount Routers under /api
     app.include_router(system_router, prefix="/api")
-    app.include_router(documents_router, prefix="/api")
-    app.include_router(retrieval_router, prefix="/api")
-    app.include_router(generation_router, prefix="/api")
-    app.include_router(evaluation_router, prefix="/api")
-    app.include_router(admin_router, prefix="/api")
+    app.include_router(account_router, prefix="/api")
+    app.include_router(documents_router, prefix="/api", dependencies=[Depends(require_user)])
+    app.include_router(retrieval_router, prefix="/api", dependencies=[Depends(require_user)])
+    app.include_router(generation_router, prefix="/api", dependencies=[Depends(require_user)])
+    app.include_router(evaluation_router, prefix="/api", dependencies=[Depends(require_user)])
+    app.include_router(admin_router, prefix="/api", dependencies=[Depends(require_user)])
 
     # 4. Top-level health probe
     @app.get("/api/health", tags=["System"])
     async def health_check() -> Dict[str, str]:
         return {"status": "ok", "app": "ResearchLens", "version": "1.0.0"}
+
+    @app.get('/api/ready', tags=['System'])
+    def readiness_check() -> Dict[str, str]:
+        """Read-only readiness checks the restricted connection, not just HTTP liveness."""
+        with get_runtime().db.transaction() as conn:
+            conn.execute('select 1')
+        return {'status': 'ready'}
 
     return app
 

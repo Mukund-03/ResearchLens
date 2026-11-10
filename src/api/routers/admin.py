@@ -7,7 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, status
 
-from src.api.auth import AdminPrincipal, verify_admin_access
+from src.api.auth import Principal, verify_admin_access
 from src.api.schemas import (
     CacheStatsResponse,
     CacheTimelineItem,
@@ -31,9 +31,9 @@ router = APIRouter(
     response_model=UsageOverviewResponse,
     summary="Get aggregated Groq consumption, token metrics, and cache efficiency",
 )
-async def get_usage_overview(
+def get_usage_overview(
     state: AppState = Depends(get_app_state),
-    principal: AdminPrincipal = Depends(verify_admin_access),
+    principal: Principal = Depends(verify_admin_access),
 ) -> UsageOverviewResponse:
     """Retrieve high-level overview metrics across all recorded LLM operations."""
     data = state.usage_store.get_overview()
@@ -47,7 +47,7 @@ async def get_usage_overview(
 )
 async def get_cache_stats(
     state: AppState = Depends(get_app_state),
-    principal: AdminPrincipal = Depends(verify_admin_access),
+    principal: Principal = Depends(verify_admin_access),
 ) -> CacheStatsResponse:
     """Retrieve prompt caching performance breakdown and daily timeline."""
     data = state.usage_store.get_cache_stats()
@@ -71,7 +71,7 @@ async def get_cache_stats(
 )
 async def get_model_usage(
     state: AppState = Depends(get_app_state),
-    principal: AdminPrincipal = Depends(verify_admin_access),
+    principal: Principal = Depends(verify_admin_access),
 ) -> ModelUsageResponse:
     """Retrieve per-model utilization, prompt/completion breakdown, and cache rates."""
     items = state.usage_store.get_model_stats()
@@ -91,7 +91,7 @@ async def get_usage_history(
     model: Optional[str] = Query(default=None, description="Filter by model name"),
     status: Optional[str] = Query(default=None, description="Filter by status ('all', 'success', 'error')"),
     state: AppState = Depends(get_app_state),
-    principal: AdminPrincipal = Depends(verify_admin_access),
+    principal: Principal = Depends(verify_admin_access),
 ) -> UsageHistoryResponse:
     """Retrieve paginated individual LLM request records with token and latency metrics."""
     records, total_count = state.usage_store.get_history(

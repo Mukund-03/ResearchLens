@@ -131,7 +131,7 @@ class RetrievalStatusResponse(BaseModel):
 
 class SearchRequest(BaseModel):
     """Evidence search request."""
-    query: str
+    query: str = Field(min_length=1, max_length=4000)
     top_k: int = Field(default=5, ge=1, le=20)
     ranking_config: Optional[dict[str, Any]] = None
 
@@ -150,7 +150,7 @@ class SearchResponse(BaseModel):
 # -------------------------------------------------------------------------
 class SynthesisRequest(BaseModel):
     """Research question synthesis request."""
-    question: str
+    question: str = Field(min_length=1, max_length=4000)
     top_k: int = Field(default=5, ge=1, le=20)
     model: Optional[str] = None
     temperature: Optional[float] = Field(default=0.1, ge=0.0, le=1.0)
@@ -174,7 +174,7 @@ class SynthesisResponse(BaseModel):
 class LabelUpdateRequest(BaseModel):
     """Update relevance label for an evaluation record."""
     relevance_label: Optional[int] = Field(
-        default=None,
+        default=None, ge=0, le=2,
         description="2 = Directly Relevant, 1 = Partially Relevant, 0 = Irrelevant, null = Unlabeled"
     )
 

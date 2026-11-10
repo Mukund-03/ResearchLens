@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import io
+import asyncio
 import json
 import re
 from pathlib import Path
 from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response, StreamingResponse
-import pypdfium2 as pdfium
 from PIL import Image
 
 from src.api.schemas import (
@@ -26,55 +26,30 @@ from src.api.schemas import (
 )
 from src.api.state import AppState, get_app_state
 from src.models import DocumentElement, ElementType
+from src.pdf_images import extract_element_image as _extract_element_image
 
-
-def _extract_element_image(file_bytes: bytes, page_no: Optional[int], bbox: Any) -> Optional[bytes]:
-    """Extract and crop image from PDF page using pypdfium2."""
-    if not file_bytes or not bbox:
-        return None
-    try:
-        p_no = int(page_no) if page_no is not None else 1
-        pdf = pdfium.PdfDocument(file_bytes)
-        if p_no < 1 or p_no > len(pdf):
-            return None
-        page = pdf[p_no - 1]
-        scale = 2.0
-        bitmap = page.render(scale=scale)
-        pil_image = bitmap.to_pil()
-        page_w, page_h = page.get_size()
-
-        coord_origin = getattr(bbox, "coord_origin", "BOTTOMLEFT")
-        l, r = float(bbox.left), float(bbox.right)
-        t, b = float(bbox.top), float(bbox.bottom)
-
-        if "BOTTOMLEFT" in str(coord_origin).upper():
-            crop_l = int(min(l, r) * scale)
-            crop_r = int(max(l, r) * scale)
-            crop_t = int((page_h - max(t, b)) * scale)
-            crop_b = int((page_h - min(t, b)) * scale)
-        else:
-            crop_l = int(min(l, r) * scale)
-            crop_r = int(max(l, r) * scale)
-            crop_t = int(min(t, b) * scale)
-            crop_b = int(max(t, b) * scale)
-
-        img_w, img_h = pil_image.size
-        crop_l = max(0, min(crop_l, img_w))
-        crop_r = max(0, min(crop_r, img_w))
-        crop_t = max(0, min(crop_t, img_h))
-        crop_b = max(0, min(crop_b, img_h))
-
-        if crop_r - crop_l < 5 or crop_b - crop_t < 5:
-            return None
-
-        cropped = pil_image.crop((crop_l, crop_t, crop_r, crop_b))
-        buf = io.BytesIO()
-        cropped.save(buf, format="PNG")
-        return buf.getvalue()
-    except Exception:
-        return None
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
+
+@router.get("")
+def list_documents(state = Depends(get_app_state)) -> dict:
+    return {"documents":state.list_documents()}
+
+@router.delete("/{document_id}", status_code=202)
+def delete_document(document_id: str, state = Depends(get_app_state)) -> dict:
+    state.delete_document(document_id)
+    return {"status":"deleting"}
+
+@router.post("/{document_id}/retry", status_code=202)
+def retry_document(document_id: str, state = Depends(get_app_state)) -> dict:
+    state.retry_document(document_id)
+    return {"status":"queued"}
+
+@router.get("/{document_id}/pdf")
+def download_pdf(document_id: str, state = Depends(get_app_state)) -> Response:
+    return Response(state.read_pdf(document_id),media_type="application/pdf",
+                    headers={"Cache-Control":"private, no-store","Content-Disposition":'inline; filename="paper.pdf"'})
+
 
 
 @router.post(
@@ -94,7 +69,12 @@ async def upload_document(
             detail="Only PDF research papers are supported (.pdf).",
         )
 
-    file_bytes = await file.read()
+    limit = 50_000_000
+    file_bytes = await file.read(limit + 1)
+    if len(file_bytes) > limit:
+        raise HTTPException(413, 'PDF must be at most 50 MB')
+    if file.content_type not in ('application/pdf', 'application/octet-stream', None):
+        raise HTTPException(400, 'Upload a PDF file')
     if not file_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -108,6 +88,12 @@ async def upload_document(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid PDF file: {val_err}",
         )
+
+    if hasattr(state, 'accept_upload'):
+        filename = Path(filename.replace('\\', '/')).name
+        if len(filename) > 180 or any(ord(c) < 32 for c in filename):
+            raise HTTPException(400, 'Invalid PDF filename')
+        return DocumentUploadResponse(**await asyncio.to_thread(state.accept_upload, filename, file_bytes))
 
     document_id = state.compute_document_id(file_bytes, filename)
 
@@ -183,7 +169,7 @@ async def stream_progress(
     response_model=ProgressStatusResponse,
     summary="Poll document processing status",
 )
-async def get_document_status(
+def get_document_status(
     document_id: str,
     state: AppState = Depends(get_app_state),
 ) -> ProgressStatusResponse:
@@ -213,7 +199,7 @@ async def get_document_status(
     response_model=DocumentDetailResponse,
     summary="Get structured document detail",
 )
-async def get_document_detail(
+def get_document_detail(
     document_id: str,
     page: Optional[int] = Query(None, description="Filter elements by page number"),
     type: Optional[str] = Query(None, description="Filter elements by type (paragraph, heading, table, etc.)"),
@@ -253,7 +239,7 @@ async def get_document_detail(
     response_model=DocumentOutlineResponse,
     summary="Get hierarchical document outline",
 )
-async def get_document_outline(
+def get_document_outline(
     document_id: str,
     state: AppState = Depends(get_app_state),
 ) -> DocumentOutlineResponse:
@@ -289,7 +275,7 @@ async def get_document_outline(
     response_model=TablesResponse,
     summary="Get extracted tables with row/column data",
 )
-async def get_document_tables(
+def get_document_tables(
     document_id: str,
     state: AppState = Depends(get_app_state),
 ) -> TablesResponse:
@@ -330,7 +316,7 @@ async def get_document_tables(
     response_model=FiguresResponse,
     summary="Get extracted figures and captions",
 )
-async def get_document_figures(
+def get_document_figures(
     document_id: str,
     state: AppState = Depends(get_app_state),
 ) -> FiguresResponse:
@@ -344,12 +330,12 @@ async def get_document_figures(
 
     figures = doc_record.parsed_doc.get_figures()
     items = []
-    fig_dir = state.figure_storage_dir / document_id
-    pdf_path = state.doc_storage_dir / f"{document_id}.pdf"
-    has_pdf = bool(doc_record.file_bytes or pdf_path.exists())
+    cloud = hasattr(state, "read_asset")
+    fig_dir = None if cloud else state.figure_storage_dir / document_id
+    has_pdf = False if cloud else bool(doc_record.file_bytes or (state.doc_storage_dir / f"{document_id}.pdf").exists())
 
     for f in figures:
-        is_cached = (fig_dir / f"{f.id}.png").exists()
+        is_cached = bool(fig_dir and (fig_dir / f"{f.id}.png").exists())
         has_img = is_cached or f.image is not None or (f.bbox is not None and has_pdf)
         img_url = f"/api/documents/{document_id}/figures/{f.id}/image" if has_img else None
         items.append(
@@ -388,6 +374,13 @@ async def get_figure_image(
             detail="Invalid document or element identifier.",
         )
 
+    if hasattr(state, "read_asset"):
+        return Response(await asyncio.to_thread(state.read_asset, document_id, element_id),
+                        media_type="image/png", headers={"Cache-Control":"private, no-store"})
+    doc_record = state.get_document(document_id)
+    if not doc_record or not doc_record.parsed_doc:
+        raise HTTPException(404, "Document unavailable")
+
     # Secure disk cache validation (prevents directory traversal)
     base_cache_dir = (state.figure_storage_dir / document_id).resolve()
     cache_file = (base_cache_dir / f"{element_id}.png").resolve()
@@ -404,7 +397,7 @@ async def get_figure_image(
             return Response(
                 content=cache_file.read_bytes(),
                 media_type="image/png",
-                headers={"Cache-Control": "public, max-age=86400"},
+                headers={"Cache-Control": "private, no-store"},
             )
         except Exception:
             pass
@@ -474,7 +467,7 @@ async def get_figure_image(
     return Response(
         content=png_bytes,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers={"Cache-Control": "private, no-store"},
     )
 
 
@@ -482,7 +475,7 @@ async def get_figure_image(
     "/{document_id}/export",
     summary="Export document in JSON, Markdown, or Plain Text format",
 )
-async def export_document(
+def export_document(
     document_id: str,
     format: str = Query("json", pattern="^(json|markdown|text)$"),
     state: AppState = Depends(get_app_state),

@@ -1,7 +1,118 @@
 # ResearchLens Development Progress
 
+## Cloud ingestion chunk-position correction — 2026-11-10
+
+**The reported `document_chunks.position` failure is fixed and verified against hosted Supabase. The latest failed upload reached READY on its first controlled retry.** This continuation is limited to the demonstrated ingestion defect; broader Auth, workflow, ownership/recovery and deployment acceptance remains pending.
+
+- Root cause: `TextChunk` stores canonical order implicitly in the list returned by `LayoutAwareChunker`; its domain `to_dict()` intentionally has no persistence `position`. `parse_job` used those dictionaries directly, omitting the key consumed by `job_parse`. Both the applied SQL and ready-index loader require consecutive zero-based positions.
+- Fix: `src/cloud/codec.py::encode_chunks` adds `0…n−1` in canonical list order. `parse_job` uses it; the worker rejects missing/null/noninteger/duplicate/gapped/reordered positions before the parse checkpoint, asset uploads or embeddings. Persisted chunk decoding uses the same check before asset recovery. Domain dictionaries, chunk IDs, content/manifests, embedding text, providers and ranking remain unchanged. No SQL migration or constraint change was needed.
+- Regression evidence: **22 focused tests passed**; the full backend suite passed **269 tests**, exit code 0, 9.425 seconds with cached models offline. The first full-suite sandbox attempt hit Windows temporary-directory permissions; the authorized rerun passed without skipped failures. Tests cover actual parser-artifact generation with a real PDFium fixture and real chunker, fresh worker checkpoint/publication, malformed positions, persisted decoding, deterministic ordering, domain/hash/embedding parity and existing partial-vector recovery. Mocked parser/provider/database tests are not live integration evidence.
+- Live failure-state inspection: three uploaded documents were failed after three attempts, with no active revision and cleared leases. Each retained exactly one source PDF and had zero extracted asset objects. The latest document's **valid-lease `job_snapshot` returned no building revision**, confirming that its failed parse transaction left no partial parse checkpoint. This check does not rely on owner RLS hiding unfinished rows.
+- Live retry: used the existing owner-scoped `retry_document`, restricted worker `claim_job` and unchanged lease/heartbeat/transaction functions. The real isolated Docling parse committed **184 elements and 67 chunks at positions 0–66**. Real Jina passage embeddings committed in batches of **50 and 17**, with **1024 dimensions**. `job_publish` succeeded; the document is **READY, attempt 1, lease cleared**. Reload through the restricted API role passed document/content hash, chunk manifest, vector checksum, embedding-input and deterministic re-chunk parity checks. The controlled acceptance run took approximately 83 seconds, including inspection.
+- Runtime: replaced the older workspace workers with exactly one updated persistent worker. Current local API readiness and frontend HTTP checks both returned **200**. Service identifiers are recorded in ignored `.cache/local-services.json`. No credentials were overwritten or printed, no legacy data was imported, and nothing was committed, pushed or deployed.
+
+The two earlier uploads remain failed with their source PDFs retained; the existing library Retry action can now use the corrected producer. The accepted paper can be used for the remaining browser/query/Groq/citation/evaluation checks without rebuilding its verified index. Current per-function acceptance boundaries are in [SUPABASE_STATUS.md](SUPABASE_STATUS.md).
+
+## Historical Supabase assessment and connection recovery — 2026-11-10
+
+**Earlier assessment checkpoint, before the chunk-position correction and live retry above.** Both restricted database connections had recovered; application acceptance was pending and scope expansion was paused for assessment. Its 263-test/no-running-API observations describe that earlier checkpoint. [SUPABASE_STATUS.md](SUPABASE_STATUS.md) now contains the current evidence and the user's five-stage acceptance roadmap. The 2026-11-09 checkpoint below is also historical; its zero-user/missing-environment observations are no longer current.
+
+### Completed in this session
+
+- Preserved the existing migration, fresh dataset, owner/RLS boundaries, native Supabase Auth/SMTP, USER/ADMIN model and exact Jina/Groq/retrieval behavior. No migration replay, legacy import, commit, push, purchase or deployment occurred.
+- Traced the application 503 to `GET /api/me` and its backend configuration/database dependency. Fixed explicit root `.env` loading with host-value precedence, safe configuration/worker diagnostics, database error mapping and off-event-loop profile loading. Frontend `.env` is supported and matches the backend public configuration.
+- Hardened exact allowlisted callback/reset routing, safe destinations, validated-account navigation, reset guards and cancellation/expiry/error messages. Kept the Supabase SDK's automatic PKCE exchange and persistent sessions; added no duplicate code exchange or new Auth mechanism.
+- Added `/api/ready`, invalid-claim checks, nullable Google-picture handling and credential-free secret-field representations. Removed the parser's API import; PDF image crop/close regressions pass and child dotenv loading is disabled.
+- Prepared branded confirmation/recovery/email-change templates plus conditional replacements for four existing security notifications. Hosted templates were not inspected/saved; no notification toggle or passwordless flow changed. See `supabase/email-templates/README.md` for exact dashboard steps.
+- Found missing TLS trust roots, then the pooler's invalid-role-password-format rejection, followed by the temporary API URL/password mismatch. Shipped the official public Supabase CA as a fallback for verified hosted connections, preserving explicit CA settings and TLS modes. The user's final private API password update cleared the connection checks; no real environment values were overwritten.
+
+### Verification now recorded
+
+- Live safe checks: API and worker configurations/connections pass; runtime logins are restricted/non-owner/non-BYPASSRLS; all seven RLS tables, pgvector 0.8.2 / 1024 dimensions and the profile trigger are present. Native Auth enables email/Google and requires confirmation. All three private buckets have the expected limits.
+- Read-only remote catalogs: **71 validated constraints, 30 valid/ready indexes, nine foreign-key relationships**, seven application SELECT policies and the authenticated Storage download policy. The six migration versions/names were last matched to hosted history on 2026-11-09; runtime roles cannot inspect operator history, and no management connector is currently available.
+- One confirmed Google account has one active USER profile, verified using the live restricted API database connection. No authenticated browser token was used for this profile inspection.
+- Real-database application HTTP checks without dependency overrides: health/readiness **200**, guest `/api/me` **401**, invalid-token `/api/me` **401**. No API responded on local port 8000 at the final process check.
+- Full backend suite: **263 tests passed**, exit code 0, 14.732 seconds; cached Docling models with offline mode. An initial sandbox run failed on Windows temporary-directory permissions; the authorized outside-sandbox rerun passed with no skipped application failures.
+- Frontend: **20 tests passed**, zero failures/skips; TypeScript/Vite production build passed. The installed-SDK HTTP fixtures are local tests, not live OAuth/session evidence. The build retains a nonblocking large-bundle warning.
+- Operator reports: Namecheap domain/DNS and Resend sending domain verified; native Supabase SMTP installed with ResearchLens sender; Google Cloud client, Supabase provider and exact local redirect URLs configured. SMTP delivery/hosted template/browser acceptance remains unverified here.
+
+### Next work and manual dependencies
+
+1. Start one current API/worker/frontend and complete browser Auth, valid-token `/api/me`, two verified users and one operator-provisioned ADMIN; save/reopen hosted email templates and verify actual messages.
+2. Complete one new controlled cloud paper through Storage, jobs, Docling, real Jina vectors, ready reload, exact retrieval, Groq/citations, evaluation and usage. Then run the full A/B/ADMIN ownership matrix.
+3. Verify worker crash/restart, partial-vector recovery, quotas/provider failures, deletion races/cleanup, demotion and secret/log boundaries; fix demonstrated defects with focused tests.
+4. Build/measure on an available Linux/Docker runtime, provision models, configure proxy/TLS/CORS/monitoring/cleanup, select hosts and set production Auth URLs. Present a concrete deployment for separate approval.
+
+The earlier populated-example credential exposure was reported and the example sanitized. The API password has since been replaced; confirmation of remediation for the previously affected worker password/server key remains operator-owned. This checkpoint contains no credential values and requests no unrelated rotation.
+
+## Historical Supabase implementation checkpoint — 2026-11-09
+
+**Paused at a resumable implementation/verification checkpoint for the user's AFK handoff. The migration is not complete or deployment-ready.** Source integration exists for stages 1–8; live acceptance and remaining hardening are outstanding. Do not interpret the historical completed milestones below as acceptance of the Supabase application.
+
+### Implemented and inspected
+
+- **Stage 1, database foundation:** Six complete migration files exist locally and their versions/names match the remote migration history for `odhvvdqecmqyapmlfqmk`. The seven application tables are `profiles`, `documents`, `document_revisions`, `document_elements`, `document_chunks`, `evaluation_runs`, and `llm_usage_records`. All have RLS and zero rows. pgvector 0.8.2 is installed; embeddings use 1024 dimensions. Restricted `researchlens_api` and `researchlens_worker` roles have no superuser, BYPASSRLS, CREATE ROLE or CREATE DATABASE privileges. Runtime transactions check their actual login, reject owners/privileged roles, and set verified identity transaction-locally. Fixed-purpose functions scope writes and worker leases.
+- **Stage 2, identity:** FastAPI verifies access tokens through native Supabase Auth, validates project/token context and email confirmation, and loads a fresh active profile. `/api/me` exposes Auth account/profile information. USER/ADMIN authorization replaces the shared admin-key mechanism. ADMIN analytics do not grant cross-user document access; no public role-change endpoint exists.
+- **Stage 3, frontend/profile:** Supabase JS persistent PKCE sessions, login/registration, Google sign-in, password-reset and native verified email-change flows; public homepage and protected workspace/library/profile/admin routes; safe login return destinations. Profile editing and private custom avatars with Google-picture fallback are wired. Provider delivery and browser flows remain unverified.
+- **Stage 4, Storage/ownership:** Three empty private buckets exist: `research-pdfs` (50 MB/object), `research-assets` (10 MB/object), `profile-avatars` (2 MB/object). Owned download references and backend checks precede privileged writes/deletes. Authenticated Blob images/downloads and Bearer-authenticated progress streaming replace public asset access. Library list/delete/retry/PDF APIs exist. Actual HTTP Storage operations need acceptance tests.
+- **Stage 5, durable ingestion:** One independent worker claims PostgreSQL jobs with bounded concurrency, attempts, heartbeats and fenced leases. Parsed content/assets checkpoint before embeddings; retries preserve valid vector batches. Parser subprocess uses a timeout, memory/page/artifact/asset/chunk limits, a filtered secret-free environment and offline model configuration. Cleanup and deletion are retryable. Actual crash/deletion races and hosted Linux limits remain unverified.
+- **Stage 6, retrieval persistence:** Domain codecs preserve structured tables, ordered chunks and provenance. PostgreSQL vectors reload into the existing exact NumPy cosine/section-aware ranking pipeline. Fixture tests verify identical serialized passages/scores after vector serialization. No ANN index, ranking/threshold/model change, or legacy importer was introduced. Representative-paper and live PostgreSQL parity remain pending.
+- **Stage 7, evaluation/analytics:** Evaluations and CSV label updates are owner-scoped. Groq's existing dashboard and metadata-only metrics use PostgreSQL and fresh backend ADMIN checks. The dashboard starts empty; retention cleanup is implemented. Live role demotion and positive/negative ownership tests remain pending.
+- **Stage 8, account/operations preparation:** Account deletion deactivates profiles, tombstones documents/jobs and revokes leases before worker Storage/application/Auth cleanup. Failed external deletion retains a retryable marker. Upload/body limits and API request budgets exist. Docker/Compose and dependency manifests are preparation artifacts only; no image build, hosting purchase or deployment occurred.
+- Fresh-start decision is preserved: no historical PDFs, extracted assets, chunks, vectors, evaluation datasets/runs or Groq records were imported, backed up, converted or deleted. Existing local data is disconnected from the supported API. Legacy source remains available for explicit tests/prototype use.
+
+### Verification at this checkpoint
+
+- `.venv/Scripts/python.exe -B -m unittest discover tests`: **233 tests passed**, zero failures/errors/skips, final exit code 0 (9.442 seconds reported). Includes the existing real Docling synthetic-PDF conversion and new mocked Auth/database/persistence/ownership/recovery tests. The Docling test made Hugging Face model-revision metadata GET requests and reused installed cached weights; this invocation was not strictly network-isolated. No live Jina/Groq or application Supabase acceptance was run.
+- `npm --prefix frontend run build`: **passed**, TypeScript/Vite production build, exit code 0.
+- `npm --prefix frontend test`: initial sandbox run failed before tests with Node `spawn EPERM`; rerun outside the sandbox **passed all 11 tests**, zero failures/skips, exit code 0.
+- Read-only MCP reinspection: intended project URL, six migration records matching disk, all seven empty RLS application tables, three private buckets, zero Storage objects and zero Auth users; restricted role flags above; security advisors returned no findings. Advisor results are not a proof of application security or live two-user RLS.
+- `git diff --check`: passed before the documentation handoff update; final recheck and status/diff inspection are recorded at the end of this checkpoint.
+
+### In progress and incomplete
+
+- End-to-end stages 2–8 acceptance requires real, verified Auth users and restricted database/Storage credentials. Source code and mocked tests alone do not complete those stages.
+- Positive two-user database RLS and direct Storage policy tests; USER/ADMIN ID-substitution tests across **every** private API; fresh role demotion; real ingestion/retrieval/citations/evaluation; worker restart/lease expiry and deletion race/failure tests.
+- Google first/returning sign-in and same-email identity handling; delivered signup/reset/email-change messages; persistent sessions and custom-avatar replace/remove in a browser.
+- Representative synthetic/new-paper retrieval parity, resource measurement and calibrated relevance/evidence sufficiency. Existing thresholds remain unchanged. Prompt-injection protections retain the existing system-prompt boundary; broader adversarial tests and justified additional defenses are still required. No semantic citation support guarantee is claimed.
+- Linux/container builds and parser resource enforcement, reverse proxy TLS/body/time/rate controls, model-cache provisioning, restart supervision, secret-safe logging audit, orphan/temp-file cleanup monitoring and operational runbook. The Docker model-cache volume starts empty and must be provisioned; do not launch it publicly as-is.
+- Reconcile the original RAG Guardrails Phase 2 checklist (not present in the planning baseline) before marking that phase complete.
+
+### Files changed in this implementation (all uncommitted)
+
+- Database: `supabase/migrations/20261109123309_researchlens_foundation.sql`, `20261109124438_researchlens_lifecycle_fencing.sql`, `20261109125223_researchlens_private_storage.sql`, `20261109125513_researchlens_cleanup_locks.sql`, `20261109130636_researchlens_operator_policy_audit.sql`, `20261109130905_researchlens_bounded_admission.sql`.
+- New backend package: `src/cloud/__init__.py`, `codec.py`, `database.py`, `isolation.py`, `limits.py`, `parse_job.py`, `repository.py`, `runtime.py`, `settings.py`, `storage.py`, `worker.py`.
+- Backend/API: `src/api/auth.py`, `main.py`, `schemas.py`, `state.py`; routers `account.py` (new), `admin.py`, `documents.py`, `evaluation.py`, `generation.py`, `retrieval.py`, `system.py`; `src/retrieval.py` only removes question text from logs.
+- Frontend: `frontend/package.json`, `package-lock.json`, `src/App.tsx`, `src/api/client.ts`, `src/components/Navbar.tsx`, `ProcessingModal.tsx`, `PrivateImage.tsx` (new), `workspace/StructuredReaderView.tsx`, `workspace/TablesFiguresView.tsx`; pages `AdminUsagePage.tsx`, `LandingPage.tsx`, `WorkspacePage.tsx`, and new `AuthPage.tsx`, `LibraryPage.tsx`, `ProfilePage.tsx`; new `src/auth/AuthProvider.tsx`, `navigation.ts`, `supabase.ts`.
+- Tests: `tests/test_api.py`, `test_usage.py`, new `test_cloud_auth.py`, `test_cloud_database.py`, `test_cloud_persistence.py`, and `frontend/tests/auth.test.mjs`.
+- Configuration/deployment templates: `.env.example`, new `requirements.txt`, `Dockerfile`, `compose.yaml`, `.dockerignore`. Real environment files and credentials were not populated.
+- Documentation: `PROGRESS.md`, `ARCHITECTURE.md`, `README.md`, `DECISIONS.md`; new `SUPABASE_SETUP.md`; existing untracked `SUPABASE_MIGRATION_PLAN.md` is the planning baseline, whose legacy-migration assumptions are superseded by the approved fresh start.
+
+### Manual configuration required
+
+Follow `SUPABASE_SETUP.md` for precise operator steps. Privately provision distinct restricted API/worker passwords and set backend `DATABASE_URL`, `WORKER_DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, existing Jina/Groq keys and exact frontend origins. Configure only the public URL/publishable key/API base URL in frontend `.env.local`. These credentials were absent/unconfigured; never replace restricted roles with postgres to work around access failures.
+
+Enable/verify native email confirmation, secure email change, SMTP, exact local/production callback/reset allowlists and Google provider/Google Cloud OAuth credentials. Create two verified test accounts, then operator-provision one intended ADMIN UUID. Keep application/private schemas out of the Data API exposed-schema list. Prepare verified PostgreSQL TLS, model assets and a measured persistent worker host. No provider credentials, SMTP configuration or hosting was invented.
+
+### Exact next steps to resume
+
+1. Read this checkpoint, `AGENTS.md`, `SUPABASE_SETUP.md`, and the migration baseline with the user's updated decisions. Inspect `git status --short` and current diffs; preserve all existing uncommitted changes. Do not import/delete legacy data.
+2. Confirm local migration versions still match `list_migrations`; **do not replay the six applied migrations**. Inspect existing schema/policies before any additional change.
+3. Configure operator-owned credentials privately using setup sections 1–5. Start exactly one API and one worker with a provisioned Docling cache; keep the frontend on localhost until acceptance passes.
+4. Run setup section 10's live acceptance matrix in stage order using new controlled test PDFs and two distinct verified accounts: database role/RLS, Auth/profile/routes, Storage ownership, durable ingestion/restarts, exact retrieval/provenance, evaluations/ADMIN analytics, account deletion/races. Include direct HTTP/Storage and SQL tests, not only UI restrictions.
+5. Address each demonstrated failure with focused changes and meaningful tests. Add adversarial retrieved-content tests and finish remaining calibrated guardrails without arbitrary ranking/threshold changes or indiscriminate extra LLM calls.
+6. Build/benchmark Docker on Linux, verify parser CPU/memory/network/temp-file limits and operational controls; select hosting without buying/upgrading/deploying unless separately instructed. Update documentation only with verified results.
+7. Re-run backend unittest discovery, frontend tests and production build after changes. Inspect final status/diff and record acceptance evidence and outstanding manual actions. Mark stages complete only once their behavior is verified. Return to the remaining original Phase 2 work afterwards.
+
+### Final handoff safety
+
+No further implementation stage or migration was started during the handoff. All verification commands above have completed. No commits, pushes, hosting deployment, paid upgrades or destructive cleanup were performed. The working tree intentionally contains the listed implementation files for review/resumption; it is not a clean Git checkout. Missing runtime configuration fails closed rather than restoring local data or accepting the old shared admin key.
+
+Final handoff review inspected 64 modified/untracked files, including new files omitted by ordinary `git diff`. Python AST parsing found no syntax errors; scans found no merge markers, unexpected empty files or added secret-key/JWT credential-pattern matches (this is a targeted check, not a comprehensive security audit). Tracked API/frontend/test diffs and configuration templates were reviewed; local migration filenames match all six remotely recorded versions. Final `git status --short`, diff summary and `git diff --check` were inspected after documentation updates; whitespace validation passed. Git emits only its configured LF-to-CRLF conversion warnings. No real environment/credential file is listed among the changes. Backend and frontend verification processes launched for this checkpoint have exited; no worker or deployment was started during the handoff.
+
+
 ## 1. Current Development Stage
-**Stage**: RAG Guardrails Phase 1 — Deterministic Correctness & Reliability (Completed & Verified, 2026-11-08)
+**Stage**: Supabase source integration checkpoint; live acceptance and security/operational verification pending. RAG Guardrails Phase 1 was completed and verified on 2026-11-08; the original remaining Phase 2 work resumes after migration acceptance.
 
 ## 2. Completed Work
 - [x] **RAG Guardrails Phase 1 — Deterministic Correctness & Reliability**:
@@ -270,7 +381,7 @@
     - Verified frontend production build succeeds cleanly via `npm --prefix frontend run build`.
 
 ## 3. Work In Progress
-- [ ] Phase 3.7 complete. System is verified end-to-end.
+- [ ] Supabase live acceptance and remaining hardening, as detailed in the checkpoint above. Historical local-application end-to-end results do not validate the new Supabase runtime.
 
 ## 4. Outstanding Tasks (Phase 4 Roadmap)
 - [ ] **Phase 4: Advanced Cross-Referencing & Enhanced Visuals**:
@@ -280,6 +391,8 @@
   - Formula rendering enhancements with KaTeX / MathJax normalization.
 
 ## 5. Startup and Configuration Instructions
+
+The supported application's current instructions are in `SUPABASE_SETUP.md`. Configure restricted Supabase API/worker credentials, native Auth and frontend public values first; start one independent worker with provisioned local models alongside FastAPI. The server fails closed without cloud configuration.
 
 ### Prerequisites
 - Python 3.13+ virtual environment in `.venv/`
@@ -309,8 +422,8 @@ JINA_API_KEY="your-jina-api-key-here"
 # Groq API key (required for grounded RAG answer synthesis)
 GROQ_API_KEY="your-groq-api-key-here"
 
-# Admin API Key (required for accessing /admin/usage telemetry)
-ADMIN_API_KEY="dev-admin-secret-key-change-in-prod"
+# Also configure the Supabase values in .env.example using SUPABASE_SETUP.md.
+# ADMIN_API_KEY is no longer used; an operator-provisioned ADMIN session is required.
 ```
 Frontend `.env` in `frontend/.env`:
 ```bash
@@ -319,8 +432,8 @@ VITE_API_BASE_URL="http://localhost:8000"
 
 ### Accessing Admin Usage Dashboard
 - Admin Dashboard URL: `http://localhost:5173/admin/usage`
-- The dashboard is intentionally unlisted in the navigation menu.
-- Configure or enter the `ADMIN_API_KEY` in the key settings modal inside the dashboard.
+- The dashboard is linked for authenticated ADMIN profiles only.
+- Sign in as an operator-provisioned ADMIN; backend authorization applies to every endpoint. No key settings modal or shared admin key is used.
 
 ## 6. Known Limitations
 - **Jina AI Free Tier Limits**: 100 RPM and 100,000 TPM restrictions enforced by centralized global rate limiter.

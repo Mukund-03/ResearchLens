@@ -1,9 +1,13 @@
+import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthProvider';
+import { supabase } from '../auth/supabase';
 import React, { useEffect, useState } from 'react';
-import { Layers, ExternalLink, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Layers, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { getSystemStatus } from '../api/client';
 import type { SystemStatus } from '../api/client';
 
 export const Navbar: React.FC = () => {
+  const {session, account} = useAuth();
   const [status, setStatus] = useState<SystemStatus | null>(null);
 
   useEffect(() => {
@@ -73,17 +77,7 @@ export const Navbar: React.FC = () => {
             </div>
           </div>
 
-          {/* Streamlit Companion */}
-          <a
-            href="http://localhost:8501"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1.5 rounded-md border border-[#EAE8E0] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#252821] hover:bg-[#F5F4EE] transition-colors shadow-2xs"
-            title="Access the companion Streamlit app on port 8501"
-          >
-            <span>Streamlit App</span>
-            <ExternalLink className="h-3 w-3 text-[#73766F]" />
-          </a>
+          {session ? <nav className="flex items-center gap-3 text-sm"><Link to="/library">Library</Link><Link to="/profile">Profile</Link>{account?.profile.role === 'ADMIN' && <Link to="/admin/usage">Usage</Link>}<button onClick={()=>void supabase?.auth.signOut()}>Sign out</button></nav> : <nav className="flex gap-3 text-sm"><Link to="/login">Sign in</Link><Link to="/register">Register</Link></nav>}
         </div>
       </div>
     </header>

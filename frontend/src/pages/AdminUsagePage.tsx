@@ -9,9 +9,7 @@ import {
   Coins,
   AlertCircle,
   CheckCircle2,
-  RefreshCw,
-  Key,
-  Layers,
+  RefreshCw,  Layers,
   Clock,
   Filter,
   XCircle,
@@ -28,19 +26,14 @@ import {
   getAdminCacheStats,
   getAdminModelStats,
   getAdminHistory,
-  getStoredAdminKey,
-  setStoredAdminKey,
-  DEFAULT_DEV_ADMIN_KEY,
+
+
 } from '../api/client';
 
 type TabType = 'overview' | 'caching' | 'history' | 'models';
 
 export const AdminUsagePage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
-  const [adminKey, setAdminKey] = useState<string>(getStoredAdminKey());
-  const [isKeyModalOpen, setIsKeyModalOpen] = useState<boolean>(false);
-  const [keyInput, setKeyInput] = useState<string>(adminKey);
-
   // Data states
   const [overview, setOverview] = useState<UsageOverview | null>(null);
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
@@ -69,9 +62,9 @@ export const AdminUsagePage: React.FC = () => {
 
     try {
       const [overviewData, cacheData, modelData, historyData] = await Promise.all([
-        getAdminOverview(adminKey),
-        getAdminCacheStats(adminKey),
-        getAdminModelStats(adminKey),
+        getAdminOverview(),
+        getAdminCacheStats(),
+        getAdminModelStats(),
         getAdminHistory(
           {
             page: historyPage,
@@ -80,8 +73,7 @@ export const AdminUsagePage: React.FC = () => {
             status: filterStatus !== 'all' ? filterStatus : undefined,
             startDate: filterStartDate || undefined,
             endDate: filterEndDate || undefined,
-          },
-          adminKey
+          }
         ),
       ]);
 
@@ -91,9 +83,9 @@ export const AdminUsagePage: React.FC = () => {
       setHistory(historyData);
     } catch (err: any) {
       const status = err.response?.status;
-      if (status === 401) {
+      if (status === 401 || status === 403) {
         setIsAuthError(true);
-        setError('Unauthorized: Administrative API key required. Please configure your access key.');
+        setError('Your session no longer has administrative access.');
       } else {
         const detail = err.response?.data?.detail || err.message || 'Failed to load usage data.';
         setError(detail);
@@ -102,19 +94,11 @@ export const AdminUsagePage: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [adminKey, historyPage, historyPageSize, filterModel, filterStatus, filterStartDate, filterEndDate]);
+  }, [historyPage, historyPageSize, filterModel, filterStatus, filterStartDate, filterEndDate]);
 
   useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
-
-  const handleSaveKey = () => {
-    const trimmed = keyInput.trim() || DEFAULT_DEV_ADMIN_KEY;
-    setStoredAdminKey(trimmed);
-    setAdminKey(trimmed);
-    setIsKeyModalOpen(false);
-    fetchDashboardData();
-  };
 
   const handleResetFilters = () => {
     setFilterModel('all');
@@ -174,13 +158,7 @@ export const AdminUsagePage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIsKeyModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors"
-            >
-              <Key className="w-3.5 h-3.5 text-slate-500" />
-              <span>Admin Key: {adminKey ? `${adminKey.slice(0, 6)}...` : 'Not Set'}</span>
-            </button>
+            <a href="/library" className="text-sm text-slate-600">Back to library</a>
 
             <button
               onClick={() => fetchDashboardData(true)}
@@ -217,16 +195,10 @@ export const AdminUsagePage: React.FC = () => {
               <div>
                 <h4 className="font-semibold text-sm">Administrative Authorization Required</h4>
                 <p className="text-xs text-red-700 mt-0.5">
-                  The backend rejected the request. Please supply the configured <code className="font-mono bg-red-100 px-1 py-0.5 rounded">ADMIN_API_KEY</code>.
-                </p>
+                  The backend rejected the request. Sign in with an operator-provisioned ADMIN account.</p>
               </div>
             </div>
-            <button
-              onClick={() => setIsKeyModalOpen(true)}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-medium rounded-md shadow-xs transition-colors cursor-pointer"
-            >
-              Configure Admin Key
-            </button>
+            <a href="/library" className="text-sm text-slate-600">Back to library</a>
           </div>
         )}
 
@@ -480,7 +452,7 @@ export const AdminUsagePage: React.FC = () => {
                     </div>
                     <div className="py-2.5 flex items-center justify-between">
                       <dt className="text-slate-600">Persistence Engine</dt>
-                      <dd className="font-mono text-slate-700 text-[11px]">JSON Atomic Store (PostgreSQL-Ready)</dd>
+                      <dd className="font-mono text-slate-700 text-[11px]">Supabase PostgreSQL</dd>
                     </div>
                   </dl>
                 </div>
@@ -798,51 +770,6 @@ export const AdminUsagePage: React.FC = () => {
         )}
       </main>
 
-      {/* Admin Key Configuration Modal */}
-      {isKeyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center gap-3 text-slate-900">
-              <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
-                <Key className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-sm">Configure Administrative Access Key</h3>
-                <p className="text-xs text-slate-500">Enforces backend authentication on /api/admin/usage</p>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-slate-700">Admin API Key</label>
-              <input
-                type="password"
-                value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)}
-                placeholder="Enter ADMIN_API_KEY"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
-              />
-              <p className="text-[11px] text-slate-500">
-                Default local development key: <code className="bg-slate-100 px-1 py-0.5 rounded">{DEFAULT_DEV_ADMIN_KEY}</code>
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                onClick={() => setIsKeyModalOpen(false)}
-                className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSaveKey}
-                className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium shadow-xs transition-colors cursor-pointer"
-              >
-                Save & Authenticate
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

@@ -17,7 +17,7 @@ router = APIRouter(prefix="/retrieval", tags=["Retrieval"])
     response_model=RetrievalStatusResponse,
     summary="Get document indexing status in vector store",
 )
-async def get_retrieval_status(
+def get_retrieval_status(
     document_id: str,
     state: AppState = Depends(get_app_state),
 ) -> RetrievalStatusResponse:
@@ -59,7 +59,7 @@ async def get_retrieval_status(
     response_model=SearchResponse,
     summary="Search top-k evidence passages for a research question",
 )
-async def search_evidence(
+def search_evidence(
     document_id: str,
     request: SearchRequest,
     state: AppState = Depends(get_app_state),
@@ -96,6 +96,14 @@ async def search_evidence(
             detail=f"Document '{doc.metadata.filename}' is not indexed or indexing has not completed. Please wait until indexing completes.",
         )
 
+    if request.ranking_config:
+        from dataclasses import fields
+        import math
+        allowed = {field.name for field in fields(RankingConfig)}
+        if any(key not in allowed or (type(value) is not bool if key=='enabled' else
+                type(value) not in (float,int) or not math.isfinite(value) or abs(value)>0.1)
+                for key,value in request.ranking_config.items()):
+            raise HTTPException(400, "Invalid ranking configuration")
     ranking_cfg = None
     if request.ranking_config:
         try:
@@ -117,7 +125,7 @@ async def search_evidence(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Evidence search failed: {exc}",
+            detail="Evidence search failed. Please retry.",
         )
 
     query_intent = classify_query_intent(clean_query).value

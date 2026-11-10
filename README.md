@@ -14,7 +14,7 @@ ResearchLens is structured as a decoupled web application:
   - **Layout-Aware Chunking**: Hierarchical text chunking respecting section headings and suppressing metadata fragments (`src/chunker.py`)
   - **Jina AI Embeddings**: Default `jina-embeddings-v5-text-small` (1024-dim) with task-specific adapters (`retrieval.passage` for documents, `retrieval.query` for search) (`src/embeddings.py`)
   - **Semantic Retrieval**: NumPy-based cosine similarity ranking with section-aware boosts and penalties (`src/retrieval.py`)
-  - **Local Vector Storage**: Deterministic SHA-256 composite caching with partial batch resumption (`src/storage.py`)
+  - **Supabase Persistence**: Restricted PostgreSQL/pgvector, private Storage and recoverable ingestion (`src/cloud/`), preserving exact NumPy ranking, deterministic index integrity and partial vector resumption. Local storage code remains for isolated tests/legacy prototype use.
   - **Grounded Research Q&A (RAG)**: Groq LLM answer generation with application-side citation validation (`src/generation.py`)
   - **Evaluation Suite**: Grounded evaluation dataset generator and relevance labeling (`src/evaluation.py`)
 - **Legacy Prototype**: Streamlit (`app.py`, `src/ui/`) is preserved as an unmaintained initial prototype. **React + FastAPI is the sole actively maintained and supported application.**
@@ -42,16 +42,18 @@ ResearchLens is structured as a decoupled web application:
 
 ## Setup & Running the Application
 
+The supported FastAPI application is transitioning to Supabase with a fresh dataset. Read [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for restricted database credentials, native Auth/Google/SMTP, private Storage and the independent worker. Both runtime connections and real-database readiness now pass. [SUPABASE_STATUS.md](SUPABASE_STATUS.md) gives the complete acceptance assessment; [PROGRESS.md](PROGRESS.md) records the checkpoint. Browser/paper/recovery acceptance remains pending, so the application is not deployment-ready.
+
 ### 1. Prerequisites
 - Python 3.13+ installed with virtual environment `.venv`
 - Node.js 18+ and `npm`
 
 ### 2. Environment Configuration
-Copy the example environment template:
+Create the environment file only if it does not already exist:
 ```powershell
-copy .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
-Edit `.env` to configure your API keys:
+Edit `.env` privately using the current `.env.example` and `SUPABASE_SETUP.md`. Supabase runtime credentials are required in addition to the provider keys:
 ```env
 # Jina AI API Key (required for embeddings and semantic search)
 JINA_API_KEY=your_jina_api_key_here
@@ -59,9 +61,15 @@ JINA_API_KEY=your_jina_api_key_here
 # Groq API Key (required for grounded RAG answer synthesis)
 GROQ_API_KEY=your_groq_api_key_here
 
-# Admin Key (required for accessing internal /admin/usage telemetry)
-ADMIN_API_KEY=dev-admin-secret-key-change-in-prod
+# Restricted application and worker database logins; never use postgres here
+DATABASE_URL=<restricted API connection with verified TLS>
+WORKER_DATABASE_URL=<restricted worker connection with verified TLS>
+SUPABASE_URL=https://odhvvdqecmqyapmlfqmk.supabase.co
+SUPABASE_PUBLISHABLE_KEY=<public publishable key>
+SUPABASE_SECRET_KEY=<server-only secret key>
 ```
+
+The application loads the project-root `.env`, preserving host environment values; `.env.example` is not loaded. Restart processes after changes. Verified hosted PostgreSQL connections have a shipped public Supabase CA fallback; explicit `sslrootcert`/`PGSSLROOTCERT` settings take precedence. Run `.venv/Scripts/python.exe -B -m src.cloud.check --live` for a read-only, credential-free report.
 
 ### 3. Start Backend Server (FastAPI)
 Run uvicorn through Python using the virtual environment:
@@ -70,6 +78,12 @@ Run uvicorn through Python using the virtual environment:
 ```
 - API Base URL: `http://localhost:8000`
 - Interactive OpenAPI Docs: `http://localhost:8000/docs`
+
+Start one ingestion worker in a separate terminal after provisioning its local Docling model cache:
+
+```powershell
+.\.venv\Scripts\python -m src.cloud.worker
+```
 
 ### 4. Start Frontend Application (React + Vite)
 In a separate terminal:
@@ -80,10 +94,12 @@ npm run dev
 ```
 Open your browser at `http://localhost:5173`.
 
+Configure `frontend/.env` or `frontend/.env.local` with `VITE_API_BASE_URL`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as described in `SUPABASE_SETUP.md`. The local file overrides the base file. Vite values are public: never place database passwords, secret/service-role keys or provider secrets there. The homepage is public; sign-in and an active verified profile are required for the library/workspace.
+
 ### 5. Accessing Admin API Usage Dashboard
 - URL: `http://localhost:5173/admin/usage`
 - This is an unlisted administrative console for monitoring Groq token consumption, prompt caching hit rates (50% discount savings), latency metrics, model breakdown, and generation failure logs.
-- Authenticate via `X-Admin-Key` (defaults to `dev-admin-secret-key-change-in-prod` for local development).
+- Sign in as an operator-provisioned ADMIN. Every dashboard API request checks the current backend profile role. Shared `X-Admin-Key` authentication has been removed; ADMIN has no automatic access to other users' private papers.
 
 
 ---
@@ -94,7 +110,7 @@ Run the backend unit and integration test suite:
 ```powershell
 python -m unittest discover tests
 ```
-All tests run 100% offline with mocked external services, covering:
+External application services are mocked in the automated tests. The real Docling conversion test uses installed model assets and may request Hugging Face revision metadata unless offline model mode is set. Tests cover:
 - Jina AI embedding service, task routing, batch budgeting, and retry handling
 - Domain models and Docling layout extraction
 - Section-aware chunking and split metadata fragment suppression

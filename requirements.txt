@@ -1,0 +1,14 @@
+# Supported FastAPI runtime. Install in an isolated Python 3.13 environment.
+fastapi==0.162.0
+uvicorn>=0.40,<1
+python-multipart>=0.0.22,<1
+python-dotenv==1.2.4
+httpx==0.28.1
+numpy==2.5.4
+pandas>=2.2,<4
+Pillow>=12,<14
+openai>=2,<3
+docling==2.140.0
+docling-core==2.101.0
+pypdfium2>=5.14,<6
+psycopg[binary,pool]==3.3.8

@@ -11,6 +11,7 @@ import {
   Layers,
   Database
 } from 'lucide-react';
+import type { ProgressSource } from '../api/client';
 import { createProgressEventSource, getDocumentStatus } from '../api/client';
 import type { ProgressStatus } from '../api/client';
 
@@ -50,7 +51,9 @@ export const ProcessingModal: React.FC<ProcessingModalProps> = ({
   });
 
   useEffect(() => {
-    let eventSource: EventSource | null = null;
+    let alive = true;
+    let completionTimer: ReturnType<typeof setTimeout> | null = null;
+    let eventSource: ProgressSource | null = null;
     let pollInterval: ReturnType<typeof setInterval> | null = null;
 
     try {
@@ -59,13 +62,12 @@ export const ProcessingModal: React.FC<ProcessingModalProps> = ({
       eventSource.onmessage = (event) => {
         try {
           const data: ProgressStatus = JSON.parse(event.data);
+          if (!alive || data.document_id !== documentId) return;
           setTaskStatus(data);
 
           if (data.status === 'ready') {
             eventSource?.close();
-            setTimeout(() => {
-              onComplete(documentId);
-            }, 600);
+            completionTimer = setTimeout(() => { if (alive) onComplete(documentId); }, 600);
           } else if (data.status === 'error') {
             eventSource?.close();
           }
@@ -84,10 +86,11 @@ export const ProcessingModal: React.FC<ProcessingModalProps> = ({
           pollInterval = setInterval(async () => {
             try {
               const data = await getDocumentStatus(documentId);
-              setTaskStatus(data);
+              if (!alive || data.document_id !== documentId) return;
+          setTaskStatus(data);
               if (data.status === 'ready') {
                 if (pollInterval) clearInterval(pollInterval);
-                setTimeout(() => onComplete(documentId), 600);
+                completionTimer = setTimeout(() => { if (alive) onComplete(documentId); }, 600);
               } else if (data.status === 'error') {
                 if (pollInterval) clearInterval(pollInterval);
               }
@@ -101,10 +104,11 @@ export const ProcessingModal: React.FC<ProcessingModalProps> = ({
       pollInterval = setInterval(async () => {
         try {
           const data = await getDocumentStatus(documentId);
+          if (!alive || data.document_id !== documentId) return;
           setTaskStatus(data);
           if (data.status === 'ready') {
             if (pollInterval) clearInterval(pollInterval);
-            setTimeout(() => onComplete(documentId), 600);
+            completionTimer = setTimeout(() => { if (alive) onComplete(documentId); }, 600);
           } else if (data.status === 'error') {
             if (pollInterval) clearInterval(pollInterval);
           }
@@ -115,6 +119,8 @@ export const ProcessingModal: React.FC<ProcessingModalProps> = ({
     }
 
     return () => {
+      alive = false;
+      if (completionTimer) clearTimeout(completionTimer);
       if (eventSource) eventSource.close();
       if (pollInterval) clearInterval(pollInterval);
     };

@@ -11,6 +11,8 @@ import {
   X,
   ExternalLink,
 } from 'lucide-react';
+import { PrivateImage } from '../PrivateImage';
+import { apiClient } from '../../api/client';
 import { getDocumentTables, getDocumentFigures, getFigureImageUrl } from '../../api/client';
 import type { TableItem, FigureItem } from '../../api/client';
 
@@ -278,9 +280,7 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
             </div>
           ) : (
             figures.map((fig, idx) => {
-              const imageUrl = fig.image_url
-                ? (fig.image_url.startsWith('http') ? fig.image_url : getFigureImageUrl(documentId, fig.element_id))
-                : getFigureImageUrl(documentId, fig.element_id);
+              const imageUrl = getFigureImageUrl(documentId, fig.element_id);
               const isFailed = failedImageIds.has(fig.element_id);
               const isLoaded = loadedImageIds.has(fig.element_id);
 
@@ -308,11 +308,12 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
                             <span className="text-[10px] text-[#73766F]">Loading image...</span>
                           </div>
                         )}
-                        <img
+                        <PrivateImage
                           src={imageUrl}
                           alt={fig.caption || `Figure ${idx + 1}`}
                           onLoad={() => setLoadedImageIds((prev) => new Set(prev).add(fig.element_id))}
                           onError={() => handleImageError(fig.element_id)}
+                          onFetchError={() => handleImageError(fig.element_id)}
                           className={`max-h-[290px] w-auto object-contain p-2 cursor-pointer transition-transform duration-200 group-hover:scale-[1.01] ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
                           onClick={() => setEnlargedFigure(fig)}
                           loading="lazy"
@@ -380,7 +381,8 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href={enlargedFigure.image_url || `/api/documents/${documentId}/figures/${enlargedFigure.element_id}/image`}
+                  href="#"
+                  onClick={async e=>{e.preventDefault(); const response=await apiClient.get<Blob>(getFigureImageUrl(documentId,enlargedFigure.element_id),{responseType:'blob'}); const url=URL.createObjectURL(response.data); const link=document.createElement('a'); link.href=url;link.download='figure.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}
                   target="_blank"
                   rel="noopener noreferrer"
                   download={`figure_${enlargedFigure.element_id}.png`}
@@ -400,8 +402,8 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-auto flex items-center justify-center bg-[#FDFCF8] rounded border border-[#EAE8E0] p-4 min-h-[300px]">
-              <img
-                src={enlargedFigure.image_url || `/api/documents/${documentId}/figures/${enlargedFigure.element_id}/image`}
+              <PrivateImage
+                src={getFigureImageUrl(documentId, enlargedFigure.element_id)}
                 alt={enlargedFigure.caption || 'Enlarged figure'}
                 className="max-h-[70vh] w-auto object-contain shadow-xs"
               />

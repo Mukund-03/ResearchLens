@@ -25,12 +25,8 @@ from unittest.mock import MagicMock, patch
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from src.api.auth import (
-    DEFAULT_DEV_ADMIN_KEY,
-    AdminPrincipal,
-    get_configured_admin_key,
-    verify_admin_access,
-)
+from src.api.auth import Principal, require_user, verify_admin_access
+from src.api.state import get_app_state
 from src.api.main import create_app
 from src.api.state import AppState, set_app_state
 from src.generation import GenerationService
@@ -403,125 +399,55 @@ class TestGenerationServiceUsageTracking(unittest.TestCase):
 
 
 class TestAdminAuthorizationAndEndpoints(unittest.TestCase):
-    """Test suite verifying admin authorization dependency and protected API endpoints."""
-
+    """Metrics preserved; Supabase USER/ADMIN identity replaces shared keys."""
     def setUp(self) -> None:
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.usage_dir = os.path.join(self.temp_dir.name, "usage")
-        self.usage_store = UsageStore(storage_dir=self.usage_dir)
-
-        # Pre-seed records
-        self.usage_store.record_success("openai/gpt-oss-20b", 1200, 300, 1500, 400, 220.0)
-        self.usage_store.record_success("openai/gpt-oss-120b", 800, 200, 1000, 0, 310.0)
-        self.usage_store.record_failure("openai/gpt-oss-20b", "GroqRateLimitError", 80.0)
-
-        self.app_state = AppState(
-            cache_dir=os.path.join(self.temp_dir.name, "cache"),
-            eval_storage_dir=os.path.join(self.temp_dir.name, "eval"),
-            doc_storage_dir=os.path.join(self.temp_dir.name, "docs"),
-            figure_storage_dir=os.path.join(self.temp_dir.name, "figs"),
-            usage_store=self.usage_store,
-        )
-        set_app_state(self.app_state)
-
-        self.app = create_app()
-        self.client = TestClient(self.app)
-        self.admin_key = "test-secret-admin-key"
+        self.temp_dir=tempfile.TemporaryDirectory()
+        self.store=UsageStore(storage_dir=self.temp_dir.name)
+        self.store.record_success("openai/gpt-oss-20b",1200,300,1500,400,220.0)
+        self.store.record_success("openai/gpt-oss-120b",800,200,1000,0,310.0)
+        self.store.record_failure("openai/gpt-oss-20b","GroqRateLimitError",80.0)
+        self.app=create_app()
+        state=MagicMock()
+        state.usage_store=self.store
+        self.app.dependency_overrides[get_app_state]=lambda:state
+        self.client=TestClient(self.app)
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
 
-    def test_missing_admin_key_returns_401(self) -> None:
-        """GET /api/admin/usage/overview without authorization must return 401 Unauthorized."""
-        resp = self.client.get("/api/admin/usage/overview")
-        self.assertEqual(resp.status_code, 401)
-        self.assertIn("requires authorization", resp.json()["detail"].lower())
+    def authorize(self,role: str) -> None:
+        self.app.dependency_overrides[require_user]=lambda:Principal(
+            '12345678-1234-1234-1234-123456789abc','test',{}, {'role':role,'is_active':True})
 
-    def test_invalid_admin_key_returns_401(self) -> None:
-        """GET /api/admin/usage/overview with invalid key returns 401 Unauthorized."""
-        with patch.dict(os.environ, {"ADMIN_API_KEY": self.admin_key}):
-            resp = self.client.get(
-                "/api/admin/usage/overview",
-                headers={"X-Admin-Key": "wrong-key"},
-            )
-            self.assertEqual(resp.status_code, 401)
-            self.assertIn("invalid", resp.json()["detail"].lower())
+    def test_guests_and_old_admin_keys_denied(self) -> None:
+        for headers in ({},{'X-Admin-Key':'dev-admin-secret-key-change-in-prod'}):
+            self.assertEqual(self.client.get('/api/admin/usage/overview',headers=headers).status_code,401)
 
-    def test_valid_x_admin_key_header_succeeds(self) -> None:
-        """GET /api/admin/usage/overview with valid X-Admin-Key header succeeds."""
-        with patch.dict(os.environ, {"ADMIN_API_KEY": self.admin_key}):
-            resp = self.client.get(
-                "/api/admin/usage/overview",
-                headers={"X-Admin-Key": self.admin_key},
-            )
-            self.assertEqual(resp.status_code, 200)
-            data = resp.json()
-            self.assertEqual(data["total_requests"], 3)
-            self.assertEqual(data["successful_requests"], 2)
-            self.assertEqual(data["failed_requests"], 1)
-            self.assertEqual(data["total_prompt_tokens"], 2000)
-            self.assertEqual(data["total_cached_tokens"], 400)
-            self.assertEqual(data["cache_hit_rate"], 20.0)
+    def test_user_denied_all_dashboard_endpoints(self) -> None:
+        self.authorize('USER')
+        for path in ('overview','cache','models','history'):
+            self.assertEqual(self.client.get('/api/admin/usage/'+path).status_code,403)
 
-    def test_valid_bearer_token_authorization_succeeds(self) -> None:
-        """GET /api/admin/usage/overview with Authorization: Bearer <key> succeeds."""
-        with patch.dict(os.environ, {"ADMIN_API_KEY": self.admin_key}):
-            resp = self.client.get(
-                "/api/admin/usage/overview",
-                headers={"Authorization": f"Bearer {self.admin_key}"},
-            )
-            self.assertEqual(resp.status_code, 200)
+    def test_admin_overview_and_cache_preserved(self) -> None:
+        self.authorize('ADMIN')
+        result=self.client.get('/api/admin/usage/overview')
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json()['total_requests'],3)
+        self.assertEqual(result.json()['total_cached_tokens'],400)
+        self.assertEqual(self.client.get('/api/admin/usage/cache').json()['requests_with_cache_hits'],1)
 
-    def test_dev_admin_key_fallback_when_env_not_configured(self) -> None:
-        """When ADMIN_API_KEY is unset in environment, DEFAULT_DEV_ADMIN_KEY works."""
-        with patch.dict(os.environ, {}, clear=True):
-            resp = self.client.get(
-                "/api/admin/usage/overview",
-                headers={"X-Admin-Key": DEFAULT_DEV_ADMIN_KEY},
-            )
-            self.assertEqual(resp.status_code, 200)
+    def test_admin_models_and_history_preserved(self) -> None:
+        self.authorize('ADMIN')
+        self.assertEqual(len(self.client.get('/api/admin/usage/models').json()['models']),2)
+        history=self.client.get('/api/admin/usage/history?page=1&page_size=2').json()
+        self.assertEqual(history['total_records'],3)
+        self.assertEqual(len(history['records']),2)
 
-    def test_admin_cache_endpoint(self) -> None:
-        """GET /api/admin/usage/cache returns cache metrics and timeline."""
-        with patch.dict(os.environ, {"ADMIN_API_KEY": self.admin_key}):
-            resp = self.client.get(
-                "/api/admin/usage/cache",
-                headers={"X-Admin-Key": self.admin_key},
-            )
-            self.assertEqual(resp.status_code, 200)
-            data = resp.json()
-            self.assertEqual(data["total_cached_tokens"], 400)
-            self.assertEqual(data["requests_with_cache_hits"], 1)
-            self.assertIsInstance(data["timeline"], list)
+    def test_role_demotion_takes_effect_next_request(self) -> None:
+        self.authorize('ADMIN')
+        self.assertEqual(self.client.get('/api/admin/usage/overview').status_code,200)
+        self.authorize('USER')
+        self.assertEqual(self.client.get('/api/admin/usage/overview').status_code,403)
 
-    def test_admin_models_endpoint(self) -> None:
-        """GET /api/admin/usage/models returns per-model distribution."""
-        with patch.dict(os.environ, {"ADMIN_API_KEY": self.admin_key}):
-            resp = self.client.get(
-                "/api/admin/usage/models",
-                headers={"X-Admin-Key": self.admin_key},
-            )
-            self.assertEqual(resp.status_code, 200)
-            data = resp.json()
-            models = {m["model"]: m for m in data["models"]}
-            self.assertIn("openai/gpt-oss-20b", models)
-            self.assertIn("openai/gpt-oss-120b", models)
-
-    def test_admin_history_endpoint_with_pagination(self) -> None:
-        """GET /api/admin/usage/history returns paginated records."""
-        with patch.dict(os.environ, {"ADMIN_API_KEY": self.admin_key}):
-            resp = self.client.get(
-                "/api/admin/usage/history?page=1&page_size=2",
-                headers={"X-Admin-Key": self.admin_key},
-            )
-            self.assertEqual(resp.status_code, 200)
-            data = resp.json()
-            self.assertEqual(data["page"], 1)
-            self.assertEqual(data["page_size"], 2)
-            self.assertEqual(data["total_records"], 3)
-            self.assertEqual(data["total_pages"], 2)
-            self.assertEqual(len(data["records"]), 2)
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

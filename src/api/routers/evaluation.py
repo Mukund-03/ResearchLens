@@ -21,7 +21,7 @@ router = APIRouter(prefix="/evaluation", tags=["Evaluation"])
     "/records",
     summary="Get all evaluation runs and retrieved passage records",
 )
-async def get_evaluation_runs(
+def get_evaluation_runs(
     document_id: Optional[str] = Query(None, description="Filter runs by document ID"),
     state: AppState = Depends(get_app_state),
 ) -> Dict[str, Any]:
@@ -40,7 +40,7 @@ async def get_evaluation_runs(
     "/records/{record_id}/label",
     summary="Update relevance label for an evaluation passage record",
 )
-async def update_relevance_label(
+def update_relevance_label(
     record_id: str,
     request: LabelUpdateRequest,
     state: AppState = Depends(get_app_state),
@@ -67,7 +67,7 @@ async def update_relevance_label(
     "/metrics",
     summary="Compute retrieval benchmark quality metrics (Precision@K, MRR, NDCG)",
 )
-async def get_evaluation_metrics(
+def get_evaluation_metrics(
     state: AppState = Depends(get_app_state),
 ) -> Dict[str, Any]:
     """Calculate retrieval quality metrics from labeled records."""
@@ -128,9 +128,9 @@ async def get_evaluation_metrics(
 
 @router.post(
     "/draft-dataset/{document_id}",
-    summary="Generate draft evaluation queries from document chunks without external API cost",
+    summary="Generate draft questions locally and retrieve evidence using Jina query embeddings",
 )
-async def generate_draft_dataset(
+def generate_draft_dataset(
     document_id: str,
     request: DraftDatasetRequest = DraftDatasetRequest(),
     state: AppState = Depends(get_app_state),
@@ -239,7 +239,7 @@ async def generate_draft_dataset(
     "/export",
     summary="Export evaluation dataset as CSV",
 )
-async def export_evaluation_csv(
+def export_evaluation_csv(
     state: AppState = Depends(get_app_state),
 ) -> Response:
     """Download the full evaluation dataset as a structured CSV file."""
@@ -260,7 +260,9 @@ async def import_evaluation_csv(
     state: AppState = Depends(get_app_state),
 ) -> Dict[str, Any]:
     """Upload a CSV to synchronize updated relevance labels and import records."""
-    content_bytes = await file.read()
+    content_bytes = await file.read(1_000_001)
+    if len(content_bytes) > 1_000_000:
+        raise HTTPException(413, "Evaluation CSV must be at most 1 MB")
     csv_text = content_bytes.decode("utf-8", errors="replace")
     updated_count, new_count = state.eval_store.import_from_csv(csv_text)
 

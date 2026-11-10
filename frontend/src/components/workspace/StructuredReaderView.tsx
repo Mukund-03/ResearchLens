@@ -4,6 +4,7 @@ import {
   Search,
   ListTree,
 } from 'lucide-react';
+import { PrivateImage } from '../PrivateImage';
 import { getFigureImageUrl } from '../../api/client';
 import type { DocumentDetail, DocumentElement } from '../../api/client';
 
@@ -274,7 +275,7 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
                             </div>
                             {el.has_image && (
                               <div className="flex justify-center p-2 bg-[#FFFFFF] rounded border border-[#EAE8E0] overflow-hidden">
-                                <img
+                                <PrivateImage
                                   src={getFigureImageUrl(doc.document_id, el.id)}
                                   alt={el.caption || el.text || 'Figure'}
                                   className="max-h-72 object-contain"

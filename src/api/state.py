@@ -17,8 +17,10 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Set
+from typing import Any, AsyncGenerator, Callable, Dict, Iterator, List, Optional, Set, TYPE_CHECKING
 import uuid
+from fastapi import Depends
+from src.api.auth import Principal, require_user
 
 from src.chunker import LayoutAwareChunker
 from src.embeddings import EmbeddingService, JinaEmbeddingService, VoyageEmbeddingService
@@ -32,6 +34,9 @@ from src.storage import LocalVectorStore
 from src.usage import UsageStore
 
 logger = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from src.cloud.repository import CloudState
 
 
 @dataclass
@@ -407,7 +412,7 @@ class AppState:
             # Pre-extract and persist figure images to disk
             extracted_fig_count = 0
             try:
-                from src.api.routers.documents import _extract_element_image
+                from src.pdf_images import extract_element_image
                 fig_dir = self.figure_storage_dir / document_id
                 fig_dir.mkdir(parents=True, exist_ok=True)
                 for f in parsed_doc.get_figures():
@@ -422,7 +427,7 @@ class AppState:
                             except Exception:
                                 img_bytes = None
                         if not img_bytes and doc_record.file_bytes and f.bbox:
-                            img_bytes = _extract_element_image(
+                            img_bytes = extract_element_image(
                                 doc_record.file_bytes,
                                 f.page_no or 1,
                                 f.bbox,
@@ -600,12 +605,15 @@ def task_id_stage(task: Optional[TaskRecord]) -> int:
 _GLOBAL_APP_STATE: Optional[AppState] = None
 
 
-def get_app_state() -> AppState:
-    """Dependency injector / accessor for global AppState singleton."""
-    global _GLOBAL_APP_STATE
-    if _GLOBAL_APP_STATE is None:
-        _GLOBAL_APP_STATE = AppState()
-    return _GLOBAL_APP_STATE
+def get_app_state(user: Principal = Depends(require_user)) -> Iterator[CloudState]:
+    """Production uses request-scoped cloud data only; tests explicitly override it."""
+    from src.cloud.repository import CloudState
+    from src.cloud.runtime import get_runtime
+    state = CloudState(get_runtime(), user)
+    try:
+        yield state
+    finally:
+        state.close()
 
 
 def set_app_state(state: AppState) -> None:

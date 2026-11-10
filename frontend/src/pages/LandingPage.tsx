@@ -1,5 +1,6 @@
+import { useAuth } from '../auth/AuthProvider';
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
 import { Dropzone } from '../components/Dropzone';
 import { FeatureSections } from '../components/FeatureSections';
@@ -10,6 +11,7 @@ import { CheckCircle2 } from 'lucide-react';
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
+  const {account} = useAuth();
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [currentFile, setCurrentFile] = useState<File | null>(null);
@@ -17,6 +19,7 @@ export const LandingPage: React.FC = () => {
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const handleAnalyze = async (file: File) => {
+    if (!account) { navigate('/login?returnTo=%2Flibrary'); return; }
     setIsUploading(true);
     setUploadProgress(0);
     setCurrentFile(file);
@@ -82,11 +85,11 @@ export const LandingPage: React.FC = () => {
 
           {/* Upload Dropzone */}
           <div className="pt-2">
-            <Dropzone
+            {account ? <Dropzone
               onAnalyze={handleAnalyze}
               isUploading={isUploading && !activeDocumentId}
               uploadProgress={uploadProgress}
-            />
+            /> : <div className="p-8 border rounded-md max-w-xl mx-auto"><p className="mb-4">Sign in to upload papers and use your private research workspace.</p><Link className="rounded bg-[#626B45] text-white px-4 py-2" to="/login?returnTo=%2Flibrary">Get started</Link></div>}
 
             {uploadError && (
               <div className="max-w-xl mx-auto mt-4 rounded-md border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] text-left">

@@ -1,0 +1,36 @@
+# Local/operator deployment preparation; no hosting purchase or deployment performed.
+services:
+  api:
+    build: .
+    env_file: .env
+    command: python -m uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --workers 1
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+  worker:
+    build: .
+    env_file: .env
+    command: python -m src.cloud.worker
+    restart: unless-stopped
+    mem_limit: 5g
+    cpus: 2
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    volumes:
+      - docling-models:/home/researchlens/.cache
+volumes:
+  docling-models:

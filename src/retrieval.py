@@ -300,7 +300,7 @@ class SemanticRetriever(Retriever):
             q = np.array(q_vec, dtype=np.float32)
             q_norm = float(np.linalg.norm(q))
             if q_norm == 0.0:
-                logger.warning("Query vector has zero magnitude for query: %s", q_clean[:30])
+                logger.warning("Query vector has zero magnitude.")
                 results.append([])
                 continue
 
@@ -437,9 +437,8 @@ class SemanticRetriever(Retriever):
             )
 
         logger.info(
-            "Retrieved top %d evidence passages for query '%s...' (intent=%s)",
+            "Retrieved top %d evidence passages (intent=%s)",
             len(passages),
-            query_text[:40],
             query_intent.value,
         )
         return passages

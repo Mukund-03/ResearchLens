@@ -2,6 +2,23 @@
 
 This document records significant technical decisions made during the development of ResearchLens.
 
+## Supabase continuation decisions — 2026-11-10
+
+- **OAuth/session ownership:** Retain the installed Supabase SDK's automatic PKCE exchange, persistence and refresh. Callback routes wait for the verified application profile; avoid a duplicate manual exchange. Use exact redirect paths and tab-stored safe return destinations rather than expanding dashboard allowlists.
+- **TLS/configuration:** Load the real root `.env` without replacing host-supplied values. Supply the official public Supabase CA for hosted verified connections only when no operator CA was supplied. Keep configured TLS modes and explicit roots; never disable verification or use an owner login to fix connectivity. Both restricted logins now work after the operator corrected the API password privately.
+- **Native email scope:** Keep the existing Resend → Supabase SMTP integration and configured ResearchLens sender. Customize existing confirmation/recovery/email-change slots; preserve notification toggles and unsupported passwordless/invitation/MFA flows. No separate Resend API, email backend or custom verification URL is needed.
+- **Parser boundary:** Shared PDF crop code belongs outside API modules. Disable dotenv loading in the secret-filtered parser child so figure fallback cannot reload server credentials. Preserve crop pixels/coordinates and close native PDFium resources.
+- **Acceptance/reporting:** Distinguish schema/provider configuration, local deterministic or mocked tests, real-database read-only checks and completed browser/paper flows. The 263/20 passing tests and build do not complete live migration acceptance. Continue the existing scope through four acceptance/hardening gates in `SUPABASE_STATUS.md`; leave broader Phase 2 research explicitly separate.
+
+## Supabase implementation decisions — 2026-11-09
+
+- **Approved scope:** Start a fresh application dataset. Do not import, back up, convert or delete historical local PDFs/assets/vectors/evaluations/usage. The planning report's earlier legacy-import assumptions are superseded.
+- **Identity and authorization:** Supabase Auth exclusively manages email/credentials, including native verified email changes. Profiles contain application data and USER/ADMIN roles. Operator-controlled ADMIN grants analytics access only; papers remain private to their owner. Shared admin API keys and development fallback authorization are removed.
+- **Database access:** FastAPI uses a non-owner, non-BYPASSRLS restricted role with transaction-local verified identity and scoped write functions; a separate restricted worker role manages durable fenced jobs. All seven application tables have RLS. Privileged Storage/Auth keys stay server-side and their operations require ownership/lifecycle checks.
+- **Retrieval compatibility:** PostgreSQL persists ordered float32-compatible 1024-dimensional Jina vectors and domain provenance. Initial retrieval reloads the owned revision into the existing exact NumPy cosine/section-ranking implementation. No HNSW, algorithm/model change, arbitrary threshold adjustment or legacy cache fallback.
+- **Operations:** One API process and one persistent/recoverable ingestion worker initially; bounded parsing/resources/quotas and retryable deletion. Docker/Compose are preparation only, with model cache/operator secrets still required. Hosting remains undecided and no service was purchased.
+- **Acceptance:** Automated tests verify deterministic boundaries and fixture parity. Live two-user RLS/Storage, delivered Auth/OAuth flows, crash/deletion races, adversarial RAG and Linux operational checks remain required before completion/deployment claims. See `PROGRESS.md` and `SUPABASE_SETUP.md`.
+
 ## Phase 1 guardrail acceptance policy — 2026-11-08
 
 - **Decision**: Enforce deterministic acceptance at extraction, provider responses, vector persistence/current-document loading, citation resolution, and frontend request boundaries. Keep existing Docling/Jina/Groq, JSON storage, plain-text prompts, and retrieval ranking.

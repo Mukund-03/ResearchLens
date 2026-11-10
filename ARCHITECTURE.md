@@ -1,5 +1,22 @@
 # ResearchLens System Architecture
 
+## Supabase transition — implementation in progress
+
+The approved fresh-start backend uses the `researchlens` PostgreSQL schema and private Storage, with Supabase Auth as the only credential/email authority. `src/cloud/` contains the restricted database boundary; normal connections must authenticate as `researchlens_api`, not a database owner. Writes are fixed-purpose functions deriving ownership from transaction-local verified identity. ADMIN grants analytics access only; document RLS remains owner-scoped.
+
+Migration files are under `supabase/migrations/`. No HNSW search, legacy importer, or local-data fallback is part of the new application. Exact NumPy retrieval and domain provenance remain the compatibility boundary. Runtime integration and operational verification are ongoing; older architecture sections below describe the pre-migration application until updated.
+
+The source integration now includes a request-scoped `CloudState`, native Auth verification and fresh profiles, private Storage adapters, a single PostgreSQL-claimed worker with fenced leases, persisted domain/vector codecs, owner-scoped evaluations and ADMIN-only usage analytics. Account deletion revokes access before asynchronous Storage/application/Auth cleanup. React protects all workspace routes and fetches private images/downloads/progress with authenticated requests. `SUPABASE_SETUP.md` describes the actual runtime and manual configuration; `PROGRESS.md` lists verification evidence and exact resume steps. Source/mocked-test completion does not establish live ownership, OAuth, deletion-race or deployment acceptance.
+
+Cloud chunk serialization adds consecutive zero-based `position` metadata in the canonical chunker's list order; the domain `TextChunk` dictionary, embedding input and manifest remain unchanged. Worker admission and persisted decoding reject incomplete/reordered ordinals. The existing SQL NOT NULL/unique constraints, transactional parse checkpoint, fenced leases and bounded retry semantics remain authoritative. A real uploaded-paper retry now passed parsing, Jina vectors, READY publication and index reload; browser workflow and broader ownership/recovery acceptance remain pending.
+
+The 2026-11-10 continuation keeps one persistent Supabase JS PKCE client as session authority. It automatically exchanges callback codes; React waits for SDK initialization and backend `/api/me` validation before entering the workspace. Provider redirects use exact allowlisted paths and a safe return destination in tab storage. FastAPI asks native Auth to verify the access token, then loads the active profile through a threadpool-backed restricted transaction; no Google token or decoded unsigned claim authorizes a user.
+
+Server configuration loads the explicit project-root `.env` with host-environment precedence. Hosted Supabase verified PostgreSQL connections use the shipped public CA only when the operator supplied no CA; explicit `sslrootcert`/`PGSSLROOTCERT` and TLS mode remain authoritative. Connection/pool errors are sanitized before retry logging. `/api/health` is liveness, while `/api/ready` checks current configuration and restricted database connectivity. The parser uses `src/pdf_images.py` without importing API modules and cannot reload dotenv secrets in its filtered subprocess environment.
+
+Both runtime logins, the schema/bucket configuration, an existing Google USER profile, running local readiness and one complete cloud-worker ingestion/index reload are now verified. Browser Auth/workflow, real query/Groq, multi-user ownership/recovery and the Linux deployment environment remain pending. [SUPABASE_STATUS.md](SUPABASE_STATUS.md) records the current functionality-by-functionality acceptance boundary.
+
+
 ## 1. Architectural Overview
 
 ResearchLens is built around a decoupled full-stack architecture. Ingestion, layout analysis, domain modeling, dense semantic embedding, local vector caching, retrieval, grounded generation, and presentation are completely isolated. Downstream NLP components interact exclusively with normalized domain models rather than raw parser internals or third-party SDK objects.

@@ -18,6 +18,8 @@ from PIL import Image
 from fastapi.testclient import TestClient
 
 from src.api.main import create_app
+from src.api.auth import Principal, require_user
+from src.api.state import get_app_state
 from src.api.state import AppState, DocumentRecord, TaskRecord, set_app_state
 from src.generation import GenerationService
 from src.models import (
@@ -179,6 +181,8 @@ class BaseAPITestCase(unittest.TestCase):
 
         # Create FastAPI TestClient
         self.app = create_app()
+        self.app.dependency_overrides[get_app_state] = lambda: self.app_state
+        self.app.dependency_overrides[require_user] = lambda: Principal('12345678-1234-1234-1234-123456789abc', 'test', {}, {'role':'USER','is_active':True})
         self.client = TestClient(self.app)
 
     def tearDown(self) -> None:

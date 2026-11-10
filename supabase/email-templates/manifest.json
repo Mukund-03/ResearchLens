@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "remote_status": "Prepared locally; current hosted templates could not be inspected or updated in this session.",
+  "templates": [
+    {
+      "file": "confirmation.html",
+      "dashboard_slot": "Confirm sign up",
+      "subject": "Confirm your ResearchLens email address",
+      "usage": "Used by the current email/password flow."
+    },
+    {
+      "file": "recovery.html",
+      "dashboard_slot": "Reset password",
+      "subject": "Reset your ResearchLens password",
+      "usage": "Used by the current email/password flow."
+    },
+    {
+      "file": "email_change.html",
+      "dashboard_slot": "Change email address",
+      "subject": "Confirm your ResearchLens email change",
+      "usage": "Used by the current email/password flow."
+    },
+    {
+      "file": "password_changed.html",
+      "dashboard_slot": "Password changed",
+      "subject": "Your ResearchLens password was changed",
+      "usage": "Customize only if this existing notification is already enabled; preserve its current toggle."
+    },
+    {
+      "file": "email_changed.html",
+      "dashboard_slot": "Email address changed",
+      "subject": "Your ResearchLens email address was changed",
+      "usage": "Customize only if this existing notification is already enabled; preserve its current toggle."
+    },
+    {
+      "file": "identity_linked.html",
+      "dashboard_slot": "Sign-in method linked",
+      "subject": "A sign-in method was linked to ResearchLens",
+      "usage": "Customize only if this existing notification is already enabled; preserve its current toggle."
+    },
+    {
+      "file": "identity_unlinked.html",
+      "dashboard_slot": "Sign-in method removed",
+      "subject": "A sign-in method was removed from ResearchLens",
+      "usage": "Customize only if this existing notification is already enabled; preserve its current toggle."
+    }
+  ]
+}
