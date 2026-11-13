@@ -6,6 +6,7 @@ import httpx
 from fastapi import HTTPException
 from PIL import Image
 from src.cloud.settings import Settings
+from src.provider_policy import BudgetTransport, ProviderError, operation_budget, transport_timeout
 
 
 def normalize_avatar(content: bytes) -> bytes:
@@ -37,22 +38,27 @@ class Storage:
         elif key.startswith('eyJ'):
             headers['Authorization'] = 'Bearer ' + key
         try:
-            with httpx.Client(timeout=20, follow_redirects=False) as client:
+            with operation_budget(30), httpx.Client(timeout=transport_timeout(20), follow_redirects=False,
+                    transport=BudgetTransport(response_limit=self.settings.max_pdf_bytes),
+                    headers={'Accept-Encoding':'identity'},trust_env=False) as client:
                 result = client.request(method, self.settings.supabase_url + '/storage/v1/' + path, headers=headers, **kwargs)
             if result.status_code == 404:
                 raise HTTPException(404, 'Storage object unavailable')
             if result.is_error:
                 raise HTTPException(503, 'Storage operation failed')
             return result
-        except httpx.HTTPError as exc:
-            raise HTTPException(503, 'Storage service unavailable') from exc
+        except (httpx.HTTPError,ProviderError):
+            raise HTTPException(503, 'Storage service unavailable') from None
 
     def put(self, bucket: str, key: str, content: bytes, mime: str) -> None:
         self.request('POST', 'object/' + bucket + '/' + quote(key, safe='/'), content=content,
                      headers={'Content-Type': mime, 'x-upsert': 'true'})
 
     def get(self, bucket: str, key: str, token: str | None = None) -> bytes:
-        return self.request('GET', 'object/authenticated/' + bucket + '/' + quote(key, safe='/'), token).content
+        content=self.request('GET', 'object/authenticated/' + bucket + '/' + quote(key, safe='/'), token).content
+        maximum={'research-pdfs':self.settings.max_pdf_bytes,'research-assets':self.settings.max_asset_bytes,'profile-avatars':2_000_000}.get(bucket,0)
+        if not maximum or len(content)>maximum:raise HTTPException(503,'Storage object exceeds application limit')
+        return content
 
     def remove(self, bucket: str, keys: list[str]) -> None:
         if keys:

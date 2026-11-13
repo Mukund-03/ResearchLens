@@ -83,6 +83,129 @@ const outlineDataCache = new Map<string, CachedOutlineData>();
 const inflightOutline = new Map<string, Promise<DocumentOutlineResponse>>();
 
 // ---------------------------------------------------------------------------
+// 4. Ask & Answer RAG Cache Structures
+// ---------------------------------------------------------------------------
+export interface CachedRagState {
+  question: string;
+  topK: number;
+  answerState: {
+    synthesis: any;
+    evidencePassages: any[];
+    activeCitationId: string | null;
+    error: string | null;
+    notice: string | null;
+  };
+  revisionId: string;
+  timestamp: number;
+}
+
+const ragDataCache = new Map<string, CachedRagState>();
+
+export function getCachedRagState(
+  userId: string,
+  documentId: string,
+  revisionId?: string
+): CachedRagState | null {
+  const uid = userId || 'anonymous';
+  const key = `${uid}:rag:${documentId}`;
+  let cached = ragDataCache.get(key);
+  if (!cached && typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      const raw = window.sessionStorage.getItem(`rl_rag_${key}`);
+      if (raw) {
+        cached = JSON.parse(raw);
+        if (cached) {
+          ragDataCache.set(key, cached);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (!cached) return null;
+  if (
+    revisionId &&
+    cached.revisionId &&
+    revisionId !== 'active' &&
+    cached.revisionId !== 'active' &&
+    cached.revisionId !== revisionId
+  ) {
+    return null;
+  }
+  return cached;
+}
+
+export function setCachedRagState(
+  userId: string,
+  documentId: string,
+  revisionId: string = 'active',
+  data: Omit<CachedRagState, 'revisionId' | 'timestamp'>
+): void {
+  const uid = userId || 'anonymous';
+  const rev = revisionId || 'active';
+  const key = `${uid}:rag:${documentId}`;
+  const record: CachedRagState = {
+    ...data,
+    revisionId: rev,
+    timestamp: Date.now(),
+  };
+  ragDataCache.set(key, record);
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      window.sessionStorage.setItem(`rl_rag_${key}`, JSON.stringify(record));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+}
+
+export function clearRagCache(userId?: string, documentId?: string): void {
+  const hasStorage = typeof window !== 'undefined' && Boolean(window.sessionStorage);
+  if (userId && documentId) {
+    const key = `${userId}:rag:${documentId}`;
+    ragDataCache.delete(key);
+    if (hasStorage) {
+      try { window.sessionStorage.removeItem(`rl_rag_${key}`); } catch {}
+    }
+  } else if (userId) {
+    const prefix = `${userId}:rag:`;
+    for (const k of Array.from(ragDataCache.keys())) {
+      if (k.startsWith(prefix)) ragDataCache.delete(k);
+    }
+    if (hasStorage) {
+      try {
+        for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+          const k = window.sessionStorage.key(i);
+          if (k && k.startsWith(`rl_rag_${prefix}`)) window.sessionStorage.removeItem(k);
+        }
+      } catch {}
+    }
+  } else if (documentId) {
+    for (const k of Array.from(ragDataCache.keys())) {
+      if (k.includes(`:rag:${documentId}`)) ragDataCache.delete(k);
+    }
+    if (hasStorage) {
+      try {
+        for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+          const k = window.sessionStorage.key(i);
+          if (k && k.includes(`:rag:${documentId}`)) window.sessionStorage.removeItem(k);
+        }
+      } catch {}
+    }
+  } else {
+    ragDataCache.clear();
+    if (hasStorage) {
+      try {
+        for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+          const k = window.sessionStorage.key(i);
+          if (k && k.startsWith('rl_rag_')) window.sessionStorage.removeItem(k);
+        }
+      } catch {}
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // IndexedDB Persistence for Binary Assets
 // ---------------------------------------------------------------------------
 const DB_NAME = 'researchlens_assets';
@@ -498,6 +621,7 @@ export function invalidateDocumentCache(userId: string, documentId: string): voi
   figureMetadataCache.delete(cacheKey);
   tableDataCache.delete(cacheKey);
   outlineDataCache.delete(cacheKey);
+  clearRagCache(userId || undefined, documentId);
 
   const prefix = `${userId}:${documentId}:`;
   for (const k of Array.from(blobMemoryCache.keys())) {
@@ -529,12 +653,14 @@ export function clearUserDocumentCache(userId?: string): void {
     for (const k of Array.from(blobMemoryCache.keys())) {
       if (k.startsWith(userPrefix)) blobMemoryCache.delete(k);
     }
+    clearRagCache(userId);
     void idbDeletePrefix(userPrefix);
   } else {
     figureMetadataCache.clear();
     tableDataCache.clear();
     outlineDataCache.clear();
     blobMemoryCache.clear();
+    clearRagCache();
     void idbClear();
   }
 }

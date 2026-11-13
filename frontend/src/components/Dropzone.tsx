@@ -21,7 +21,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onAnalyze, isUploading, uplo
     if (file.size === 0) {
       return 'The selected file is empty (0 bytes).';
     }
-    const MAX_SIZE_BYTES = 50 * 1024 * 1024; // 50MB
+    const MAX_SIZE_BYTES = 50_000_000; // Supabase private PDF bucket ceiling (50 decimal MB)
     if (file.size > MAX_SIZE_BYTES) {
       return 'File size exceeds maximum supported limit of 50MB.';
     }

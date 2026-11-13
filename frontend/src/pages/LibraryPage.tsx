@@ -14,7 +14,7 @@ import {
 import { Navbar } from '../components/Navbar';
 import { getLibraryDocuments, deleteDocument, retryDocument } from '../api/client';
 import type { LibraryDocument } from '../api/client';
-import { invalidateFigureCache } from '../cache/figureCache';
+import { invalidateDocumentCache } from '../cache/documentCache';
 import { useAuth } from '../auth/AuthProvider';
 
 export function LibraryPage() {
@@ -24,6 +24,7 @@ export function LibraryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionInProgress, setActionInProgress] = useState<Record<string, string>>({});
 
   const isMountedRef = useRef(true);
@@ -99,12 +100,19 @@ export function LibraryPage() {
     }
     setActionInProgress((prev) => ({ ...prev, [docId]: 'deleting' }));
     setActionError(null);
+    setActionSuccess(null);
     try {
       await deleteDocument(docId);
+      // Immediately remove from local Library list
+      setDocuments((prev) => prev.filter((d) => d.id !== docId));
       if (userId) {
-        invalidateFigureCache(userId, docId);
+        invalidateDocumentCache(userId, docId);
       }
-      await load(true);
+      setActionSuccess(`"${filename}" has been deleted from your library.`);
+      setTimeout(() => {
+        setActionSuccess((curr) => (curr?.includes(filename) ? null : curr));
+      }, 4000);
+      void load(true);
     } catch (e: unknown) {
       setActionError(e instanceof Error ? e.message : 'Deletion failed');
     } finally {
@@ -223,6 +231,14 @@ export function LibraryPage() {
             </Link>
           </div>
         </div>
+
+        {/* Action Success Alert */}
+        {actionSuccess && (
+          <div className="p-3 bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0] rounded-md text-xs flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
+            <span>{actionSuccess}</span>
+          </div>
+        )}
 
         {/* Action Error Alert */}
         {actionError && (

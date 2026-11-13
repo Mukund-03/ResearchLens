@@ -10,7 +10,7 @@ import logging
 import os
 from typing import Any, Dict
 
-from src.cloud.settings import load_environment
+from src.cloud.settings import load_environment, frontend_origins
 
 load_environment()
 
@@ -34,6 +34,10 @@ from contextlib import asynccontextmanager
 
 # Configure API logging
 logging.basicConfig(level=logging.INFO)
+from src.observability import configure_logging
+from src.provider_policy import ProviderError
+from src.observability import TelemetryStoreError
+configure_logging()
 logger = logging.getLogger("researchlens.api")
 
 
@@ -64,7 +68,7 @@ def create_app() -> FastAPI:
     app.add_middleware(InputLimits)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[origin.strip() for origin in os.getenv('FRONTEND_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',') if origin.strip()],
+        allow_origins=frontend_origins(),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -73,9 +77,11 @@ def create_app() -> FastAPI:
     # 2. Defensive Exception Handlers (Never expose secrets or internal keys)
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+        content = ({'detail':exc.detail['message'],'code':exc.detail.get('code','request_failed')}
+                   if isinstance(exc.detail,dict) and 'message' in exc.detail else {'detail':exc.detail})
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail}, headers=exc.headers,
+            content=content, headers=exc.headers,
         )
 
     @app.exception_handler(Exception)
@@ -94,6 +100,17 @@ def create_app() -> FastAPI:
                    if isinstance(exc, DatabaseConfigurationError) else
                    'ResearchLens database service unavailable. Please retry shortly.')
         return JSONResponse(status_code=503, content={'detail': message})
+
+    @app.exception_handler(ProviderError)
+    async def provider_exception_handler(request: Request, exc: ProviderError) -> JSONResponse:
+        code = exc.code
+        status_code = 504 if code in ('deadline_exceeded','transport_timeout') else 429 if code=='rate_limited' else 502
+        return JSONResponse(status_code=status_code, content={'detail':str(exc),'code':code},
+                            headers={'Retry-After':'5'} if exc.retryable else None)
+
+    @app.exception_handler(TelemetryStoreError)
+    async def telemetry_exception_handler(request: Request, exc: TelemetryStoreError) -> JSONResponse:
+        return JSONResponse(status_code=503,content={'detail':str(exc),'code':'telemetry_store_unavailable'})
 
     # 3. Mount Routers under /api
     app.include_router(system_router, prefix="/api")

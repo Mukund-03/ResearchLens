@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.api.schemas import SynthesisRequest, SynthesisResponse
 from src.api.state import AppState, get_app_state
+from src.api.execution import bounded
+from src.provider_policy import ProviderError
 from src.generation import (
     DEFAULT_GROQ_MODEL,
     GenerationError,
@@ -26,7 +28,8 @@ router = APIRouter(prefix="/generation", tags=["Generation"])
     response_model=SynthesisResponse,
     summary="Generate grounded answer for a research question with verified citations",
 )
-async def synthesize_answer(
+@bounded("generation")
+def synthesize_answer(
     document_id: str,
     request: SynthesisRequest,
     state: AppState = Depends(get_app_state),
@@ -84,13 +87,14 @@ async def synthesize_answer(
         )
 
     try:
-        generated_answer = await asyncio.to_thread(
-            custom_gen_service.ask_document,
+        generated_answer = custom_gen_service.ask_document(
             question=clean_question,
             doc=doc,
             retrieval_service=retrieval_service,
             top_k=request.top_k,
         )
+    except ProviderError:
+        raise
     except GroqAPIKeyMissingError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -98,7 +102,7 @@ async def synthesize_answer(
         )
     except GroqAuthenticationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         )
     except GroqRateLimitError as exc:
@@ -119,7 +123,7 @@ async def synthesize_answer(
     except GenerationError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc),
+            detail={'message':str(exc),'code':exc.code},
         )
     except Exception as exc:
         raise HTTPException(
@@ -137,4 +141,6 @@ async def synthesize_answer(
         is_insufficient_evidence=generated_answer.is_insufficient_evidence,
         finish_reason=generated_answer.finish_reason,
         retrieved_passages=[p.to_dict() for p in generated_answer.retrieved_passages],
+        outcome=generated_answer.outcome,
+        evidence_diagnostics=generated_answer.evidence_diagnostics,
     )

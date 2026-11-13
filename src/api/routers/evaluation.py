@@ -12,7 +12,9 @@ from src.api.schemas import (
     LabelUpdateRequest,
 )
 from src.api.state import AppState, get_app_state
+from src.api.execution import bounded, run_work
 from src.evaluation import generate_draft_evaluation_dataset
+from src.evaluation_metrics import evaluation_metrics
 
 router = APIRouter(prefix="/evaluation", tags=["Evaluation"])
 
@@ -21,6 +23,7 @@ router = APIRouter(prefix="/evaluation", tags=["Evaluation"])
     "/records",
     summary="Get all evaluation runs and retrieved passage records",
 )
+@bounded("evaluation")
 def get_evaluation_runs(
     document_id: Optional[str] = Query(None, description="Filter runs by document ID"),
     state: AppState = Depends(get_app_state),
@@ -40,6 +43,7 @@ def get_evaluation_runs(
     "/records/{record_id}/label",
     summary="Update relevance label for an evaluation passage record",
 )
+@bounded("evaluation")
 def update_relevance_label(
     record_id: str,
     request: LabelUpdateRequest,
@@ -65,71 +69,22 @@ def update_relevance_label(
 
 @router.get(
     "/metrics",
-    summary="Compute retrieval benchmark quality metrics (Precision@K, MRR, NDCG)",
+    summary="Report judgment coverage and fully judged candidate metrics",
 )
+@bounded("evaluation")
 def get_evaluation_metrics(
     state: AppState = Depends(get_app_state),
 ) -> Dict[str, Any]:
-    """Calculate retrieval quality metrics from labeled records."""
+    """Report judgment coverage and metrics only on fully judged candidate prefixes."""
     runs = state.eval_store.get_all_runs()
-    total_runs = len(runs)
-    total_records = sum(len(r.records) for r in runs)
-    all_records = [rec for r in runs for rec in r.records]
-
-    labeled = [rec for rec in all_records if rec.relevance_label is not None]
-    unlabeled = [rec for rec in all_records if rec.relevance_label is None]
-
-    rel_2 = sum(1 for rec in labeled if rec.relevance_label == 2)
-    part_1 = sum(1 for rec in labeled if rec.relevance_label == 1)
-    irr_0 = sum(1 for rec in labeled if rec.relevance_label == 0)
-
-    # Precision@K for k in (1, 3, 5)
-    precisions: Dict[str, float] = {}
-    for k in (1, 3, 5):
-        k_recs = [rec for rec in labeled if rec.rank <= k]
-        if k_recs:
-            # Positive relevance = directly relevant (2) or partially relevant (1)
-            pos_recs = sum(1 for rec in k_recs if (rec.relevance_label or 0) >= 1)
-            precisions[f"P@{k}"] = round(pos_recs / len(k_recs), 4)
-        else:
-            precisions[f"P@{k}"] = 0.0
-
-    # Mean Reciprocal Rank (MRR)
-    reciprocal_ranks: List[float] = []
-    for r in runs:
-        # Find first relevant item (label >= 1)
-        first_rel_rank: Optional[int] = None
-        for rec in sorted(r.records, key=lambda x: x.rank):
-            if (rec.relevance_label or 0) >= 1:
-                first_rel_rank = rec.rank
-                break
-        if first_rel_rank is not None:
-            reciprocal_ranks.append(1.0 / first_rel_rank)
-        elif any(rec.relevance_label is not None for rec in r.records):
-            reciprocal_ranks.append(0.0)
-
-    mrr = round(sum(reciprocal_ranks) / len(reciprocal_ranks), 4) if reciprocal_ranks else 0.0
-
-    return {
-        "total_runs": total_runs,
-        "total_records": total_records,
-        "labeled_records": len(labeled),
-        "unlabeled_records": len(unlabeled),
-        "label_breakdown": {
-            "directly_relevant_2": rel_2,
-            "partially_relevant_1": part_1,
-            "irrelevant_0": irr_0,
-            "unlabeled": len(unlabeled),
-        },
-        "precision_at_k": precisions,
-        "mrr": mrr,
-    }
+    return evaluation_metrics(runs)
 
 
 @router.post(
     "/draft-dataset/{document_id}",
     summary="Generate draft questions locally and retrieve evidence using Jina query embeddings",
 )
+@bounded("draft")
 def generate_draft_dataset(
     document_id: str,
     request: DraftDatasetRequest = DraftDatasetRequest(),
@@ -239,11 +194,13 @@ def generate_draft_dataset(
     "/export",
     summary="Export evaluation dataset as CSV",
 )
+@bounded("evaluation")
 def export_evaluation_csv(
+    format: str = Query("spreadsheet", pattern="^(spreadsheet|canonical)$"),
     state: AppState = Depends(get_app_state),
 ) -> Response:
     """Download the full evaluation dataset as a structured CSV file."""
-    csv_data = state.eval_store.export_to_csv()
+    csv_data = state.eval_store.export_to_csv(spreadsheet_safe=format != "canonical")
     return Response(
         content=csv_data,
         media_type="text/csv",
@@ -259,12 +216,22 @@ async def import_evaluation_csv(
     file: UploadFile = File(...),
     state: AppState = Depends(get_app_state),
 ) -> Dict[str, Any]:
-    """Upload a CSV to synchronize updated relevance labels and import records."""
-    content_bytes = await file.read(1_000_001)
-    if len(content_bytes) > 1_000_000:
-        raise HTTPException(413, "Evaluation CSV must be at most 1 MB")
-    csv_text = content_bytes.decode("utf-8", errors="replace")
-    updated_count, new_count = state.eval_store.import_from_csv(csv_text)
+    """Synchronize labels on existing owned evaluation records; reject new references."""
+    try:
+        content_bytes = await file.read(1_000_001)
+        if len(content_bytes) > 1_000_000:
+            raise HTTPException(413, "Evaluation CSV must be at most 1 MB")
+        csv_text = content_bytes.decode("utf-8-sig", errors="strict")
+    except UnicodeDecodeError:
+        raise HTTPException(400, "CSV must be valid UTF-8") from None
+    finally:
+        await file.close()
+    user_id = getattr(getattr(state,'user',None),'user_id','offline-test')
+    try:
+        updated_count, new_count = await run_work('evaluation',user_id,lambda: state.eval_store.import_from_csv(csv_text),state)
+    except ValueError as error:
+        raise HTTPException(413 if 'limit' in str(error) or 'exceeds' in str(error) else 400,
+                            "Invalid or excessive evaluation CSV") from None
 
     return {
         "updated_labels_count": updated_count,

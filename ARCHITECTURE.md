@@ -1,5 +1,17 @@
 # ResearchLens System Architecture
 
+## RAG Guardrails Phase 2 boundaries — 2026-11-12
+
+The supported Supabase architecture remains authoritative. Uploads are streamed under an ASGI body/file deadline and the existing 50,000,000-byte limit, then structurally preflighted in a keyless native child before atomic database admission. The durable worker alone parses and indexes jobs; database leases, fencing and immutable checkpoints remain the coordination system. The forward-only Phase 2 migration corrects retry admission, upload-failure cleanup and explicit transitions without widening RLS.
+
+`src/api/execution.py` bounds expensive work with eight execution slots, per-operation/per-user caps, a 120-second operation budget, four reserved authentication/status slots and 16 SSE subscriptions (two per user). Cancellation retains capacity until an abandoned thread actually exits. PostgreSQL statement/lock/pool timeouts remain enforced. SSE polling runs off the event loop; the legacy/test thread bridge coalesces bounded queues on their owning loop. Application rate limits are per process; multiple API instances require matching gateway limits.
+
+`src/provider_policy.py` owns Jina/Groq retry deadlines, jitter and bounded numeric/date Retry-After. OpenAI SDK retries are disabled. Socket reads/writes recompute the remaining operation budget, including slow streaming responses; DNS must have a bounded host resolver. Models/tasks/ranking remain unchanged.
+
+The parser supervisor applies wall-time, aggregate Windows Job Object budgets and Linux resource limits. Linux additionally requires working seccomp and Landlock; unsupported isolation fails closed. Windows native filesystem/egress confinement requires an operator-provisioned restricted account/firewall/container. Staging, pages, dimensions, render pixels, artifacts and asset paths are bounded. Model caches are read-only/offline and parser credentials are filtered. No Linux/container or production verification is claimed here.
+
+Operational events retain bounded metadata and safe codes. Ordinary searches default to no evaluation content recording; explicit evaluations remain owner-private research data. Existing 90-day usage retention is preserved; evaluations/documents receive no new automatic deletion policy. See [PHASE2_REPORT.md](PHASE2_REPORT.md) for the individual audit, tests and manual prerequisites.
+
 ## Supabase transition — implementation in progress
 
 The approved fresh-start backend uses the `researchlens` PostgreSQL schema and private Storage, with Supabase Auth as the only credential/email authority. `src/cloud/` contains the restricted database boundary; normal connections must authenticate as `researchlens_api`, not a database owner. Writes are fixed-purpose functions deriving ownership from transaction-local verified identity. ADMIN grants analytics access only; document RLS remains owner-scoped.

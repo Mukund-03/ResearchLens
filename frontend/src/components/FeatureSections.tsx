@@ -118,7 +118,7 @@ export const FeatureSections: React.FC = () => {
               4. Empirical Retrieval Evaluation
             </h3>
             <p className="text-xs text-[#73766F] mb-5 leading-relaxed">
-              Measure retrieval precision, recall, and NDCG directly against ground truth relevant passages labeled by researcher review.
+              Review passage relevance and judgment coverage, with precision and reciprocal rank calculated from fully judged candidates.
             </p>
             <ul className="space-y-2 text-xs text-[#252821]">
               <li className="flex items-start gap-2">
@@ -127,7 +127,7 @@ export const FeatureSections: React.FC = () => {
               </li>
               <li className="flex items-start gap-2">
                 <BookmarkCheck className="h-4 w-4 text-[#626B45] shrink-0 mt-0.5" />
-                <span>Precision@K, Recall@K, and NDCG@K scoring across evaluation runs</span>
+                <span>Precision@K and MRR, with complete gold judgments required for offline recall and NDCG benchmarks</span>
               </li>
               <li className="flex items-start gap-2">
                 <BookmarkCheck className="h-4 w-4 text-[#626B45] shrink-0 mt-0.5" />

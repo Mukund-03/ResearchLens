@@ -7,6 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.api.schemas import RetrievalStatusResponse, SearchRequest, SearchResponse
 from src.api.state import AppState, get_app_state
+from src.api.execution import bounded
+from src.provider_policy import ProviderError
+from src.observability import safe_event
+import logging
 from src.retrieval import RankingConfig, classify_query_intent
 
 router = APIRouter(prefix="/retrieval", tags=["Retrieval"])
@@ -17,6 +21,7 @@ router = APIRouter(prefix="/retrieval", tags=["Retrieval"])
     response_model=RetrievalStatusResponse,
     summary="Get document indexing status in vector store",
 )
+@bounded("read")
 def get_retrieval_status(
     document_id: str,
     state: AppState = Depends(get_app_state),
@@ -59,6 +64,7 @@ def get_retrieval_status(
     response_model=SearchResponse,
     summary="Search top-k evidence passages for a research question",
 )
+@bounded("retrieval")
 def search_evidence(
     document_id: str,
     request: SearchRequest,
@@ -122,6 +128,8 @@ def search_evidence(
             require_ready=True,
             ranking_config=ranking_cfg,
         )
+    except ProviderError:
+        raise
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -131,7 +139,8 @@ def search_evidence(
     query_intent = classify_query_intent(clean_query).value
 
     # Persist search query to evaluation store automatically
-    if passages:
+    record_content = not hasattr(state,'runtime') or state.runtime.settings.record_search_evaluations
+    if passages and record_content:
         try:
             state.eval_store.add_run(
                 document_id=document_id,
@@ -143,7 +152,7 @@ def search_evidence(
             )
         except Exception:
             # Do not fail search if evaluation storage encounters an issue
-            pass
+            safe_event(logging.getLogger(__name__), 'telemetry_failed', code='evaluation_write_failed',document_id=document_id)
 
     return SearchResponse(
         document_id=document_id,

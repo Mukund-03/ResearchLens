@@ -169,3 +169,91 @@ test('Diagnose FiguresView with PrivateImage and safe blob handling', () => {
   assert.ok(html.includes('Extracted Document Figures'));
   console.log('FiguresView with PrivateImage successfully passed rendering test!');
 });
+
+test('Diagnose AskAnswerView rendering and resilience with cached and uncached state', () => {
+  const authMock = {
+    useAuth: () => ({ account: { user_id: 'user-test-123' } }),
+  };
+  const docCacheMock = {
+    getCachedRagState: (userId, docId, revId) => ({
+      question: 'What is the methodology?',
+      topK: 5,
+      answerState: {
+        synthesis: {
+          question: 'What is the methodology?',
+          answer_text: 'The paper uses transformer architectures.',
+          citations: [
+            { citation_id: '1', chunk_id: 'c1', page_numbers: [1, 2], section_heading: 'Method' },
+          ],
+          invalid_citations: [],
+          model: 'gpt-oss-20b',
+          is_insufficient_evidence: false,
+          finish_reason: 'stop',
+          retrieved_passages: [],
+        },
+        evidencePassages: [
+          { chunk_id: 'c1', text: 'Transformer details', page_numbers: [1] },
+        ],
+        activeCitationId: 'c1',
+        error: null,
+        notice: null,
+      },
+    }),
+    setCachedRagState: () => {},
+  };
+  const clientMock = {
+    searchEvidence: async () => ({ results: [] }),
+    synthesizeAnswer: async () => ({ answer_text: '' }),
+  };
+
+  const { CitationChips } = loadModule('../src/components/workspace/CitationChips.tsx');
+  const answerStateModule = loadModule('../src/components/workspace/answerState.ts');
+  const outcomeNoticeModule = loadModule('../src/components/workspace/AnswerOutcomeNotice.tsx');
+
+  const { AskAnswerView } = loadModule('../src/components/workspace/AskAnswerView.tsx', {
+    '../../auth/AuthProvider': authMock,
+    '../../cache/documentCache': docCacheMock,
+    '../../api/client': clientMock,
+    './CitationChips': { CitationChips },
+    './answerState': answerStateModule,
+    './AnswerOutcomeNotice': outcomeNoticeModule,
+  });
+
+  // Render with cached RAG state
+  const htmlWithCache = ReactDOMServer.renderToString(
+    React.createElement(AskAnswerView, {
+      documentId: 'doc-123',
+      documentFilename: 'paper.pdf',
+      systemStatus: { status: 'ready', groq_configured: true, groq_model: 'gpt-oss-20b' },
+      revisionId: 'rev-1',
+    })
+  );
+  assert.ok(htmlWithCache.includes('Retrieved Evidence'));
+  assert.ok(htmlWithCache.includes('The paper uses transformer architectures.'));
+  assert.ok(htmlWithCache.includes('Referenced Citations'));
+
+  // Render without cache (clean initial state)
+  const docCacheEmptyMock = {
+    getCachedRagState: () => null,
+    setCachedRagState: () => {},
+  };
+  const { AskAnswerView: AskAnswerViewEmpty } = loadModule('../src/components/workspace/AskAnswerView.tsx', {
+    '../../auth/AuthProvider': authMock,
+    '../../cache/documentCache': docCacheEmptyMock,
+    '../../api/client': clientMock,
+    './CitationChips': { CitationChips },
+    './answerState': answerStateModule,
+    './AnswerOutcomeNotice': outcomeNoticeModule,
+  });
+  const htmlEmpty = ReactDOMServer.renderToString(
+    React.createElement(AskAnswerViewEmpty, {
+      documentId: 'doc-456',
+      documentFilename: 'paper2.pdf',
+      systemStatus: null,
+      revisionId: 'rev-1',
+    })
+  );
+  assert.ok(htmlEmpty.includes('Retrieved Evidence'));
+  assert.ok(htmlEmpty.includes('Ready to Synthesize Research Answers'));
+  console.log('AskAnswerView successfully passed rendering test with and without cache!');
+});

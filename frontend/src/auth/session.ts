@@ -7,11 +7,20 @@ export interface Account {
   profile: { role: 'USER' | 'ADMIN'; display_name: string | null; avatar_path: string | null; is_active: boolean };
 }
 
-export async function loadSession(client: SupabaseClient | null): Promise<Session | null> {
+export async function loadSession(
+  client: SupabaseClient | null,
+  options?: { forceRefresh?: boolean },
+): Promise<Session | null> {
   if (!client) return null;
   // getSession waits for the client's automatic PKCE exchange and refreshes persisted tokens.
   const { data, error } = await client.auth.getSession();
   if (error) throw error;
+  if (!data.session) return null;
+  if (options?.forceRefresh && typeof client.auth.refreshSession === 'function') {
+    const refreshed = await client.auth.refreshSession();
+    if (refreshed.error) throw refreshed.error;
+    return refreshed.data.session;
+  }
   return data.session;
 }
 

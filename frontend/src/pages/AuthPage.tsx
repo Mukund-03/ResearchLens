@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Layers,
   Mail,
-  Lock,
+  User,
   ArrowRight,
   AlertCircle,
   CheckCircle2,
@@ -15,34 +15,40 @@ import { supabase, safeReturn } from '../auth/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { Navbar } from '../components/Navbar';
 import { authCallbackUrl, clearReturnDestination, returnDestination } from '../auth/navigation';
-import { authErrorMessage } from '../auth/errors';
+import { authErrorMessage, redirectNotice } from '../auth/errors';
 import { verifyAuthRedirect } from '../auth/session';
+import { PasswordInput } from '../components/PasswordInput';
 
 export function AuthPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { session, account, loading, error: accountError, refresh } = useAuth();
+  const { session, account, loading, isRecovery, error: accountError, refresh, exitRecovery } = useAuth();
   const mode = location.pathname;
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [message, setMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [resetReady, setResetReady] = useState(false);
   const target = safeReturn(new URLSearchParams(location.search).get('returnTo'));
+
+  // If already authenticated and not in recovery mode, navigate to target / home
+  useEffect(() => {
+    if ((mode === '/login' || mode === '/register') && session && account && !loading && !isRecovery) {
+      navigate(target || '/', { replace: true });
+    }
+  }, [mode, session, account, loading, isRecovery, navigate, target]);
 
   useEffect(() => {
     let active = true;
     setMessage('');
     setIsSuccess(false);
     setPassword('');
-    setResetReady(false);
+    setConfirmPassword('');
 
     if (mode === '/reset-password') {
       void verifyAuthRedirect(supabase, () => new URL(window.location.href))
-        .then(() => {
-          if (active) setResetReady(true);
-        })
         .catch((error) => {
           if (active) setMessage(authErrorMessage(error));
         });
@@ -68,10 +74,29 @@ export function AuthPage() {
 
     try {
       if (mode === '/register') {
+        const trimmedName = fullName.trim();
+        if (!trimmedName || trimmedName.length < 2) {
+          throw new Error('Please enter your full name (minimum 2 characters).');
+        }
+        if (trimmedName.length > 100) {
+          throw new Error('Full name cannot exceed 100 characters.');
+        }
+        if (password.length < 8) {
+          throw new Error('Password must be at least 8 characters long.');
+        }
+        if (password !== confirmPassword) {
+          throw new Error('Passwords do not match. Please re-enter.');
+        }
+
         const { data, error } = await supabase.auth.signUp({
-          email,
+          email: email.trim(),
           password,
-          options: { emailRedirectTo: callback() },
+          options: {
+            data: {
+              full_name: trimmedName,
+            },
+            emailRedirectTo: callback(),
+          },
         });
         if (error) throw error;
         if (data.session) {
@@ -80,24 +105,45 @@ export function AuthPage() {
         setIsSuccess(true);
         setMessage('Check your email to confirm your address and open ResearchLens. Use the same browser that started signup.');
       } else if (mode === '/forgot-password') {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: window.location.origin + '/reset-password',
         });
         if (error) throw error;
         setIsSuccess(true);
         setMessage('If an account exists with this email, you will receive a secure password reset link shortly.');
       } else if (mode === '/reset-password') {
-        if (!resetReady || !session) {
-          throw new Error('Request a new password reset link and open it in the same browser that requested it.');
+        if (!session) {
+          throw new Error('This password reset link is invalid, expired, or has already been used. Please request a new link.');
         }
-        const { error } = await supabase.auth.updateUser({ password });
+        if (password.length < 8) {
+          throw new Error('Password must be at least 8 characters long.');
+        }
+        if (password !== confirmPassword) {
+          throw new Error('Passwords do not match. Please re-enter your new password.');
+        }
+
+        const client = supabase;
+        const { error } = await client.auth.updateUser({ password });
+        if (error) throw error;
+
+        // Immediately sign out globally and clear recovery session
+        await client.auth.signOut({ scope: 'global' }).catch(() => client.auth.signOut());
+        exitRecovery();
+        setIsSuccess(true);
+        setMessage('Your password has been reset successfully. Please sign in with your new credentials.');
+        setPassword('');
+        setConfirmPassword('');
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
         setIsSuccess(true);
-        setMessage('Password updated successfully. You can now access your research library.');
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        if (await refresh()) navigate(target, { replace: true });
+        setMessage('Signed in successfully. Taking you to your research workspace…');
+        const acc = await refresh();
+        if (acc) {
+          setTimeout(() => {
+            navigate(target || '/', { replace: true });
+          }, 450);
+        }
       }
     } catch (e) {
       setIsSuccess(false);
@@ -128,7 +174,7 @@ export function AuthPage() {
     }
   };
 
-  const isResetDisabled = mode === '/reset-password' && (!resetReady || !session);
+  const isResetDisabled = mode === '/reset-password' && !session;
 
   return (
     <div className="min-h-screen bg-[#FDFCF8] text-[#252821] flex flex-col font-sans">
@@ -209,90 +255,146 @@ export function AuthPage() {
             )}
 
             {/* Primary Form */}
-            <form className="space-y-4" onSubmit={submit}>
-              {mode !== '/reset-password' && (
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#252821]">
-                    Email Address
-                  </label>
-                  <div className="relative flex items-center">
-                    <Mail className="w-4 h-4 text-[#73766F] absolute left-3 pointer-events-none" />
-                    <input
-                      type="email"
-                      autoComplete="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="scientist@university.edu"
-                      className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] focus:ring-1 focus:ring-[#626B45] rounded-lg pl-9 pr-3 py-2 text-xs text-[#252821] placeholder-[#73766F]/60 focus:outline-none transition-colors"
-                      disabled={busy}
-                    />
-                  </div>
+            {mode === '/reset-password' && isSuccess ? (
+              <div className="space-y-5 text-center">
+                <div className="p-3.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] text-xs text-[#166534] flex items-start gap-2.5 shadow-2xs">
+                  <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
+                  <div className="flex-1 text-left leading-relaxed">{message}</div>
                 </div>
-              )}
 
-              {mode !== '/forgot-password' && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                <Link
+                  to="/login"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#626B45] hover:bg-[#505738] text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                >
+                  <span>Return to Sign In</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            ) : (
+              <form className="space-y-4" onSubmit={submit}>
+                {/* Full Name for Registration */}
+                {mode === '/register' && (
+                  <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-[#252821]">
-                      Password
+                      Full Name <span className="text-[#DC2626]">*</span>
                     </label>
-                    {mode === '/login' && (
-                      <Link
-                        to="/forgot-password"
-                        className="text-[11px] text-[#626B45] hover:text-[#41472D] hover:underline"
-                      >
-                        Forgot password?
-                      </Link>
-                    )}
+                    <div className="relative flex items-center">
+                      <User className="w-4 h-4 text-[#73766F] absolute left-3 pointer-events-none" />
+                      <input
+                        type="text"
+                        autoComplete="name"
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Dr. Jane Doe"
+                        className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] focus:ring-1 focus:ring-[#626B45] rounded-lg pl-9 pr-3 py-2 text-xs text-[#252821] placeholder-[#73766F]/60 focus:outline-none transition-colors"
+                        disabled={busy}
+                      />
+                    </div>
                   </div>
-                  <div className="relative flex items-center">
-                    <Lock className="w-4 h-4 text-[#73766F] absolute left-3 pointer-events-none" />
-                    <input
-                      type="password"
+                )}
+
+                {/* Email Address */}
+                {mode !== '/reset-password' && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#252821]">
+                      Email Address
+                    </label>
+                    <div className="relative flex items-center">
+                      <Mail className="w-4 h-4 text-[#73766F] absolute left-3 pointer-events-none" />
+                      <input
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="scientist@university.edu"
+                        className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] focus:ring-1 focus:ring-[#626B45] rounded-lg pl-9 pr-3 py-2 text-xs text-[#252821] placeholder-[#73766F]/60 focus:outline-none transition-colors"
+                        disabled={busy}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Password Input */}
+                {mode !== '/forgot-password' && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-semibold text-[#252821]">
+                        {mode === '/reset-password' ? 'New Password' : 'Password'}
+                      </label>
+                      {mode === '/login' && (
+                        <Link
+                          to="/forgot-password"
+                          className="text-[11px] text-[#626B45] hover:text-[#41472D] hover:underline"
+                        >
+                          Forgot password?
+                        </Link>
+                      )}
+                    </div>
+                    <PasswordInput
                       autoComplete={mode === '/login' ? 'current-password' : 'new-password'}
                       minLength={8}
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] focus:ring-1 focus:ring-[#626B45] rounded-lg pl-9 pr-3 py-2 text-xs text-[#252821] placeholder-[#73766F]/60 focus:outline-none transition-colors font-mono"
                       disabled={busy}
                     />
                   </div>
-                </div>
-              )}
-
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={busy || isResetDisabled}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#626B45] hover:bg-[#505738] disabled:bg-[#F5F4EE] disabled:text-[#73766F] disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
-              >
-                {busy ? (
-                  <>
-                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Processing…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>
-                      {mode === '/register'
-                        ? 'Create Account'
-                        : mode === '/forgot-password'
-                        ? 'Send Reset Link'
-                        : mode === '/reset-password'
-                        ? 'Update Password'
-                        : 'Sign In'}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </>
                 )}
-              </button>
-            </form>
+
+                {/* Confirm Password (for Registration and Reset Password) */}
+                {(mode === '/register' || mode === '/reset-password') && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#252821]">
+                      Confirm {mode === '/reset-password' ? 'New Password' : 'Password'}
+                    </label>
+                    <PasswordInput
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="••••••••••••"
+                      disabled={busy}
+                    />
+                  </div>
+                )}
+
+                {/* Submit Button */}
+                <button
+                  type="submit"
+                  disabled={busy || isResetDisabled}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#626B45] hover:bg-[#505738] disabled:bg-[#F5F4EE] disabled:text-[#73766F] disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                >
+                  {busy ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Processing…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        {mode === '/register'
+                          ? 'Create Account'
+                          : mode === '/forgot-password'
+                          ? 'Send Reset Link'
+                          : mode === '/reset-password'
+                          ? 'Update Password'
+                          : 'Sign In'}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
 
             {/* Status Messages & Alerts */}
-            {message && (
+            {message && (!isSuccess || mode !== '/reset-password') && (
               <div
                 role="status"
                 className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 ${
@@ -310,18 +412,26 @@ export function AuthPage() {
               </div>
             )}
 
-            {/* Specific Reset Password Instructions */}
+            {/* Specific Reset Password Instructions when invalid/missing session */}
             {mode === '/reset-password' && !session && !loading && (
               <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg text-[#92400E] text-xs flex items-start gap-2">
                 <ShieldAlert className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-                <span className="leading-relaxed">
-                  Request a password reset email before choosing a new password. Open the link from the same browser.
-                </span>
+                <div className="space-y-1">
+                  <span className="leading-relaxed block">
+                    This password reset link is invalid, expired, or has already been used.
+                  </span>
+                  <Link
+                    to="/forgot-password"
+                    className="font-semibold underline hover:text-[#78350F]"
+                  >
+                    Request a new password reset link
+                  </Link>
+                </div>
               </div>
             )}
 
             {/* Session Account Retry State */}
-            {session && !account && accountError && mode === '/login' && (
+            {session && !account && accountError && mode === '/login' && !isRecovery && (
               <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs space-y-2">
                 <div className="text-[#991B1B] flex items-center gap-1.5 font-medium">
                   <AlertCircle className="w-4 h-4 text-[#DC2626]" />
@@ -332,7 +442,7 @@ export function AuthPage() {
                   type="button"
                   disabled={busy || loading}
                   onClick={async () => {
-                    if (await refresh()) navigate(target, { replace: true });
+                    if (await refresh()) navigate(target || '/', { replace: true });
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#626B45] text-white font-semibold text-xs hover:bg-[#505738] transition-colors"
                 >
@@ -373,10 +483,10 @@ export function AuthPage() {
                     Back to Sign In
                   </Link>
                   <Link
-                    to="/library"
+                    to="/"
                     className="text-[#73766F] hover:text-[#252821] hover:underline"
                   >
-                    Go to Library
+                    Home
                   </Link>
                 </div>
               )}
@@ -392,6 +502,15 @@ export function AuthCallback() {
   const { session, account, loading, error, refresh } = useAuth();
   const location = useLocation();
   const [target] = useState(() => returnDestination(location.search, window.sessionStorage));
+  const [notice] = useState(() =>
+    typeof window !== 'undefined' ? redirectNotice(new URL(window.location.href)) : null,
+  );
+  const [isEmailChangeCallback] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      (window.location.search.includes('type=email_change') ||
+        window.location.hash.includes('type=email_change')),
+  );
   const [redirectReady, setRedirectReady] = useState(false);
   const [redirectIssue, setRedirectIssue] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -411,13 +530,19 @@ export function AuthCallback() {
   }, []);
 
   useEffect(() => {
-    if (redirectReady && !loading && session && account && !error) {
-      clearReturnDestination(window.sessionStorage);
-      navigate(target, { replace: true });
+    if (notice) return;
+    if (!redirectReady || loading || !session || !account || error) return;
+    if (session.user.email && account.email !== session.user.email) {
+      void refresh({ background: true });
+      return;
     }
-  }, [redirectReady, loading, session, account, error, target, navigate]);
+    clearReturnDestination(window.sessionStorage);
+    const destination = isEmailChangeCallback && target === '/' ? '/profile' : target;
+    navigate(destination, { replace: true });
+  }, [notice, redirectReady, loading, session, account, error, target, isEmailChangeCallback, refresh, navigate]);
 
   const activeError = redirectIssue || error;
+  const activeNotice = !activeError ? notice : null;
 
   return (
     <div className="min-h-screen bg-[#FDFCF8] text-[#252821] flex flex-col font-sans">
@@ -428,6 +553,8 @@ export function AuthCallback() {
           <div className="w-12 h-12 rounded-xl bg-[#F5F4EE] border border-[#EAE8E0] flex items-center justify-center mx-auto text-[#626B45]">
             {activeError ? (
               <AlertCircle className="w-6 h-6 text-[#DC2626]" />
+            ) : activeNotice ? (
+              <Mail className="w-6 h-6 text-[#D97706]" />
             ) : (
               <div className="w-6 h-6 border-2 border-[#626B45] border-t-transparent rounded-full animate-spin" />
             )}
@@ -437,12 +564,15 @@ export function AuthCallback() {
             <h2 className="text-base font-bold text-[#252821]">
               {activeError
                 ? 'Authentication Issue'
+                : activeNotice
+                ? activeNotice.title
                 : !redirectReady || loading
                 ? 'Completing Sign-In'
                 : 'Session Verification'}
             </h2>
             <p className="text-xs text-[#73766F] leading-relaxed">
               {activeError ||
+                activeNotice?.message ||
                 (!redirectReady || loading
                   ? 'Verifying authentication token and loading your ResearchLens workspace…'
                   : 'No active session was established. If you verified your email, sign in to continue.')}
@@ -450,22 +580,33 @@ export function AuthCallback() {
           </div>
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-            {redirectReady && session && !account && !loading && (
-              <button
-                onClick={() => void refresh()}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#626B45] hover:bg-[#505738] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            {activeNotice && session && account ? (
+              <Link
+                to="/profile"
+                className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#626B45] hover:bg-[#505738] text-white text-xs font-semibold shadow-2xs transition-colors"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Retry Account Validation</span>
-              </button>
-            )}
+                Back to Profile Settings
+              </Link>
+            ) : (
+              <>
+                {redirectReady && session && !account && !loading && !activeNotice && (
+                  <button
+                    onClick={() => void refresh()}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#626B45] hover:bg-[#505738] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Retry Account Validation</span>
+                  </button>
+                )}
 
-            <Link
-              to={'/login?returnTo=' + encodeURIComponent(target)}
-              className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#F5F4EE] hover:bg-[#EAE8E0] text-[#252821] border border-[#EAE8E0] text-xs font-semibold transition-colors"
-            >
-              Return to Sign In
-            </Link>
+                <Link
+                  to={'/login?returnTo=' + encodeURIComponent(target)}
+                  className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#F5F4EE] hover:bg-[#EAE8E0] text-[#252821] border border-[#EAE8E0] text-xs font-semibold transition-colors"
+                >
+                  Return to Sign In
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </main>

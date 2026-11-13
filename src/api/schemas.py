@@ -101,6 +101,7 @@ class FiguresResponse(BaseModel):
 class DocumentDetailResponse(BaseModel):
     """Complete structured document detail."""
     document_id: str
+    active_revision_id: Optional[str] = None
     metadata: dict[str, Any]
     element_count: int
     page_count: int
@@ -166,6 +167,8 @@ class SynthesisResponse(BaseModel):
     is_insufficient_evidence: bool = False
     finish_reason: Optional[str] = None
     retrieved_passages: List[dict[str, Any]] = Field(default_factory=list)
+    outcome: str = "answered"
+    evidence_diagnostics: dict[str, Any] = Field(default_factory=dict)
 
 
 # -------------------------------------------------------------------------
@@ -174,7 +177,7 @@ class SynthesisResponse(BaseModel):
 class LabelUpdateRequest(BaseModel):
     """Update relevance label for an evaluation record."""
     relevance_label: Optional[int] = Field(
-        default=None, ge=0, le=2,
+        default=None, ge=0, le=2, strict=True,
         description="2 = Directly Relevant, 1 = Partially Relevant, 0 = Irrelevant, null = Unlabeled"
     )
 
@@ -194,9 +197,12 @@ class EvaluationMetricsResponse(BaseModel):
     total_runs: int
     total_records: int
     labeled_records: int
-    precision_at_k: dict[str, float]
-    mrr: float
-    ndcg_at_k: dict[str, float]
+    precision_at_k: dict[str, Optional[float]]
+    mrr: Optional[float]
+    ndcg_judged_candidates_at_k: dict[str, Optional[float]]
+    judgment_coverage: float
+    complete_runs: int
+    incomplete_runs: int
 
 
 class DraftDatasetRequest(BaseModel):

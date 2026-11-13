@@ -18,6 +18,7 @@ from src.embeddings import EmbeddingService
 from src.models import ChunkingConfig, ParsedDocument, RetrievedPassage, TextChunk
 from src.validation import validate_chunks, validate_vectors
 from src.storage import LocalVectorStore, VectorStore
+from src.evidence import diverse_passages, plan_evidence, question_parts, EvidencePlan
 
 logger = logging.getLogger(__name__)
 
@@ -283,10 +284,13 @@ class SemanticRetriever(Retriever):
 
         # Batch embed all queries in a single API call (subject to rate limiting & batch tokens)
         query_vectors = self.embedding_service.embed_queries(queries)
+        validate_vectors(vectors, len(chunks), len(vectors[0]))
+        validate_vectors(query_vectors, len(queries), len(vectors[0]))
 
         doc_matrix = np.array(vectors, dtype=np.float32)
         doc_norms = np.linalg.norm(doc_matrix, axis=1)
-        doc_norms = np.where(doc_norms == 0.0, 1e-9, doc_norms)
+        if not np.isfinite(doc_norms).all() or (doc_norms == 0).any():
+            raise ValueError("Invalid document vector magnitude")
 
         cfg = ranking_config or self.ranking_config
         results: list[list[RetrievedPassage]] = []
@@ -299,6 +303,8 @@ class SemanticRetriever(Retriever):
 
             q = np.array(q_vec, dtype=np.float32)
             q_norm = float(np.linalg.norm(q))
+            if not np.isfinite(q_norm):
+                raise ValueError("Invalid query vector magnitude")
             if q_norm == 0.0:
                 logger.warning("Query vector has zero magnitude.")
                 results.append([])
@@ -320,7 +326,9 @@ class SemanticRetriever(Retriever):
 
             scores_arr = np.array(adjusted_scores, dtype=np.float32)
             k = max(1, min(top_k, len(chunks)))
-            sorted_indices = np.argsort(scores_arr)[::-1][:k]
+            if not np.isfinite(scores_arr).all():
+                raise ValueError("Invalid retrieval ranking score")
+            sorted_indices = np.argsort(scores_arr)[::-1]
 
             passages: list[RetrievedPassage] = []
             for idx in sorted_indices:
@@ -345,7 +353,7 @@ class SemanticRetriever(Retriever):
                         metadata=c.metadata,
                     )
                 )
-            results.append(passages)
+            results.append(diverse_passages(passages, k))
 
         return results
 
@@ -377,17 +385,22 @@ class SemanticRetriever(Retriever):
 
         # 3. Embed user question with input_type="query"
         query_vector = self.embedding_service.embed_query(query_text)
+        validate_vectors(vectors, len(chunks), len(vectors[0]))
+        validate_vectors([query_vector], 1, len(vectors[0]))
 
         # 4. Compute raw cosine similarity against all chunk vectors
         q = np.array(query_vector, dtype=np.float32)
         q_norm = float(np.linalg.norm(q))
+        if not np.isfinite(q_norm):
+            raise ValueError("Invalid query vector magnitude")
         if q_norm == 0.0:
             logger.warning("Query vector has zero magnitude.")
             return []
 
         doc_matrix = np.array(vectors, dtype=np.float32)
         doc_norms = np.linalg.norm(doc_matrix, axis=1)
-        doc_norms = np.where(doc_norms == 0.0, 1e-9, doc_norms)
+        if not np.isfinite(doc_norms).all() or (doc_norms == 0).any():
+            raise ValueError("Invalid document vector magnitude")
 
         similarities = np.dot(doc_matrix, q) / (doc_norms * q_norm)
 
@@ -410,7 +423,9 @@ class SemanticRetriever(Retriever):
 
         # 6. Rank descending by adjusted ranking score and select top_k
         k = max(1, min(top_k, len(chunks)))
-        sorted_indices = np.argsort(scores_arr)[::-1][:k]
+        if not np.isfinite(scores_arr).all():
+            raise ValueError("Invalid retrieval ranking score")
+        sorted_indices = np.argsort(scores_arr)[::-1]
 
         passages: list[RetrievedPassage] = []
         for idx in sorted_indices:
@@ -436,6 +451,7 @@ class SemanticRetriever(Retriever):
                 )
             )
 
+        passages = diverse_passages(passages, k)
         logger.info(
             "Retrieved top %d evidence passages (intent=%s)",
             len(passages),
@@ -699,6 +715,19 @@ class SemanticRetrievalService:
             source_identifier=source_identifier,
             ranking_config=ranking_config,
         )
+
+    def select_evidence(self, query: str, doc: ParsedDocument, top_k: int = 5) -> EvidencePlan:
+        """Fresh bounded retrieval for explicit parts, sharing one validated revision."""
+        parts = question_parts(query)
+        if len(parts) == 1:
+            results = [self.find_evidence(query, doc, top_k=top_k, require_ready=True)]
+        else:
+            index = self.load_validated_index(doc)
+            if index is None:
+                raise RuntimeError("Document index unavailable")
+            results = self.retriever.retrieve_batch(parts, *index, top_k=top_k,
+                source_identifier=doc.metadata.filename)
+        return plan_evidence(query, results, top_k)
 
     def retrieve_batch(
         self,

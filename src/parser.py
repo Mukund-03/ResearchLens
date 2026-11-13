@@ -63,6 +63,8 @@ class DoclingParser(DocumentParser):
         do_ocr: bool = False,
         generate_page_images: bool = True,
         do_table_structure: bool = True,
+        max_pages: int | None = None,
+        document_timeout: float | None = None,
     ) -> None:
         """Initialize DoclingParser with layout and processing options.
 
@@ -74,6 +76,7 @@ class DoclingParser(DocumentParser):
         self.do_ocr = do_ocr
         self.generate_page_images = generate_page_images
         self.do_table_structure = do_table_structure
+        self.max_pages, self.document_timeout = max_pages, document_timeout
         self._converter: Optional[DocumentConverter] = None
 
     def _get_converter(self) -> DocumentConverter:
@@ -84,6 +87,10 @@ class DoclingParser(DocumentParser):
             pipeline_options.generate_page_images = self.generate_page_images
             pipeline_options.generate_picture_images = True
             pipeline_options.do_table_structure = self.do_table_structure
+            pipeline_options.enable_remote_services = False
+            pipeline_options.allow_external_plugins = False
+            if self.document_timeout is not None:
+                pipeline_options.document_timeout = self.document_timeout
 
             self._converter = DocumentConverter(
                 format_options={
@@ -176,7 +183,8 @@ class DoclingParser(DocumentParser):
         try:
             stream = DocumentStream(name=filename, stream=io.BytesIO(raw_bytes))
             converter = self._get_converter()
-            conversion_res = converter.convert(stream, raises_on_error=False)
+            options = {'max_num_pages':self.max_pages} if self.max_pages is not None else {}
+            conversion_res = converter.convert(stream, raises_on_error=False, **options)
 
             duration = time.perf_counter() - start_time
 

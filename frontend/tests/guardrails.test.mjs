@@ -18,6 +18,7 @@ function load(relative) {
 const { validateSynthesisResponse, validateSearchResponse } = load('../src/api/responseValidation.ts');
 const { answerReducer, initialAnswerState } = load('../src/components/workspace/answerState.ts');
 const { CitationChips } = load('../src/components/workspace/CitationChips.tsx');
+const { AnswerOutcomeNotice } = load('../src/components/workspace/AnswerOutcomeNotice.tsx');
 const { renderToStaticMarkup } = require('react-dom/server');
 
 const passage = { document_id: 'paper.pdf', chunk_id: 'c1', text: 'Measured accuracy was 90%.', similarity_score: 0.9, page_no: 2, page_numbers: [2, 3], section_heading: 'Results' };
@@ -89,4 +90,61 @@ test('late success, error and finish events do not change the newer request', ()
   for (const values of [{ synthesis: answer(), evidencePassages: [passage] }, { error: 'old failure' }, { isLoading: false }]) {
     assert.equal(answerReducer(state, { type: 'update', requestId: 2, values }), state);
   }
+});
+
+test('partial and insufficient outcomes render truthful notices with current evidence', () => {
+  const partial = { ...answer(), outcome: 'partial', evidence_diagnostics: {
+    sufficiency: 'uncalibrated', excluded_chunk_ids: [], parts: [
+      { part_id: 1, question: 'Accuracy?', status: 'unassessed', support: 'not_judged', chunk_ids: ['c1'] },
+      { part_id: 2, question: 'Space?', status: 'no_evidence', support: 'not_judged', chunk_ids: [] },
+    ],
+  }};
+  assert.equal(validateSynthesisResponse(partial, 'Accuracy?'), partial);
+  assert.match(renderToStaticMarkup(AnswerOutcomeNotice({ answer: partial })), /Only part of this question/);
+  const refusal = { ...partial, outcome: 'insufficient_evidence', is_insufficient_evidence: true,
+    finish_reason: 'insufficient_evidence', answer_text: 'Insufficient evidence.', citations: [],
+    evidence_diagnostics: { ...partial.evidence_diagnostics, parts: [] } };
+  assert.equal(validateSynthesisResponse(refusal, 'Accuracy?'), refusal);
+  const markup = renderToStaticMarkup(AnswerOutcomeNotice({ answer: refusal }));
+  assert.match(markup, /retrieved passages/);
+  assert.doesNotMatch(markup, /paper does not contain/);
+  assert.equal(AnswerOutcomeNotice({ answer: answer() }), null);
+});
+
+test('invalid outcome and part coverage contracts are rejected', () => {
+  const diagnostics = { sufficiency: 'uncalibrated', excluded_chunk_ids: [], parts: [
+    { part_id: 1, question: 'Accuracy?', status: 'no_evidence', support: 'not_judged', chunk_ids: ['c1'] },
+  ] };
+  for (const response of [{ ...answer(), outcome: 'unknown' }, { ...answer(), outcome: 'insufficient_evidence' },
+    { ...answer(), evidence_diagnostics: diagnostics }, { ...answer(), evidence_diagnostics: { ...diagnostics, parts: null } }]) {
+    assert.throws(() => validateSynthesisResponse(response, 'Accuracy?'));
+  }
+});
+
+test('answer outcome must agree with the insufficiency flag', () => {
+  for (const outcome of ['answered', 'partial']) {
+    assert.throws(() => validateSynthesisResponse({
+      ...answer(), outcome, is_insufficient_evidence: true,
+    }, 'Accuracy?'));
+    const valid = { ...answer(), outcome, is_insufficient_evidence: false };
+    assert.equal(validateSynthesisResponse(valid, 'Accuracy?'), valid);
+  }
+  const refusal = { ...answer(), outcome: 'insufficient_evidence', citations: [],
+    answer_text: 'Insufficient evidence.', is_insufficient_evidence: true };
+  assert.equal(validateSynthesisResponse(refusal, 'Accuracy?'), refusal);
+  assert.throws(() => validateSynthesisResponse({ ...refusal, is_insufficient_evidence: false }, 'Accuracy?'));
+});
+
+test('context exhaustion notice identifies the budget rather than missing paper information', () => {
+  const response = { ...answer(), outcome: 'insufficient_evidence', citations: [],
+    answer_text: 'Evidence could not fit the context budget.', is_insufficient_evidence: true,
+    finish_reason: 'insufficient_evidence', evidence_diagnostics: {
+      sufficiency: 'uncalibrated', excluded_chunk_ids: ['c1'], parts: [
+        { part_id: 1, question: 'Accuracy?', status: 'budget_excluded', support: 'not_judged', chunk_ids: [] },
+      ],
+    } };
+  validateSynthesisResponse(response, 'Accuracy?');
+  const markup = renderToStaticMarkup(AnswerOutcomeNotice({ answer: response }));
+  assert.match(markup, /context budget/);
+  assert.doesNotMatch(markup, /do not contain sufficient evidence/);
 });

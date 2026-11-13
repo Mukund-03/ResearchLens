@@ -311,9 +311,9 @@ class TestEvaluationStore(unittest.TestCase):
         self.assertIsNone(parse_relevance_label(None))
         self.assertIsNone(parse_relevance_label(""))
         self.assertIsNone(parse_relevance_label("nan"))
-        self.assertIsNone(parse_relevance_label("invalid"))
-        self.assertIsNone(parse_relevance_label(3))
-        self.assertIsNone(parse_relevance_label(-1))
+        for value in ('invalid', 3, -1, True, 1.5, '1.9'):
+            with self.assertRaises(ValueError):
+                parse_relevance_label(value)
 
     def test_complete_passage_text_with_newlines_and_quotes(self) -> None:
         """Passage text containing quotes, newlines, and commas is preserved exactly in CSV export/import."""
@@ -342,12 +342,10 @@ class TestEvaluationStore(unittest.TestCase):
         # Export to CSV
         csv_text = self.store.export_to_csv()
 
-        # Re-import into a new store
-        store_target = EvaluationStore(storage_dir=tempfile.mkdtemp())
-        up, new_recs = store_target.import_from_csv(csv_text)
-        self.assertEqual(new_recs, 1)
-
-        loaded_run = store_target.get_all_runs()[0]
+        # Canonical CSV round trips labels on existing validated references.
+        up, new_recs = self.store.import_from_csv(csv_text)
+        self.assertEqual(new_recs, 0)
+        loaded_run = self.store.get_all_runs()[0]
         self.assertEqual(loaded_run.records[0].passage_text, complex_text)
         self.assertEqual(loaded_run.records[0].section_heading, 'IV. "Discussion & Findings"')
 

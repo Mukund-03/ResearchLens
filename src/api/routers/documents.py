@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from src.downloads import attachment_header
+
 import io
 import asyncio
 import json
@@ -26,12 +28,18 @@ from src.api.schemas import (
 )
 from src.api.state import AppState, get_app_state
 from src.models import DocumentElement, ElementType
+from src.retrieval import SemanticRetrievalService
+from src.api.execution import bounded, run_work, sse_capacity
+from src.cloud.admission import consume_file, safe_pdf_filename, validate_signature
+from src.cloud.isolation import preflight_pdf
+from starlette.background import BackgroundTask
 from src.pdf_images import extract_element_image as _extract_element_image
 
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
 @router.get("")
+@bounded("read")
 def list_documents(state = Depends(get_app_state)) -> dict:
     return {"documents":state.list_documents()}
 
@@ -46,6 +54,7 @@ def retry_document(document_id: str, state = Depends(get_app_state)) -> dict:
     return {"status":"queued"}
 
 @router.get("/{document_id}/pdf")
+@bounded("read")
 def download_pdf(document_id: str, state = Depends(get_app_state)) -> Response:
     return Response(state.read_pdf(document_id),media_type="application/pdf",
                     headers={"Cache-Control":"private, no-store","Content-Disposition":'inline; filename="paper.pdf"'})
@@ -62,38 +71,19 @@ async def upload_document(
     state: AppState = Depends(get_app_state),
 ) -> DocumentUploadResponse:
     """Upload a research paper PDF and initiate background parsing and vector indexing."""
-    filename = file.filename or "document.pdf"
-    if not filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only PDF research papers are supported (.pdf).",
-        )
-
-    limit = 50_000_000
-    file_bytes = await file.read(limit + 1)
-    if len(file_bytes) > limit:
-        raise HTTPException(413, 'PDF must be at most 50 MB')
-    if file.content_type not in ('application/pdf', 'application/octet-stream', None):
-        raise HTTPException(400, 'Upload a PDF file')
-    if not file_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The uploaded PDF file is empty (0 bytes).",
-        )
-
-    # Validate PDF magic bytes
-    val_err = state.parser.validate_pdf_bytes(file_bytes, filename)
-    if val_err:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid PDF file: {val_err}",
-        )
-
+    try:
+        filename = safe_pdf_filename(file.filename)
+        file_bytes = await consume_file(file)
+        validate_signature(file_bytes)
+    except BaseException:
+        await file.close()
+        raise
+    # MIME is only a hint; actual PDF structure is checked in a keyless child.
     if hasattr(state, 'accept_upload'):
-        filename = Path(filename.replace('\\', '/')).name
-        if len(filename) > 180 or any(ord(c) < 32 for c in filename):
-            raise HTTPException(400, 'Invalid PDF filename')
-        return DocumentUploadResponse(**await asyncio.to_thread(state.accept_upload, filename, file_bytes))
+        def admit():
+            preflight_pdf(file_bytes,filename,state.runtime.settings)
+            return state.accept_upload(filename,file_bytes)
+        return DocumentUploadResponse(**await run_work('upload',state.user.user_id,admit,state))
 
     document_id = state.compute_document_id(file_bytes, filename)
 
@@ -142,20 +132,27 @@ async def stream_progress(
     state: AppState = Depends(get_app_state),
 ) -> StreamingResponse:
     """Subscribe to real-time Server-Sent Events (SSE) tracking document processing stages."""
-    task = state.get_task_by_document(document_id)
-    if not task:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No processing task found for document '{document_id}'.",
-        )
+    user_id = getattr(getattr(state,'user',None),'user_id','offline-test')
+    release = sse_capacity.acquire('sse',user_id)
+    try:
+        task = await run_work('status',user_id,lambda: state.get_task_by_document(document_id),state)
+        if not task:
+            raise HTTPException(404,'Document unavailable')
+    except BaseException:
+        release()
+        raise
 
     async def event_generator():
-        async for event in state.subscribe_task_events(task.task_id):
-            yield f"data: {json.dumps(event)}\n\n"
+        try:
+            async for event in state.subscribe_task_events(task.task_id):
+                yield f"data: {json.dumps(event)}\n\n"
+        finally:
+            release()
 
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
+        background=BackgroundTask(release),
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
@@ -169,6 +166,7 @@ async def stream_progress(
     response_model=ProgressStatusResponse,
     summary="Poll document processing status",
 )
+@bounded("status")
 def get_document_status(
     document_id: str,
     state: AppState = Depends(get_app_state),
@@ -199,6 +197,7 @@ def get_document_status(
     response_model=DocumentDetailResponse,
     summary="Get structured document detail",
 )
+@bounded("read")
 def get_document_detail(
     document_id: str,
     page: Optional[int] = Query(None, description="Filter elements by page number"),
@@ -225,6 +224,7 @@ def get_document_detail(
 
     return DocumentDetailResponse(
         document_id=document_id,
+        active_revision_id=getattr(doc_record, "active_revision_id", None),
         metadata=doc.metadata.to_dict(),
         element_count=len(doc.elements),
         page_count=doc.metadata.num_pages,
@@ -239,6 +239,7 @@ def get_document_detail(
     response_model=DocumentOutlineResponse,
     summary="Get hierarchical document outline",
 )
+@bounded("read")
 def get_document_outline(
     document_id: str,
     state: AppState = Depends(get_app_state),
@@ -275,6 +276,7 @@ def get_document_outline(
     response_model=TablesResponse,
     summary="Get extracted tables with row/column data",
 )
+@bounded("read")
 def get_document_tables(
     document_id: str,
     state: AppState = Depends(get_app_state),
@@ -316,6 +318,7 @@ def get_document_tables(
     response_model=FiguresResponse,
     summary="Get extracted figures and captions",
 )
+@bounded("read")
 def get_document_figures(
     document_id: str,
     state: AppState = Depends(get_app_state),
@@ -362,7 +365,8 @@ FIGURE_ID_REGEX = re.compile(r"^[a-zA-Z0-9_\-]+$")
     "/{document_id}/figures/{element_id}/image",
     summary="Get rendered image for a figure element",
 )
-async def get_figure_image(
+@bounded("read")
+def get_figure_image(
     document_id: str,
     element_id: str,
     state: AppState = Depends(get_app_state),
@@ -375,7 +379,7 @@ async def get_figure_image(
         )
 
     if hasattr(state, "read_asset"):
-        return Response(await asyncio.to_thread(state.read_asset, document_id, element_id),
+        return Response(state.read_asset(document_id, element_id),
                         media_type="image/png", headers={"Cache-Control":"private, no-store"})
     doc_record = state.get_document(document_id)
     if not doc_record or not doc_record.parsed_doc:
@@ -475,6 +479,7 @@ async def get_figure_image(
     "/{document_id}/export",
     summary="Export document in JSON, Markdown, or Plain Text format",
 )
+@bounded("read")
 def export_document(
     document_id: str,
     format: str = Query("json", pattern="^(json|markdown|text)$"),
@@ -496,14 +501,14 @@ def export_document(
         return Response(
             content=content,
             media_type="text/markdown",
-            headers={"Content-Disposition": f'attachment; filename="{filename}.md"'},
+            headers={"Content-Disposition": attachment_header(filename, "md")},
         )
     elif format == "text":
         content = "\n\n".join(el.text for el in doc.elements if el.text)
         return Response(
             content=content,
             media_type="text/plain",
-            headers={"Content-Disposition": f'attachment; filename="{filename}.txt"'},
+            headers={"Content-Disposition": attachment_header(filename, "txt")},
         )
     else:
         # Structured JSON
@@ -514,5 +519,5 @@ def export_document(
         return Response(
             content=json.dumps(data, indent=2, ensure_ascii=False),
             media_type="application/json",
-            headers={"Content-Disposition": f'attachment; filename="{filename}.json"'},
+            headers={"Content-Disposition": attachment_header(filename, "json")},
         )

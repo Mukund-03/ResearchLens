@@ -448,7 +448,7 @@ class TestJinaEmbeddingService(unittest.TestCase):
 
         with self.assertRaises(PermissionError) as ctx:
             service.embed_documents(["Test text."])
-        self.assertIn("Jina AI authentication failed", str(ctx.exception))
+        self.assertIn("authentication_failed", str(ctx.exception))
         self.assertNotIn(self.fake_key, str(ctx.exception))
 
     def test_rate_limit_retry_handling(self) -> None:

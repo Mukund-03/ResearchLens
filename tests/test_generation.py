@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -97,11 +98,14 @@ class TestGenerationPromptsAndCitations(unittest.TestCase):
     def test_build_evidence_context(self) -> None:
         """Verify evidence context includes passage numbers, page numbers, and section headings."""
         context = build_evidence_context(self.sample_passages)
-        self.assertIn("[1] (Page 2 | Section: 2. Methodology)", context)
+        records = json.loads(context)
+        self.assertEqual(records[0]['evidence_id'], 1)
+        self.assertEqual(records[0]['pages'], [2])
+        self.assertEqual(records[0]['section'], '2. Methodology')
         self.assertIn("AES-256", context)
-        self.assertIn("[2] (Page 3 | Section: 3. Key Exchange)", context)
+        self.assertEqual(records[1]['pages'], [3])
         self.assertIn("RSA-4096", context)
-        self.assertIn("[3] (Page 5 | Section: 4. Evaluation)", context)
+        self.assertEqual(records[2]['pages'], [5])
 
     def test_build_evidence_context_empty(self) -> None:
         """Verify handling when passages list is empty."""
@@ -111,12 +115,13 @@ class TestGenerationPromptsAndCitations(unittest.TestCase):
     def test_build_user_prompt(self) -> None:
         """Verify user prompt combines question and evidence block without redundant instructions."""
         prompt = build_user_prompt("What encryption is used?", self.sample_passages)
-        self.assertIn("Question: What encryption is used?", prompt)
-        self.assertIn("[1] (Page 2 | Section: 2. Methodology)", prompt)
+        envelope = json.loads(prompt)
+        self.assertEqual(envelope['question'], 'What encryption is used?')
+        self.assertEqual(envelope['evidence'][0]['citation_marker'], '[1]')
         # Ensure redundant boilerplate instruction has been removed
         self.assertNotIn("Please provide a grounded answer with bracketed numeric citations", prompt)
         self.assertNotIn("based only on the evidence above:", prompt)
-        self.assertTrue(prompt.endswith("Question: What encryption is used?"))
+        self.assertEqual(envelope['evidence'][0]['text'], self.sample_passages[0].text)
 
     def test_extract_citations_valid_and_deduplicated(self) -> None:
         """Verify valid citations are resolved to application-side passage metadata and deduplicated."""
@@ -286,7 +291,8 @@ class TestGenerationService(unittest.TestCase):
         service = GenerationService(client=mock_client)
         with self.assertRaises(GenerationError) as ctx:
             service.generate_answer("What protocol is proposed?", self.sample_passages)
-        self.assertIn("Connection timeout to Groq", str(ctx.exception))
+        self.assertNotIn("Connection timeout to Groq", str(ctx.exception))
+        self.assertIn("invalid_response", str(ctx.exception))
 
     def test_ask_document_requires_ready_index(self) -> None:
         """Verify ask_document checks if document is indexed and ready."""
@@ -386,7 +392,7 @@ class TestGenerationService(unittest.TestCase):
 
         combined_logs = " ".join(log_capture.output)
         self.assertNotIn(sensitive_question, combined_logs)
-        self.assertIn("Groq generation failed", combined_logs)
+        self.assertIn("provider_failed", combined_logs)
 
 
 class TestCredentialUISafety(unittest.TestCase):

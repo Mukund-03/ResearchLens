@@ -231,3 +231,59 @@ test('Document deletion and user logout invalidates all categories (figures, tab
   assert.equal(docCache.getCachedTableData('user-1', 'doc-2', 'v1'), null);
 });
 
+test('RAG state caching persists question, answer, chunks, citations and invalidates on deletion', () => {
+  docCache.clearUserDocumentCache();
+
+  const ragState = {
+    question: 'What is the methodology?',
+    answer: 'The paper uses transformer architectures.',
+    retrievedChunks: [{ chunk_id: 'c1', text: 'Transformer details' }],
+    citations: ['1'],
+    selectedCitation: '1',
+    expandedChunkId: 'c1',
+    showAllChunks: true,
+  };
+
+  // Cache state for user-1, doc-1, rev-1
+  docCache.setCachedRagState('user-1', 'doc-1', 'rev-1', ragState);
+
+  // Synchronous read
+  const cached = docCache.getCachedRagState('user-1', 'doc-1', 'rev-1');
+  assert.ok(cached);
+  assert.equal(cached.question, 'What is the methodology?');
+  assert.equal(cached.answer, 'The paper uses transformer architectures.');
+  assert.equal(cached.retrievedChunks.length, 1);
+  assert.equal(cached.citations[0], '1');
+
+  // Isolation across revision and user
+  assert.equal(docCache.getCachedRagState('user-1', 'doc-1', 'rev-2'), null);
+  assert.equal(docCache.getCachedRagState('user-2', 'doc-1', 'rev-1'), null);
+
+  // Invalidate specific document
+  docCache.invalidateDocumentCache('user-1', 'doc-1');
+  assert.equal(docCache.getCachedRagState('user-1', 'doc-1', 'rev-1'), null);
+
+  // Repopulate and test clearUserDocumentCache
+  docCache.setCachedRagState('user-1', 'doc-2', 'rev-1', ragState);
+  assert.ok(docCache.getCachedRagState('user-1', 'doc-2', 'rev-1'));
+  docCache.clearUserDocumentCache('user-1');
+  assert.equal(docCache.getCachedRagState('user-1', 'doc-2', 'rev-1'), null);
+
+  // Test default 'active' revision and question typing update
+  docCache.setCachedRagState('user-1', 'doc-3', 'active', {
+    question: 'How does attention work?',
+    topK: 5,
+    answerState: { synthesis: null, evidencePassages: [], activeCitationId: null, error: null, notice: null },
+  });
+  const cachedActive = docCache.getCachedRagState('user-1', 'doc-3');
+  assert.ok(cachedActive);
+  assert.equal(cachedActive.question, 'How does attention work?');
+
+  // Typing continuation updates question in place
+  docCache.setCachedRagState('user-1', 'doc-3', 'active', {
+    ...cachedActive,
+    question: 'How does attention work in transformers?',
+  });
+  const updatedActive = docCache.getCachedRagState('user-1', 'doc-3');
+  assert.equal(updatedActive.question, 'How does attention work in transformers?');
+});

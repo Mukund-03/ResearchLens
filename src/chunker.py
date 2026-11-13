@@ -306,7 +306,7 @@ def find_split_publication_metadata(
     return suppressed
 
 
-def find_recurring_headers_and_footers(
+def _legacy_recurring_headers_and_footers(
     doc: ParsedDocument,
     min_page_occurrences: int = 2,
     max_len: int = 300,
@@ -350,7 +350,7 @@ def normalize_caption_text(text: str) -> str:
     return " ".join(cleaned.split())
 
 
-class LayoutAwareChunker(DocumentChunker):
+class LegacyLayoutAwareChunker(DocumentChunker):
     """Layout-aware chunker that respects document structure, headings, and tables.
 
     - Reuses extracted document representation without re-parsing.
@@ -363,7 +363,7 @@ class LayoutAwareChunker(DocumentChunker):
     """
 
     def __init__(self, default_config: Optional[ChunkingConfig] = None) -> None:
-        self.default_config = default_config or ChunkingConfig()
+        self.default_config = default_config or ChunkingConfig(policy_version="legacy-v1")
 
     def _is_running_header_or_metadata(
         self,
@@ -453,7 +453,7 @@ class LayoutAwareChunker(DocumentChunker):
         acc_element_ids: list[str] = []
         acc_chars = 0
 
-        recurring_headers = find_recurring_headers_and_footers(doc)
+        recurring_headers = _legacy_recurring_headers_and_footers(doc)
         split_metadata_ids = find_split_publication_metadata(doc)
         last_caption_norm: Optional[str] = None
 
@@ -591,4 +591,239 @@ class LayoutAwareChunker(DocumentChunker):
             len(chunks),
             doc_id,
         )
+        return chunks
+
+
+class ChunkBoundaryError(ValueError):
+    """A structure cannot be indexed safely within the chunk boundary."""
+
+
+def split_source_spans(text: str, max_chars: int) -> list[tuple[str, int, int]]:
+    """Bounded exact slices, preferring paragraph/sentence boundaries over whitespace."""
+    pieces: list[tuple[str, int, int]] = []
+    start = 0
+    while start < len(text):
+        while start < len(text) and text[start].isspace():
+            start += 1
+        if start == len(text):
+            break
+        end = min(len(text), start + max_chars)
+        if end < len(text):
+            window = text[start:end]
+            for pattern in (r"\n\s*\n", r"(?<=[.!?])\s+", r"\n", r"\s+"):
+                boundaries = list(re.finditer(pattern, window))
+                if boundaries:
+                    end = start + boundaries[-1].start()
+                    break
+        trimmed_end = end
+        while trimmed_end > start and text[trimmed_end - 1].isspace():
+            trimmed_end -= 1
+        if trimmed_end == start:
+            end = min(len(text), start + max_chars)
+            trimmed_end = end
+        pieces.append((text[start:trimmed_end], start, trimmed_end))
+        start = end
+    return pieces
+
+
+def find_recurring_headers_and_footers(
+    doc: ParsedDocument, min_page_occurrences: int = 2, max_len: int = 300,
+) -> set[str]:
+    """Recurrence is evidence only for parser-classified margins, never body text."""
+    from collections import defaultdict
+    pages: dict[str, set[int]] = defaultdict(set)
+    for el in doc.elements:
+        if el.element_type in (ElementType.PAGE_HEADER, ElementType.PAGE_FOOTER):
+            text = " ".join(el.text.split()).lower()
+            if 0 < len(text) <= max_len:
+                pages[text].add(_element_page_no(el))
+    return {text for text, locations in pages.items() if len(locations) >= min_page_occurrences}
+
+
+def _pure_publication_metadata(text: str) -> bool:
+    """Narrow full-fragment patterns; mentioning metadata in prose is not boilerplate."""
+    return bool(re.fullmatch(
+        r"(?:ISS[BN](?:\s+Online)?\s*:\s*[\d Xx-]+|"
+        r"ISSN:\s*[\d-]+(?:;\s*(?:IC Value|SJ Impact Factor):\s*[\d.]+)+|"
+        r"Volume\s+\d+\s+Issue\s+\w+\s+\w+\s+\d{4}\s*-?\s*Available at\s+(?:www\.|https?://)\S+|"
+        r"(?:DOI\s*:\s*|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+|"
+        r"(?:©|\(c\)|copyright)\s*\d{4}[^\n]{0,150}all rights reserved\.?|"
+        r"\d+\s+[IVXLCDM]+\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})",
+        text.strip(), re.IGNORECASE,
+    ))
+
+
+def chunker_for_revision(revision: dict) -> DocumentChunker:
+    """Keep immutable indexes/checkpoints on their original deterministic policy."""
+    fingerprint = revision.get("runtime_fingerprint") or {}
+    policy = fingerprint.get("chunk_policy", "legacy-v1")
+    cfg = ChunkingConfig(policy_version=policy)
+    if policy not in ("legacy-v1", "phase3-v2") or revision.get("chunk_config_hash") != cfg.compute_config_hash():
+        raise ChunkBoundaryError("Unsupported revision chunk policy")
+    return LegacyLayoutAwareChunker(cfg) if policy == "legacy-v1" else LayoutAwareChunker(cfg)
+
+
+class LayoutAwareChunker(LegacyLayoutAwareChunker):
+    """Versioned conservative suppression, bounded structures and source coverage."""
+
+    def __init__(self, default_config: Optional[ChunkingConfig] = None) -> None:
+        self.default_config = default_config or ChunkingConfig()
+        self.diagnostics: dict = {}
+
+    def _extract_element_text(self, el: DocumentElement) -> Optional[str]:
+        if el.element_type in (ElementType.PAGE_HEADER, ElementType.PAGE_FOOTER,
+                               ElementType.SECTION_HEADER, ElementType.TITLE):
+            return None
+        if el.element_type == ElementType.TABLE:
+            md = el.table_markdown
+            if not md and el.table_data is not None and not el.table_data.empty:
+                md = el.table_data.to_markdown(index=False)
+            md = md or el.text
+            return (f"Table: {el.caption}\n\n{md}" if el.caption else md) or None
+        if el.element_type in (ElementType.PICTURE, ElementType.CAPTION):
+            text = el.caption or el.text
+            return text.strip() if text and not is_standalone_figure_placeholder(text) else None
+        return el.text.strip() or None
+
+    @staticmethod
+    def _table_pieces(text: str, max_chars: int) -> list[tuple[str, dict]]:
+        lines = text.splitlines()
+        delimiter = next((i for i, line in enumerate(lines)
+                          if re.fullmatch(r"\s*\|?[\s:|-]+\|?\s*", line) and "---" in line), None)
+        if delimiter is None:
+            raise ChunkBoundaryError("Oversized table has no reliable column header")
+        prefix = "\n".join(lines[:delimiter + 1])
+        if len(prefix) + 2 >= max_chars:
+            raise ChunkBoundaryError("Table header exceeds chunk budget")
+        pieces: list[tuple[str, dict]] = []
+        rows: list[str] = []
+        start = 0
+        for index, row in enumerate(lines[delimiter + 1:]):
+            if len(prefix) + 1 + len(row) > max_chars:
+                raise ChunkBoundaryError("Table row exceeds chunk budget")
+            if len(prefix) + 1 + len("\n".join(rows + [row])) > max_chars and rows:
+                pieces.append((prefix + "\n" + "\n".join(rows), {"table_row_range": [start, index], "repeated_table_header": True}))
+                rows = []
+                start = index
+            rows.append(row)
+        if rows:
+            pieces.append((prefix + "\n" + "\n".join(rows), {"table_row_range": [start, start + len(rows)], "repeated_table_header": True}))
+        if not pieces:
+            raise ChunkBoundaryError("Table has no usable rows")
+        return pieces
+
+    def chunk(self, doc: ParsedDocument, config: Optional[ChunkingConfig] = None) -> list[TextChunk]:
+        cfg = config or self.default_config
+        if cfg.policy_version == "legacy-v1":
+            return LegacyLayoutAwareChunker(cfg).chunk(doc, cfg)
+        if (cfg.policy_version != "phase3-v2"
+                or any(type(value) is not int for value in (cfg.max_tokens, cfg.min_tokens, cfg.overlap_tokens))
+                or cfg.max_tokens < 1 or cfg.min_tokens < 0 or cfg.overlap_tokens < 0):
+            raise ChunkBoundaryError("Invalid chunk policy")
+        max_chars = max(1, int(cfg.max_tokens * 3.8))
+        doc_id = (doc.metadata.filename or "doc").replace(" ", "_")
+        chunks: list[TextChunk] = []
+        excluded: list[dict] = []
+        eligible: set[str] = set()
+        source_chars = 0
+        source_nonspace = 0
+        emitted_nonspace = 0
+        self.diagnostics = {}
+        section: Optional[str] = None
+        acc: list[tuple[DocumentElement, str]] = []
+        split_metadata = find_split_publication_metadata(doc)
+
+        def emit(items: list[tuple[DocumentElement, str]], extra: Optional[dict] = None) -> None:
+            pages = list(dict.fromkeys(p for el, _ in items for p in
+                                      ([el.page_no] if el.page_no else []) + [v.page_no for v in el.provenance]))
+            text = "\n\n".join(t for _, t in items)
+            if not text or len(text) > max_chars:
+                raise ChunkBoundaryError("Emitted chunk exceeds the configured character budget")
+            chunks.append(TextChunk(
+                chunk_id=f"{doc_id}_chunk_{len(chunks):04d}", document_id=doc_id,
+                text=text, page_no=pages[0] if pages else None, page_numbers=pages,
+                section_heading=section, element_ids=[el.id for el, _ in items],
+                token_count=estimate_token_count(text), metadata={
+                    "source_filename": doc.metadata.filename, "element_count": len(items),
+                    "chunk_policy": cfg.policy_version,
+                    "source_locations": {el.id: [p.to_dict() for p in el.provenance] for el, _ in items},
+                    "quarantined": any(el.metadata.get("quarantined", False) for el, _ in items),
+                    "injection_risk": next((el.metadata.get("injection_risk") for el, _ in items if el.metadata.get("injection_risk")), "unassessed"),
+                    **(extra or {}),
+                }))
+
+        for el in doc.elements:
+            reason = None
+            if el.id in split_metadata:
+                reason = "publisher_stamp_fragments"
+            elif el.element_type in (ElementType.PAGE_HEADER, ElementType.PAGE_FOOTER):
+                reason = "parser_classified_margin"
+            elif _pure_publication_metadata(el.text):
+                reason = "publisher_metadata_full_match"
+            if reason:
+                excluded.append({"element_id": el.id, "page": el.page_no, "reason": reason, "characters": len(el.text)})
+                continue
+            if el.element_type in (ElementType.SECTION_HEADER, ElementType.TITLE):
+                if acc:
+                    emit(acc); acc = []
+                section = el.text.strip() or section
+                excluded.append({"element_id": el.id, "page": el.page_no, "reason": "section_metadata", "characters": len(el.text)})
+                continue
+            text = self._extract_element_text(el)
+            if not text:
+                excluded.append({"element_id": el.id, "page": el.page_no, "reason": "no_textual_evidence", "characters": len(el.text)})
+                continue
+            eligible.add(el.id)
+            source_chars += len(text)
+            nonspace = len(re.sub(r"\s+", "", text))
+            source_nonspace += nonspace
+            if len(text) > max_chars:
+                if acc:
+                    emit(acc); acc = []
+                if el.element_type == ElementType.TABLE:
+                    pieces = self._table_pieces(text, max_chars)
+                elif el.element_type == ElementType.FORMULA:
+                    raise ChunkBoundaryError("Formula exceeds chunk budget; unsafe to split")
+                else:
+                    pieces = []
+                    reserve = min(120, int(max(0, cfg.overlap_tokens) * 3.8), max_chars // 4)
+                    previous = ""
+                    previous_end = 0
+                    for piece, start, end in split_source_spans(text, max_chars - reserve - (1 if reserve else 0)):
+                        extra = {"source_char_range": [start, end]}
+                        # Only immediate explanatory/qualifying continuations get local context.
+                        last_sentence = re.split(r"(?<=[.!?])\s+", previous)[-1] if previous else ""
+                        if last_sentence and len(last_sentence) <= reserve and re.match(r"(?:where\b|however\b|this\b|under\b|provided\b)", piece, re.I):
+                            extra["local_context_characters"] = len(last_sentence)
+                            extra["local_context_char_range"] = [previous_end - len(last_sentence), previous_end]
+                            piece = last_sentence + "\n" + piece
+                        pieces.append((piece, extra))
+                        previous = text[start:extra["source_char_range"][1]]
+                        previous_end = end
+                    reconstructed = ''.join(text[extra['source_char_range'][0]:extra['source_char_range'][1]] for _, extra in pieces)
+                    if re.sub(r"\s+", "", reconstructed) != re.sub(r"\s+", "", text):
+                        raise ChunkBoundaryError("Source characters lost during splitting")
+                for piece, extra in pieces:
+                    emit([(el, piece)], {"split_from_oversized": True, **extra})
+                emitted_nonspace += nonspace
+                continue
+            if acc and len("\n\n".join(t for _, t in acc)) + 2 + len(text) > max_chars:
+                emit(acc); acc = []
+            acc.append((el, text))
+            emitted_nonspace += nonspace
+        if acc:
+            emit(acc)
+        emitted = {identifier for c in chunks for identifier in c.element_ids}
+        missing = sorted(eligible - emitted)
+        excluded_chars = sum(e["characters"] for e in excluded if e["reason"] not in ("section_metadata", "no_textual_evidence"))
+        self.diagnostics = {
+            "policy_version": cfg.policy_version, "excluded_elements": excluded,
+            "eligible_elements": len(eligible), "emitted_elements": len(emitted),
+            "eligible_characters": source_chars, "missing_element_ids": missing,
+            "eligible_nonspace_characters": source_nonspace, "emitted_nonspace_characters": emitted_nonspace,
+            "coverage": len(emitted & eligible) / len(eligible) if eligible else 0,
+            "high_suppression": excluded_chars > source_chars,
+        }
+        if missing:
+            raise ChunkBoundaryError("Eligible source content lost during chunking")
         return chunks

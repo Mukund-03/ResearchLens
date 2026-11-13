@@ -33,6 +33,17 @@ class Settings:
     parser_timeout: int = 300
     parser_memory_mb: int = 4096
     max_asset_bytes: int = 10_000_000
+    parser_cpu_seconds: int = 300
+    max_page_points: int = 2000
+    max_page_pixels: int = 16_000_000
+    max_render_pixels: int = 200_000_000
+    max_parser_output_bytes: int = 64_000_000
+    max_staging_bytes: int = 200_000_000
+    max_assets: int = 512
+    parser_staging_root: str = ''
+    parser_model_cache: str = ''
+    record_search_evaluations: bool = False
+    ingestion_timeout: int = 1200
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -41,7 +52,15 @@ class Settings:
                    os.getenv('SUPABASE_PUBLISHABLE_KEY', '').strip(),
                    os.getenv('DATABASE_URL', '').strip(),
                    os.getenv('WORKER_DATABASE_URL', '').strip(),
-                   os.getenv('SUPABASE_SECRET_KEY', '').strip())
+                   os.getenv('SUPABASE_SECRET_KEY', '').strip(),
+                   max_pages=env_integer('PARSER_MAX_PAGES',100,1,100),
+                   parser_timeout=env_integer('PARSER_TIMEOUT_SECONDS',300,10,300),
+                   parser_memory_mb=env_integer('PARSER_MEMORY_MB',4096,512,4096),
+                   parser_cpu_seconds=env_integer('PARSER_CPU_SECONDS',300,10,300),
+                   parser_staging_root=os.getenv('PARSER_STAGING_ROOT','').strip(),
+                   parser_model_cache=os.getenv('PARSER_MODEL_CACHE','').strip(),
+                   record_search_evaluations=env_boolean('RECORD_SEARCH_EVALUATIONS',False),
+                   ingestion_timeout=env_integer('INGESTION_TIMEOUT_SECONDS',1200,60,1800))
 
     def _require(self, component: str, values: dict[str, str], database_name: str, role: str) -> None:
         missing = [name for name, value in values.items() if not value]
@@ -90,3 +109,41 @@ class Settings:
         name, url, role = (('WORKER_DATABASE_URL', self.worker_database_url, 'researchlens_worker') if worker
                            else ('DATABASE_URL', self.database_url, 'researchlens_api'))
         self._require('database', {'SUPABASE_URL': self.supabase_url, name: url}, name, role)
+
+
+def env_integer(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except ValueError:
+        raise ConfigurationError(name + ' must be an integer.') from None
+    if not minimum <= value <= maximum:
+        raise ConfigurationError(f'{name} must be between {minimum} and {maximum}.')
+    return value
+
+
+def env_boolean(name: str, default: bool) -> bool:
+    value = os.getenv(name, str(default)).lower()
+    if value not in ('true', 'false'):
+        raise ConfigurationError(name + ' must be true or false.')
+    return value == 'true'
+
+
+def frontend_origins() -> list[str]:
+    values = os.getenv('FRONTEND_ORIGINS','http://localhost:5173,http://127.0.0.1:5173').split(',')
+    origins = []
+    for value in values:
+        value = value.strip()
+        if not value:
+            continue
+        try:
+            parsed = urlparse(value)
+            valid = (parsed.scheme in ('http','https') and parsed.hostname and not parsed.username
+                     and not parsed.password and not parsed.query and not parsed.fragment and not parsed.path
+                     and '*' not in value)
+            _ = parsed.port
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ConfigurationError('FRONTEND_ORIGINS must contain exact HTTP(S) origins without paths or wildcards.')
+        origins.append(value)
+    return origins

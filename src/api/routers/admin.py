@@ -18,6 +18,7 @@ from src.api.schemas import (
     UsageRecordSchema,
 )
 from src.api.state import AppState, get_app_state
+from src.api.execution import bounded
 
 router = APIRouter(
     prefix="/admin/usage",
@@ -31,6 +32,7 @@ router = APIRouter(
     response_model=UsageOverviewResponse,
     summary="Get aggregated Groq consumption, token metrics, and cache efficiency",
 )
+@bounded("evaluation")
 def get_usage_overview(
     state: AppState = Depends(get_app_state),
     principal: Principal = Depends(verify_admin_access),
@@ -45,7 +47,8 @@ def get_usage_overview(
     response_model=CacheStatsResponse,
     summary="Get prompt caching hit rates, cached vs uncached tokens, and timeline",
 )
-async def get_cache_stats(
+@bounded("evaluation")
+def get_cache_stats(
     state: AppState = Depends(get_app_state),
     principal: Principal = Depends(verify_admin_access),
 ) -> CacheStatsResponse:
@@ -69,7 +72,8 @@ async def get_cache_stats(
     response_model=ModelUsageResponse,
     summary="Get per-model token consumption, request counts, and cost estimates",
 )
-async def get_model_usage(
+@bounded("evaluation")
+def get_model_usage(
     state: AppState = Depends(get_app_state),
     principal: Principal = Depends(verify_admin_access),
 ) -> ModelUsageResponse:
@@ -83,7 +87,8 @@ async def get_model_usage(
     response_model=UsageHistoryResponse,
     summary="Get paginated Groq generation history with date, model, and status filtering",
 )
-async def get_usage_history(
+@bounded("evaluation")
+def get_usage_history(
     page: int = Query(default=1, ge=1, description="Page number starting at 1"),
     page_size: int = Query(default=20, ge=1, le=100, description="Records per page (max 100)"),
     start_date: Optional[str] = Query(default=None, description="ISO date lower bound (YYYY-MM-DD)"),

@@ -23,3 +23,31 @@ export function redirectError(url: URL): string | null {
   }
   return 'The authentication link could not be verified. Please start the request again.';
 }
+
+export interface RedirectNotice {
+  kind: 'partial_email_change' | 'info';
+  title: string;
+  message: string;
+}
+
+/** Supabase double-confirmation email changes redirect step 1 with #message=... rather than ?code= or ?error=. */
+export function redirectNotice(url: URL): RedirectNotice | null {
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  const raw = (url.searchParams.get('message') || fragment.get('message') || '').trim();
+  if (!raw) return null;
+  const normalized = raw.toLowerCase();
+  if (normalized.includes('confirmation link accepted') && normalized.includes('other email')) {
+    return {
+      kind: 'partial_email_change',
+      title: 'First Confirmation Accepted (Step 1 of 2)',
+      message:
+        'This confirmation link was accepted, so your registered email has NOT changed yet. Supabase Secure Email Change requires clicking the confirmation link sent to BOTH your new email inbox and your current email inbox before updating your account email.',
+    };
+  }
+  return {
+    kind: 'info',
+    title: 'Verification Step Recorded',
+    message:
+      'Your verification link was processed. If this action requires confirming a second email address, check your other inbox as well, then refresh your profile verification status.',
+  };
+}

@@ -17,7 +17,7 @@ from uuid import UUID
 import httpx
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from starlette.concurrency import run_in_threadpool
+from src.api.execution import run_work
 from src.cloud.runtime import Runtime, get_runtime
 
 bearer = HTTPBearer(auto_error=False)
@@ -99,6 +99,10 @@ class TokenValidationCache:
         async with self._lock:
             self._entries.pop(fp, None)
 
+    def invalidate_token_sync(self, token: str) -> None:
+        fp = self.fingerprint(token)
+        self._entries.pop(fp, None)
+
     async def clear(self) -> None:
         async with self._lock:
             self._entries.clear()
@@ -120,6 +124,10 @@ token_cache = TokenValidationCache()
 
 def get_token_cache() -> TokenValidationCache:
     return token_cache
+
+
+def invalidate_token(token: str) -> None:
+    token_cache.invalidate_token_sync(token)
 
 
 async def clear_token_cache() -> None:
@@ -221,7 +229,7 @@ async def _validate_token_remote(token: str, runtime: Runtime) -> tuple[Principa
         if not isinstance(account, dict):
             raise ValueError('Invalid Auth response')
         uid = check_token_context(token, account, runtime.settings.supabase_url)
-        profile = await run_in_threadpool(_load_profile, runtime, uid)
+        profile = await run_work('status',uid,lambda: _load_profile(runtime,uid),timeout=20)
         if not profile or not profile['is_active'] or profile.get('deletion_requested_at'):
             raise HTTPException(403, 'Account inactive or deletion pending')
 
@@ -242,8 +250,9 @@ async def require_user(credentials: HTTPAuthorizationCredentials | None = Depend
     # 1. Fast-path: Check token cache
     cached = await token_cache.get(token)
     if cached is not None:
+        cached = await authorize_cached(runtime, cached)
         if request is not None:
-            runtime.admit(cached.user_id, request.url.path)
+            runtime.admit(cached.user_id, request.url.path, request.method)
         return cached
 
     # 2. Concurrency-safe single-flight validation
@@ -252,13 +261,8 @@ async def require_user(credentials: HTTPAuthorizationCredentials | None = Depend
     is_leader = False
 
     async with token_cache._lock:
-        now = time.time()
-        entry = token_cache._entries.get(fp)
-        if entry is not None and entry.expires_at > now and entry.token_exp > now:
-            token_cache._entries.move_to_end(fp)
-            if request is not None:
-                runtime.admit(entry.principal.user_id, request.url.path)
-            return entry.principal
+        # The first cache read is sufficient. A concurrent insertion is handled
+        # by this flight; never perform a database wait while holding the lock.
 
         if fp in token_cache._inflight:
             loop = asyncio.get_running_loop()
@@ -271,8 +275,9 @@ async def require_user(credentials: HTTPAuthorizationCredentials | None = Depend
 
     if not is_leader and waiter is not None:
         principal = await waiter
+        principal = await authorize_cached(runtime, principal)
         if request is not None:
-            runtime.admit(principal.user_id, request.url.path)
+            runtime.admit(principal.user_id, request.url.path, request.method)
         return principal
 
     try:
@@ -283,7 +288,7 @@ async def require_user(credentials: HTTPAuthorizationCredentials | None = Depend
                 if not w.done():
                     w.set_result(principal)
         if request is not None:
-            runtime.admit(principal.user_id, request.url.path)
+            runtime.admit(principal.user_id, request.url.path, request.method)
         return principal
     except BaseException as exc:
         async with token_cache._lock:
@@ -301,3 +306,11 @@ async def verify_admin_access(principal: Principal = Depends(require_user)) -> P
     if principal.role != 'ADMIN':
         raise HTTPException(403, 'ADMIN access required')
     return principal
+
+
+async def authorize_cached(runtime: Runtime, principal: Principal) -> Principal:
+    """Cache cryptographic identity, never account activation or ADMIN authority."""
+    profile = await run_work('status',principal.user_id,lambda: _load_profile(runtime,principal.user_id),timeout=20)
+    if not profile or not profile['is_active'] or profile.get('deletion_requested_at'):
+        raise HTTPException(403,'Account inactive or deletion pending')
+    return Principal(principal.user_id,principal.token,principal.account,profile)

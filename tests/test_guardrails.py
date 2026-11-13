@@ -164,6 +164,7 @@ class TestEmbeddingAcceptance(unittest.TestCase):
 
     def test_dimensions_nonfinite_and_nonnumeric(self) -> None:
         for vector in ([0.1] * 1023, [0.1] * 1025, [float("nan")] * 1024,
+                       [0.0] * 1024, [1e39] * 1024, [1e-50] * 1024,
                        [float("inf")] * 1024, [float("-inf")] * 1024,
                        [True] * 1024, ["0.1"] * 1024, None):
             with self.subTest(vector_type=type(vector)):

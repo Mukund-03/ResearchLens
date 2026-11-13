@@ -328,14 +328,18 @@ class ChunkingConfig:
     max_tokens: int = 500
     min_tokens: int = 40
     overlap_tokens: int = 40
+    policy_version: str = "phase3-v2"
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize configuration to dictionary."""
-        return {
+        result = {
             "max_tokens": self.max_tokens,
             "min_tokens": self.min_tokens,
             "overlap_tokens": self.overlap_tokens,
         }
+        if self.policy_version != "legacy-v1":
+            result["policy_version"] = self.policy_version
+        return result
 
     def compute_config_hash(self) -> str:
         """Compute deterministic hash of the chunking configuration."""
@@ -552,6 +556,8 @@ class GeneratedAnswer:
     finish_reason: Optional[str] = None
     is_insufficient_evidence: bool = False
     usage: Optional[dict[str, Any]] = None
+    outcome: str = "answered"
+    evidence_diagnostics: dict[str, Any] = field(default_factory=dict)
 
     def validate_citations(self) -> None:
         """Bind each unique citation ID to this answer's ordered retrieval result."""
@@ -580,5 +586,7 @@ class GeneratedAnswer:
             "finish_reason": self.finish_reason,
             "is_insufficient_evidence": self.is_insufficient_evidence,
             "usage": self.usage,
+            "outcome": self.outcome,
+            "evidence_diagnostics": self.evidence_diagnostics,
         }
 

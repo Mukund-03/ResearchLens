@@ -46,6 +46,7 @@ def fixture() -> tuple[ParsedDocument,dict]:
     key=LocalVectorStore.compute_cache_key(None,doc.compute_content_hash(),config,'jina-embeddings-v5-text-small',1024)
     revision={'id':REV,'parse_metadata':doc.metadata.to_dict(),'pages':{str(k):v.to_dict() for k,v in doc.pages.items()},'full_markdown':doc.full_markdown,
         'content_hash':doc.compute_content_hash(),'chunk_config_hash':config,'index_key':key,'state':'ready',
+        'runtime_fingerprint':{'chunk_policy':'phase3-v2'},
         'embedding_model':'jina-embeddings-v5-text-small','embedding_dimensions':1024,'total_chunks':len(chunks),
         'chunk_manifest_hash':digest([c.to_dict() for c in chunks]),'vector_checksum':digest(vectors)}
     rows=[{**row,'domain_document_id':c.document_id,'embedding':json.dumps(v),
@@ -138,6 +139,25 @@ class TestPersistence(unittest.TestCase):
                 with self.assertRaises(HTTPException):state.read_asset(DOC,'other-user-element')
             storage.assert_not_called()
 
+    def test_deleting_document_blocks_all_access_immediately(self) -> None:
+        runtime=MagicMock()
+        runtime.db.transaction.return_value.__enter__.return_value.execute.return_value.fetchone.return_value={
+            'id': DOC, 'delete_requested_at': datetime.now(timezone.utc), 'ingestion_status': 'deleting',
+            'owner_id': UID, 'original_filename': 'paper.pdf'
+        }
+        state=CloudState(runtime,Principal(UID,'test',{}, {'role':'USER','is_active':True}))
+        self.assertIsNone(state.row(DOC))
+        self.assertIsNone(state.get_document(DOC))
+        self.assertIsNone(state.snapshot(DOC))
+        with self.assertRaises(HTTPException) as cm:
+            state.read_pdf(DOC)
+        self.assertEqual(cm.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as cm:
+            state.read_asset(DOC, 'elem_1')
+        self.assertEqual(cm.exception.status_code, 404)
+        state.delete_document(DOC)
+        self.assertNotIn('delete_document', [c.args[0] for c in state.db.rpc.call_args_list])
+
     def test_csv_cannot_import_foreign_or_new_records(self) -> None:
         state=MagicMock();store=CloudEvaluationStore(state)
         with patch.object(store,'get_all_runs',return_value=[]):
@@ -209,7 +229,7 @@ class TestWorkerRecovery(unittest.TestCase):
                 with (patch('src.cloud.worker.parse_isolated',return_value=payload),
                       self.assertLogs('src.cloud.worker',level='ERROR') as errors):
                     worker.ingest(job)
-                self.assertIn('Chunk positions',errors.output[0])
+                self.assertIn('code=ingestion_validation_failed',errors.output[0])
                 names=[call.args[0] for call in worker.db.rpc.call_args_list]
                 self.assertNotIn('job_parse',names);self.assertNotIn('job_vectors',names);self.assertNotIn('job_publish',names)
                 self.assertEqual(names.count('job_fail'),1)
@@ -281,6 +301,27 @@ class TestWorkerRecovery(unittest.TestCase):
             worker.sweep_orphaned_avatars()
         worker.storage.list_objects.assert_called_once_with('profile-avatars', str(UID))
         worker.storage.remove.assert_called_once_with('profile-avatars', [f'{UID}/orphaned.png'])
+
+    def test_worker_cleanup_deletes_storage_and_document_durably(self) -> None:
+        worker = self.worker()
+        worker.db.rpc.return_value = {'documents': [{'id': DOC, 'owner_id': UID}], 'accounts': []}
+        with patch('src.cloud.worker.Database.call') as db_call:
+            worker.cleanup()
+            db_call.assert_any_call(unittest.mock.ANY, 'lock_cleanup_document', (DOC,))
+            db_call.assert_any_call(unittest.mock.ANY, 'cleanup_document', (DOC,))
+        worker.storage.delete_prefix.assert_any_call('research-assets', f'{UID}/{DOC}')
+        worker.storage.delete_prefix.assert_any_call('research-pdfs', f'{UID}/{DOC}')
+
+    def test_worker_cleanup_partial_storage_failure_retains_tombstone(self) -> None:
+        worker = self.worker()
+        worker.db.rpc.return_value = {'documents': [{'id': DOC, 'owner_id': UID}], 'accounts': []}
+        worker.storage.delete_prefix.side_effect = RuntimeError('Storage unavailable')
+        with patch('src.cloud.worker.Database.call') as db_call:
+            with self.assertRaises(RuntimeError):
+                worker.cleanup()
+            # cleanup_document must NOT be called if storage deletion fails
+            calls = [c.args[1] for c in db_call.call_args_list]
+            self.assertNotIn('cleanup_document', calls)
 
 
 class TestGuestBoundaries(unittest.TestCase):

@@ -4,9 +4,9 @@ import hashlib
 import json
 import logging
 import threading
+import time
 from importlib.metadata import version
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 import httpx
 from psycopg.types.json import Jsonb
@@ -19,6 +19,9 @@ from src.embeddings import JinaEmbeddingService, RateLimitConfig, RollingWindowR
 from src.models import ChunkingConfig, TextChunk
 from src.storage import LocalVectorStore
 from src.validation import validate_chunks
+from src.cloud.parser_security import cleanup_staging, staging_directory, read_staged_asset
+from src.provider_policy import operation_budget, current_budget
+from src.observability import safe_event, configure_logging
 
 logger=logging.getLogger(__name__)
 
@@ -36,20 +39,27 @@ class Worker:
         self.db.rpc('job_progress',(job['id'],job['lease_token'],stage,value,message))
 
     def ingest(self,job: dict) -> None:
+        with operation_budget(self.settings.ingestion_timeout,self.stop):
+            self._ingest(job)
+
+    def _ingest(self,job: dict) -> None:
+        started=time.monotonic()
         cancelled=threading.Event()
         stage=[1,0.05,'Downloading PDF']
         def heartbeat() -> None:
-            while not cancelled.wait(25):
+            next_heartbeat=time.monotonic()+25
+            while not cancelled.wait(0.25):
                 if self.stop.is_set():cancelled.set();return
+                if time.monotonic()<next_heartbeat:continue
                 try:self.progress(job,*stage)
                 except Exception:cancelled.set()
+                next_heartbeat=time.monotonic()+25
         self.progress(job,*stage)
         thread=threading.Thread(target=heartbeat,daemon=True);thread.start()
         try:
             snapshot=self.db.rpc('job_snapshot',(job['id'],job['lease_token']))
             if snapshot is None:
-                with TemporaryDirectory(prefix='researchlens-ingest-') as temp:
-                    directory=Path(temp)
+                with staging_directory(self.settings.parser_staging_root) as directory:
                     with self.db.transaction() as conn:
                         Database.call(conn,'lock_document_storage',(job['id'],job['lease_token']))
                         content=self.storage.get(job['source_bucket'],job['source_key'])
@@ -63,7 +73,8 @@ class Worker:
                     validate_chunk_positions(payload['chunks'])
                     revision=str(uuid4())
                     payload['id']=revision
-                    payload['runtime_fingerprint']={'docling':version('docling'),'docling-core':version('docling-core'),'pipeline':'researchlens-cloud-v1'}
+                    payload['runtime_fingerprint']={'docling':version('docling'),'docling-core':version('docling-core'),'pipeline':'researchlens-cloud-v2',
+                        'chunk_policy':'phase3-v2','chunking_diagnostics':payload.pop('chunking_diagnostics',{})}
                     payload['chunk_config_hash']=ChunkingConfig().compute_config_hash()
                     payload['index_key']=LocalVectorStore.compute_cache_key(None,payload['content_hash'],payload['chunk_config_hash'],self.embeddings.get_model_name(),1024)
                     for row in payload['chunks']:
@@ -71,7 +82,8 @@ class Worker:
                     for row in payload['elements']:
                         asset=row.pop('asset_file',None)
                         if asset:
-                            image=(directory/asset).read_bytes()
+                            if asset != row['element_id']+'.png':raise ValueError('Parser asset identity mismatch')
+                            image=read_staged_asset(directory,asset,self.settings.max_asset_bytes)
                             row.update(asset_bucket='research-assets',asset_key=f"{job['owner_id']}/{job['id']}/{revision}/{row['element_id']}.png",
                                 asset_mime_type='image/png',asset_sha256=hashlib.sha256(image).hexdigest(),asset_size_bytes=len(image))
                     # Verify codec/hash parity before saving anything.
@@ -84,7 +96,7 @@ class Worker:
                         if row.get('asset_key'):
                             with self.db.transaction() as conn:
                                 Database.call(conn,'lock_document_storage',(job['id'],job['lease_token']))
-                                self.storage.put('research-assets',row['asset_key'],(directory/(row['element_id']+'.png')).read_bytes(),'image/png')
+                                self.storage.put('research-assets',row['asset_key'],read_staged_asset(directory,row['element_id']+'.png',self.settings.max_asset_bytes),'image/png')
                 snapshot=self.db.rpc('job_snapshot',(job['id'],job['lease_token']))
             if snapshot is None:raise ValueError('Missing persisted revision')
             revision=snapshot['revision']
@@ -92,9 +104,9 @@ class Worker:
             # A failed upload after parse checkpoint must be recovered before indexing.
             self.ensure_assets(job,snapshot,cancelled)
             document=decode_document(revision,snapshot['elements'])
-            from src.chunker import LayoutAwareChunker
+            from src.chunker import chunker_for_revision
             validate_chunks(chunks)
-            if [c.to_dict() for c in chunks]!=[c.to_dict() for c in LayoutAwareChunker().chunk(document)]:
+            if [c.to_dict() for c in chunks]!=[c.to_dict() for c in chunker_for_revision(revision).chunk(document)]:
                 raise ValueError('Persisted chunk parity mismatch')
             vectors=[]
             rows=snapshot['chunks']
@@ -103,18 +115,23 @@ class Worker:
                 selected=[(i,chunks[i]) for i in range(start,min(start+50,len(chunks))) if rows[i]['embedding'] is None]
                 stage[:]=[4,0.65+0.3*start/len(chunks),'Generating Jina embeddings'];self.progress(job,*stage)
                 if selected:
-                    batch=float32_vectors(self.embeddings.embed_documents([c.get_embedding_text() for _,c in selected]))
+                    with operation_budget(90,cancelled):
+                        batch=float32_vectors(self.embeddings.embed_documents([c.get_embedding_text() for _,c in selected]))
                     payload=[{'chunk_id':c.chunk_id,'vector':json.dumps(vector,allow_nan=False)} for (_,c),vector in zip(selected,batch)]
                     if len(batch)!=len(selected):raise ValueError('Embedding batch count mismatch')
                     self.db.rpc('job_vectors',(job['id'],job['lease_token'],str(revision['id']),Jsonb(payload)))
                 # Reload validates checkpoint mappings and pgvector round trips.
             snapshot=self.db.rpc('job_snapshot',(job['id'],job['lease_token']))
             vectors=float32_vectors([json.loads(c['embedding']) for c in snapshot['chunks']])
+            if cancelled.is_set() or self.stop.is_set():raise RuntimeError('Job cancelled')
+            if current_budget.get() is not None:current_budget.get().remaining()
             self.db.rpc('job_publish',(job['id'],job['lease_token'],str(revision['id']),digest([c.to_dict() for c in chunks]),digest(vectors)))
-        except Exception:
-            logger.exception('Ingestion failed for document %s',job['id'])
+            safe_event(logger,'ingestion_finished',job_id=str(job.get('ingestion_task_id',job['id'])),document_id=str(job['id']),stage=5,outcome='ready',duration=time.monotonic()-started)
+        except Exception as error:
+            safe_event(logger,'ingestion_failed',level=logging.ERROR,job_id=str(job.get('ingestion_task_id',job['id'])),document_id=str(job['id']),stage=stage[0],
+                       code=getattr(error,'code','ingestion_validation_failed'),error_type=type(error).__name__,duration=time.monotonic()-started)
             try:self.db.rpc('job_fail',(job['id'],job['lease_token']))
-            except Exception:logger.exception('Could not checkpoint job failure')
+            except Exception:safe_event(logger,'job_checkpoint_failed',level=logging.ERROR,document_id=str(job['id']),code='lease_or_database_unavailable')
         finally:
             cancelled.set();thread.join(timeout=30)
 
@@ -130,16 +147,17 @@ class Worker:
             except Exception:missing.append(row)
         if not missing:return
         # Reparse only when durable referenced assets are absent; embeddings remain reusable.
-        with TemporaryDirectory(prefix='researchlens-recover-') as temp:
-            directory=Path(temp)
+        with staging_directory(self.settings.parser_staging_root) as directory:
             with self.db.transaction() as conn:
                 Database.call(conn,'lock_document_storage',(job['id'],job['lease_token']))
                 content=self.storage.get(job['source_bucket'],job['source_key'])
             (directory/'source.pdf').write_bytes(content)
+            if len(content)!=job['size_bytes'] or hashlib.sha256(content).hexdigest()!=job['sha256']:
+                raise ValueError('Stored source checksum mismatch')
             parsed=parse_isolated(directory,job['original_filename'],self.settings,cancelled)
             if parsed['content_hash']!=snapshot['revision']['content_hash']:raise ValueError('Reparsed content differs; cannot resume')
             for row in missing:
-                image=(directory/(row['element_id']+'.png')).read_bytes()
+                image=read_staged_asset(directory,row['element_id']+'.png',self.settings.max_asset_bytes)
                 if hashlib.sha256(image).hexdigest()!=row['asset_sha256']:raise ValueError('Reparsed asset differs; cannot resume')
                 with self.db.transaction() as conn:
                     Database.call(conn,'lock_document_storage',(job['id'],job['lease_token']))
@@ -176,21 +194,23 @@ class Worker:
                 self.storage.remove('profile-avatars', [key for key in objects if key != profile.get('avatar_path')])
 
     def run(self) -> None:
+        cleanup_staging(self.settings.parser_staging_root)
         while not self.stop.is_set():
             try:
                 try:self.cleanup()
-                except Exception:logger.exception('Cleanup pending; will retry next cycle')
+                except Exception:safe_event(logger,'cleanup_pending',level=logging.ERROR,code='cleanup_failed')
                 job=self.db.rpc('claim_job')
                 if job:self.ingest(job)
                 else:self.stop.wait(5)
             except Exception:
-                logger.exception('Worker cycle failed');self.stop.wait(10)
+                safe_event(logger,'worker_cycle_failed',level=logging.ERROR,code='database_or_worker_unavailable');self.stop.wait(10)
         self.db.close()
         if getattr(self.embeddings,'_client',None) is not None:self.embeddings._client.close()
 
 def main() -> None:
     import signal
     logging.basicConfig(level=logging.INFO)
+    configure_logging()
     try:
         worker=Worker(Settings.from_env())
     except ConfigurationError as exc:

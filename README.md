@@ -42,6 +42,8 @@ ResearchLens is structured as a decoupled web application:
 
 ## Setup & Running the Application
 
+The resource/access guardrails and verification boundaries are documented in [PHASE2_REPORT.md](PHASE2_REPORT.md). The Phase 2 migration is prepared, not applied to hosted Supabase. Linux isolation, offline model provisioning, gateway limits and actual Auth/Storage acceptance must be verified before public deployment. Existing document/evaluation data is preserved.
+
 The supported FastAPI application is transitioning to Supabase with a fresh dataset. Read [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for restricted database credentials, native Auth/Google/SMTP, private Storage and the independent worker. Both runtime connections and real-database readiness now pass. [SUPABASE_STATUS.md](SUPABASE_STATUS.md) gives the complete acceptance assessment; [PROGRESS.md](PROGRESS.md) records the checkpoint. Browser/paper/recovery acceptance remains pending, so the application is not deployment-ready.
 
 ### 1. Prerequisites

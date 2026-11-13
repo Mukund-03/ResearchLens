@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 from typing import Any, AsyncGenerator, Callable, Dict, Iterator, List, Optional, Set, TYPE_CHECKING
 import uuid
+import threading
 from fastapi import Depends
 from src.api.auth import Principal, require_user
 
@@ -50,6 +51,7 @@ class DocumentRecord:
     chunks: Optional[List[TextChunk]] = None
     vectors: Optional[List[List[float]]] = None
     retrieval_service: Optional[SemanticRetrievalService] = None
+    active_revision_id: Optional[str] = None
 
 
 @dataclass
@@ -127,6 +129,7 @@ class AppState:
         self._tasks: Dict[str, TaskRecord] = {}
         self._doc_to_task: Dict[str, str] = {}
         self._lock = asyncio.Lock()
+        self._subscriber_lock = threading.Lock()
 
     def get_embedding_service(self) -> EmbeddingService:
         """Get or lazily initialize JinaEmbeddingService (sole active provider, no Voyage fallback)."""
@@ -294,17 +297,16 @@ class AppState:
 
         msg = task.to_dict()
         # Broadcast to any active SSE subscribers
-        stale_subscribers = []
-        for q in list(task.subscribers):
-            try:
-                q.put_nowait(msg)
-            except asyncio.QueueFull:
-                stale_subscribers.append(q)
-            except Exception:
-                stale_subscribers.append(q)
-
-        for stale in stale_subscribers:
-            task.subscribers.discard(stale)
+        with self._subscriber_lock:
+            subscribers = list(task.subscribers)
+        for queue in subscribers:
+            loop = getattr(queue,'_researchlens_loop',None)
+            if loop is not None and not loop.is_closed():
+                def deliver(q: asyncio.Queue = queue, snapshot: dict = msg) -> None:
+                    # Coalesce progress; retain the newest/terminal snapshot.
+                    if q.full():q.get_nowait()
+                    q.put_nowait(snapshot)
+                loop.call_soon_threadsafe(deliver)
 
     async def subscribe_task_events(self, task_id: str) -> AsyncGenerator[dict[str, Any], None]:
         """Subscribe to Server-Sent Events for a processing task."""
@@ -312,20 +314,27 @@ class AppState:
         if not task:
             return
 
-        queue: asyncio.Queue = asyncio.Queue(maxsize=100)
-        task.subscribers.add(queue)
-
-        # Send initial snapshot immediately
-        yield task.to_dict()
+        queue: asyncio.Queue = asyncio.Queue(maxsize=1)
+        queue._researchlens_loop = asyncio.get_running_loop()
+        with self._subscriber_lock:
+            if len(task.subscribers)>=2 or sum(len(t.subscribers) for t in self._tasks.values())>=16:
+                from fastapi import HTTPException
+                raise HTTPException(429,'Progress subscription capacity exceeded')
+            task.subscribers.add(queue)
 
         try:
+            initial = task.to_dict()
+            yield initial
+            if initial['status'] in ('ready','error'):return
             while True:
-                data = await queue.get()
+                try:data = await asyncio.wait_for(queue.get(),15)
+                except TimeoutError:data=task.to_dict()
                 yield data
                 if data.get("status") in ("ready", "error"):
                     break
         finally:
-            task.subscribers.discard(queue)
+            with self._subscriber_lock:
+                task.subscribers.discard(queue)
 
     def run_pipeline_sync(
         self,

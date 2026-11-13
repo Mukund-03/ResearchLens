@@ -5,9 +5,10 @@ import React, { useEffect, useState } from 'react';
 import { Layers, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { getSystemStatus } from '../api/client';
 import type { SystemStatus } from '../api/client';
+import { PrivateImage } from './PrivateImage';
 
 export const Navbar: React.FC = () => {
-  const {session, account} = useAuth();
+  const { session, account, isRecovery } = useAuth();
   const [status, setStatus] = useState<SystemStatus | null>(null);
 
   useEffect(() => {
@@ -77,7 +78,19 @@ export const Navbar: React.FC = () => {
             </div>
           </div>
 
-          {session ? (
+          {isRecovery ? (
+            <div className="flex items-center gap-3 text-xs">
+              <span className="px-2.5 py-1 rounded-md bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] font-medium">
+                Password Recovery Mode
+              </span>
+              <Link
+                to="/login"
+                className="px-3 py-1.5 rounded-md font-semibold text-[#626B45] hover:bg-[#F5F4EE] transition-colors"
+              >
+                Return to Sign In
+              </Link>
+            </div>
+          ) : session ? (
             <nav className="flex items-center gap-2 text-xs">
               <Link
                 to="/library"
@@ -87,9 +100,30 @@ export const Navbar: React.FC = () => {
               </Link>
               <Link
                 to="/profile"
-                className="px-2.5 py-1.5 rounded-md font-medium text-[#252821] hover:bg-[#F5F4EE] transition-colors"
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md font-medium text-[#252821] hover:bg-[#F5F4EE] transition-colors"
               >
-                Profile
+                {account?.avatar_url ? (
+                  account.profile.avatar_path ? (
+                    <PrivateImage
+                      key={account.profile.avatar_path}
+                      src="/api/me/avatar"
+                      alt="Profile"
+                      className="w-5 h-5 rounded-full object-cover border border-[#626B45]/40"
+                    />
+                  ) : (
+                    <img
+                      src={account.avatar_url}
+                      referrerPolicy="no-referrer"
+                      alt="Profile"
+                      className="w-5 h-5 rounded-full object-cover border border-[#626B45]/40"
+                    />
+                  )
+                ) : (
+                  <div className="w-5 h-5 rounded-full bg-[#EAE8E0] text-[#626B45] flex items-center justify-center text-[10px] font-bold">
+                    {(account?.profile.display_name || account?.email || 'U')[0].toUpperCase()}
+                  </div>
+                )}
+                <span>Profile</span>
               </Link>
               {account?.profile.role === 'ADMIN' && (
                 <Link

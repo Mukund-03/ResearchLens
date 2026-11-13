@@ -19,7 +19,7 @@ export const LandingPage: React.FC = () => {
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const handleAnalyze = async (file: File) => {
-    if (!account) { navigate('/login?returnTo=%2Flibrary'); return; }
+    if (!account) { navigate('/login?returnTo=/'); return; }
     setIsUploading(true);
     setUploadProgress(0);
     setCurrentFile(file);

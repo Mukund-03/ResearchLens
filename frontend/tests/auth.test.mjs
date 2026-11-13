@@ -16,13 +16,13 @@ const {safeReturn}=navigation;
 const errorHelpers=load('../src/auth/errors.ts');
 const sessionHelpers=load('../src/auth/session.ts',{'./errors':errorHelpers});
 test('safe return destination rejects external, protocol-relative and malformed paths',()=>{
-  for(const input of [null,'https://evil.test','//evil.test','/admin/other','/workspace/x/../../admin','/workspace/x\\evil','/library\r\nLocation:evil','/auth/callback']) assert.equal(safeReturn(input),'/library');
-  for(const input of ['/library','/profile','/workspace/uuid','/admin/usage','/workspace/uuid?tab=reader']) assert.equal(safeReturn(input),input);
+  for(const input of [null,'https://evil.test','//evil.test','/admin/other','/workspace/x/../../admin','/workspace/x\\evil','/library\r\nLocation:evil','/auth/callback']) assert.equal(safeReturn(input),'/');
+  for(const input of ['/','/library','/profile','/workspace/uuid','/admin/usage','/workspace/uuid?tab=reader']) assert.equal(safeReturn(input),input);
 });
 const React=require('react');
 const {renderToStaticMarkup}=require('react-dom/server');
 const {MemoryRouter}=require('react-router-dom');
-const {ProtectedRoute,AuthContext}=load('../src/auth/AuthProvider.tsx',{'./supabase':{supabase:null,safeReturn},'../api/client':{apiClient:{}},'./errors':errorHelpers,'./session':sessionHelpers,'../cache/figureCache':{clearUserFigureCache:()=>{}}});
+const {ProtectedRoute,AuthContext,shouldRefreshAccountOnAuthEvent}=load('../src/auth/AuthProvider.tsx',{'./supabase':{supabase:null,safeReturn},'../api/client':{apiClient:{}},'./errors':errorHelpers,'./session':sessionHelpers,'../cache/figureCache':{clearUserFigureCache:()=>{}}});
 const content=React.createElement('span',null,'PRIVATE WORKSPACE');
 const user={session:{},account:{profile:{role:'USER'}},loading:false,error:null,refresh:async()=>{}};
 function guard(value,admin=false){
@@ -30,7 +30,7 @@ function guard(value,admin=false){
     React.createElement(AuthContext.Provider,{value},React.createElement(ProtectedRoute,{admin},content))));
 }
 test('guests, initial loading and invalid accounts never render workspace',()=>{
-  for(const value of [{...user,session:null},{...user,loading:true,account:null},{...user,account:null}]) assert.ok(!guard(value).includes('PRIVATE WORKSPACE'));
+  for(const value of [{...user,session:null},{...user,loading:true,account:null},{...user,account:null},{...user,isRecovery:true}]) assert.ok(!guard(value).includes('PRIVATE WORKSPACE'));
 });
 test('background loading does not unmount or hide already authenticated workspace',()=>{
   const backgroundLoading = {...user, loading: true, account: {profile: {role: 'USER'}}};
@@ -52,17 +52,17 @@ test('OAuth and email callbacks use the exact allowed URL and preserve a safe de
   assert.equal(navigation.authCallbackUrl('http://127.0.0.1:5173','/profile',storage),'http://127.0.0.1:5173/auth/callback');
   assert.equal(navigation.returnDestination('',storage),'/profile');
   assert.equal(navigation.returnDestination('?returnTo=%2Fworkspace%2Fuuid',storage),'/workspace/uuid');
-  assert.equal(navigation.returnDestination('?returnTo=https%3A%2F%2Fevil.test',storage),'/library');
+  assert.equal(navigation.returnDestination('?returnTo=https%3A%2F%2Fevil.test',storage),'/');
   navigation.clearReturnDestination(storage);
-  assert.equal(navigation.returnDestination('',storage),'/library');
+  assert.equal(navigation.returnDestination('',storage),'/');
   assert.equal(navigation.authCallbackUrl('http://localhost:5173','https://evil.test',storage),'http://localhost:5173/auth/callback');
-  assert.equal(navigation.returnDestination('',storage),'/library');
+  assert.equal(navigation.returnDestination('',storage),'/');
 });
 
 test('unavailable session storage does not block authentication or allow an external return',()=>{
   const blocked={getItem:()=>{throw new Error('blocked');},setItem:()=>{throw new Error('blocked');},removeItem:()=>{throw new Error('blocked');}};
   assert.equal(navigation.authCallbackUrl('http://localhost:5173','/profile',blocked),'http://localhost:5173/auth/callback');
-  assert.equal(navigation.returnDestination('',blocked),'/library');
+  assert.equal(navigation.returnDestination('',blocked),'/');
   assert.doesNotThrow(()=>navigation.clearReturnDestination(blocked));
 });
 
@@ -201,4 +201,65 @@ for(const flow of ['google','recovery']) test(`installed Supabase SDK completes 
     if(oldDocument===undefined) delete globalThis.document; else globalThis.document=oldDocument;
     globalThis.BroadcastChannel=oldChannel;
   }
+});
+
+test('partial double-confirmation email-change redirects surface step 1 of 2 notice safely',()=>{
+  const partial=new URL('http://localhost:5173/auth/callback#message=Confirmation+link+accepted.+Please+proceed+to+confirm+link+sent+to+the+other+email');
+  const notice=errorHelpers.redirectNotice(partial);
+  assert.equal(notice?.kind,'partial_email_change');
+  assert.match(notice?.title || '',/Step 1 of 2/);
+  assert.match(notice?.message || '',/NOT changed yet/);
+
+  const generic=new URL('http://localhost:5173/auth/callback#message=do-not-echo-untrusted-text');
+  const genericNotice=errorHelpers.redirectNotice(generic);
+  assert.equal(genericNotice?.kind,'info');
+  assert.ok(!genericNotice?.message.includes('do-not-echo-untrusted-text'));
+  assert.equal(errorHelpers.redirectNotice(new URL('http://localhost:5173/auth/callback?code=abc')),null);
+});
+
+test('AuthProvider refreshes account when same user_id changes email on SIGNED_IN or TOKEN_REFRESHED',()=>{
+  const currentAccount={
+    user_id:UID,
+    email:'old@example.test',
+    email_verified:true,
+    avatar_url:null,
+    profile:{role:'USER',display_name:'Researcher',avatar_path:null,is_active:true},
+  };
+  const sameSession={user:{id:UID,email:'old@example.test'}};
+  const updatedEmailSession={user:{id:UID,email:'new@example.test'}};
+  const switchedUserSession={user:{id:'other-user',email:'old@example.test'}};
+
+  assert.equal(shouldRefreshAccountOnAuthEvent('TOKEN_REFRESHED',sameSession,currentAccount),false);
+  assert.equal(shouldRefreshAccountOnAuthEvent('SIGNED_IN',sameSession,currentAccount),false);
+  assert.equal(shouldRefreshAccountOnAuthEvent('TOKEN_REFRESHED',updatedEmailSession,currentAccount),true);
+  assert.equal(shouldRefreshAccountOnAuthEvent('SIGNED_IN',updatedEmailSession,currentAccount),true);
+  assert.equal(shouldRefreshAccountOnAuthEvent('USER_UPDATED',sameSession,currentAccount),true);
+  assert.equal(shouldRefreshAccountOnAuthEvent('SIGNED_IN',switchedUserSession,currentAccount),true);
+  assert.equal(shouldRefreshAccountOnAuthEvent('SIGNED_IN',sameSession,null),true);
+  assert.equal(shouldRefreshAccountOnAuthEvent('SIGNED_OUT',null,currentAccount),false);
+});
+
+test('loadSession forceRefresh contacts refreshSession when a session exists',async()=>{
+  let refreshCalls=0;
+  const refreshed={access_token:'new-jwt',user:{id:UID,email:'new@example.test'}};
+  const client={
+    auth:{
+      getSession:async()=>({data:{session:{access_token:'old-jwt',user:{id:UID,email:'old@example.test'}}},error:null}),
+      refreshSession:async()=>{refreshCalls++;return {data:{session:refreshed},error:null};},
+    },
+  };
+  const next=await sessionHelpers.loadSession(client,{forceRefresh:true});
+  assert.equal(refreshCalls,1);
+  assert.equal(next.access_token,'new-jwt');
+  assert.equal(next.user.email,'new@example.test');
+
+  let emptyRefreshCalls=0;
+  const signedOutClient={
+    auth:{
+      getSession:async()=>({data:{session:null},error:null}),
+      refreshSession:async()=>{emptyRefreshCalls++;return {data:{session:null},error:null};},
+    },
+  };
+  assert.equal(await sessionHelpers.loadSession(signedOutClient,{forceRefresh:true}),null);
+  assert.equal(emptyRefreshCalls,0);
 });

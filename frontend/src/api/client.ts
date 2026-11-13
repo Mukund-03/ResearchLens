@@ -89,6 +89,7 @@ export interface DocumentElement {
 
 export interface DocumentDetail {
   document_id: string;
+  active_revision_id?: string;
   metadata: DocumentMetadata;
   element_count: number;
   page_count: number;
@@ -199,6 +200,12 @@ export interface SynthesisResponse {
   is_insufficient_evidence: boolean;
   finish_reason: string | null;
   retrieved_passages: RetrievedPassage[];
+  outcome?: 'answered' | 'partial' | 'insufficient_evidence';
+  evidence_diagnostics?: {
+    sufficiency: string;
+    parts: { part_id: number; question: string; status: 'unassessed' | 'no_evidence' | 'budget_excluded'; support: string; chunk_ids: string[] }[];
+    excluded_chunk_ids: string[];
+  };
 }
 
 export interface EvaluationRecord {
@@ -253,8 +260,11 @@ export interface EvaluationMetricsResponse {
     irrelevant_0: number;
     unlabeled: number;
   };
-  precision_at_k: Record<string, number>;
-  mrr: number;
+  precision_at_k: Record<string, number | null>;
+  mrr: number | null;
+  judgment_coverage: number;
+  complete_runs: number;
+  incomplete_runs: number;
 }
 
 export interface DraftDatasetResponse {

@@ -1,3 +1,4 @@
+import { AnswerOutcomeNotice } from './AnswerOutcomeNotice';
 import React, { useState, useRef, useReducer, useEffect } from 'react';
 import {
   Send,
@@ -18,11 +19,14 @@ import type {
 
 import { CitationChips } from './CitationChips';
 import { answerReducer, initialAnswerState } from './answerState';
+import { useAuth } from '../../auth/AuthProvider';
+import { getCachedRagState, setCachedRagState } from '../../cache/documentCache';
 
 interface AskAnswerViewProps {
   documentId: string;
   documentFilename: string;
   systemStatus: SystemStatus | null;
+  revisionId?: string;
 }
 
 export const AskAnswerView: React.FC<AskAnswerViewProps> = (props) => (
@@ -33,14 +37,53 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
   documentId,
   documentFilename,
   systemStatus,
+  revisionId,
 }) => {
-  const [question, setQuestion] = useState('');
-  const [topK, setTopK] = useState(5);
-  const [answerState, dispatch] = useReducer(answerReducer, initialAnswerState);
-  const { isLoading, synthesis, evidencePassages, activeCitationId, error, notice } = answerState;
+  const { session, account } = useAuth();
+  const effectiveUserId = account?.user_id || session?.user?.id || 'anonymous';
+  const effectiveRevisionId = revisionId || 'active';
+
+  const cachedRag = getCachedRagState(effectiveUserId, documentId, effectiveRevisionId);
+
+  const [question, setQuestion] = useState(() => cachedRag?.question ?? '');
+  const [topK, setTopK] = useState(() => cachedRag?.topK ?? 5);
+  const initialAnswer = cachedRag?.answerState
+    ? {
+        ...initialAnswerState,
+        ...cachedRag.answerState,
+        isLoading: false,
+        evidencePassages: Array.isArray(cachedRag.answerState.evidencePassages)
+          ? cachedRag.answerState.evidencePassages
+          : [],
+      }
+    : initialAnswerState;
+  const [answerState, dispatch] = useReducer(answerReducer, initialAnswer);
+  const {
+    isLoading = false,
+    synthesis = null,
+    evidencePassages = [],
+    activeCitationId = null,
+    error = null,
+    notice = null,
+  } = answerState || {};
   const requestSequence = useRef(0);
   const pending = useRef(false);
   useEffect(() => () => { requestSequence.current += 1; pending.current = false; }, []);
+
+  // Synchronize state changes to cache whenever question, topK, or answer changes
+  useEffect(() => {
+    setCachedRagState(effectiveUserId, documentId, effectiveRevisionId, {
+      question,
+      topK,
+      answerState: {
+        synthesis,
+        evidencePassages,
+        activeCitationId,
+        error,
+        notice,
+      },
+    });
+  }, [effectiveUserId, documentId, effectiveRevisionId, question, topK, synthesis, evidencePassages, activeCitationId, error, notice]);
 
   const evidenceContainerRef = useRef<HTMLDivElement>(null);
 
@@ -134,7 +177,21 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
             <input
               type="text"
               value={question}
-              onChange={(e) => setQuestion(e.target.value)}
+              onChange={(e) => {
+                const nextQ = e.target.value;
+                setQuestion(nextQ);
+                setCachedRagState(effectiveUserId, documentId, effectiveRevisionId, {
+                  question: nextQ,
+                  topK,
+                  answerState: {
+                    synthesis,
+                    evidencePassages,
+                    activeCitationId,
+                    error,
+                    notice,
+                  },
+                });
+              }}
               placeholder={`Ask a scientific question about ${documentFilename}...`}
               className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] rounded-md py-2 px-3 text-xs text-[#252821] placeholder-[#73766F] focus:outline-none focus:ring-1 focus:ring-[#626B45]"
               disabled={isLoading}
@@ -147,7 +204,21 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
               <select
                 disabled={isLoading}
                 value={topK}
-                onChange={(e) => setTopK(Number(e.target.value))}
+                onChange={(e) => {
+                  const nextTopK = Number(e.target.value);
+                  setTopK(nextTopK);
+                  setCachedRagState(effectiveUserId, documentId, effectiveRevisionId, {
+                    question,
+                    topK: nextTopK,
+                    answerState: {
+                      synthesis,
+                      evidencePassages,
+                      activeCitationId,
+                      error,
+                      notice,
+                    },
+                  });
+                }}
                 className="bg-transparent text-[#252821] font-mono text-xs focus:outline-none cursor-pointer"
               >
                 <option value={3}>3</option>
@@ -186,6 +257,17 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
               disabled={isLoading}
               onClick={() => {
                 setQuestion(sq);
+                setCachedRagState(effectiveUserId, documentId, effectiveRevisionId, {
+                  question: sq,
+                  topK,
+                  answerState: {
+                    synthesis,
+                    evidencePassages,
+                    activeCitationId,
+                    error,
+                    notice,
+                  },
+                });
                 handleAsk(sq);
               }}
               className="text-[11px] px-2 py-0.5 rounded bg-[#F5F4EE] hover:bg-[#E9DFC0]/60 text-[#252821] border border-[#EAE8E0] transition-colors cursor-pointer"
@@ -224,7 +306,7 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[#626B45]" />
               <h2 className="text-xs font-bold uppercase tracking-wider text-[#252821]">
-                Retrieved Evidence ({evidencePassages.length})
+                Retrieved Evidence ({evidencePassages?.length ?? 0})
               </h2>
             </div>
             <span className="text-[10px] text-[#73766F] font-mono">
@@ -237,7 +319,7 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
             ref={evidenceContainerRef}
             className="flex-1 overflow-y-auto p-3.5 space-y-3"
           >
-            {evidencePassages.length === 0 ? (
+            {(!evidencePassages || evidencePassages.length === 0) ? (
               <div className="p-8 text-center text-[#73766F] space-y-2">
                 <FileText className="w-7 h-7 text-[#73766F]/50 mx-auto" />
                 <p className="text-xs font-medium text-[#252821]">No Evidence Retrieved Yet</p>
@@ -345,14 +427,7 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
             ) : synthesis ? (
               <div className="space-y-4">
                 {/* Insufficient Evidence Warning */}
-                {synthesis.is_insufficient_evidence && (
-                  <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-md text-[#92400E] text-xs flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-[#D97706]" />
-                    <span>
-                      The paper does not contain sufficient grounded evidence to fully answer this query.
-                    </span>
-                  </div>
-                )}
+                <AnswerOutcomeNotice answer={synthesis} />
 
                 {/* Synthesis Answer Text */}
                 <div className="text-[#252821] text-xs sm:text-sm leading-relaxed whitespace-pre-wrap font-sans">
@@ -360,7 +435,7 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                 </div>
 
                 {/* Interactive Citation Chips */}
-                {synthesis.citations.length > 0 && (
+                {Boolean(synthesis?.citations && synthesis.citations.length > 0) && (
                   <div className="pt-3 border-t border-[#EAE8E0] space-y-2">
                     <div className="text-[10px] font-semibold text-[#73766F] uppercase tracking-wider font-mono">
                       Referenced Citations (Click to highlight passage on left):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from src.chunker import (
     LayoutAwareChunker,
+    LegacyLayoutAwareChunker,
     is_publication_metadata_fragment,
     split_text_cleanly,
 )
@@ -242,7 +243,8 @@ class TestLayoutAwareChunker(unittest.TestCase):
             ),
         ]
         doc = ParsedDocument(metadata=self.meta, elements=elements)
-        chunks = self.chunker.chunk(doc)
+        # Legacy immutable revisions retain their original deterministic policy.
+        chunks = LegacyLayoutAwareChunker().chunk(doc)
 
         # There should be exactly 1 merged chunk under VI. WORKING METHODOLOGY
         self.assertEqual(len(chunks), 1)
@@ -466,7 +468,7 @@ class TestLayoutAwareChunker(unittest.TestCase):
             ),
         ]
         doc = ParsedDocument(metadata=self.meta, elements=elements)
-        chunks = self.chunker.chunk(doc)
+        chunks = LegacyLayoutAwareChunker().chunk(doc)
 
         self.assertEqual(len(chunks), 1)
         lines = chunks[0].text.split("\n\n")

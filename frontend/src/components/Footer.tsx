@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, ExternalLink } from 'lucide-react';
+import { Layers } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
@@ -37,18 +37,6 @@ export const Footer: React.FC = () => {
             </span>
           </div>
 
-          {/* Companion Link */}
-          <div className="flex items-center gap-4">
-            <a
-              href="http://localhost:8501"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-[#252821] hover:text-[#626B45] transition-colors"
-            >
-              <span>Streamlit UI (Port 8501)</span>
-              <ExternalLink className="h-3 w-3 text-[#73766F]" />
-            </a>
-          </div>
         </div>
 
         <div className="mt-8 border-t border-[#EAE8E0] pt-6 text-center text-[#73766F] text-[11px]">

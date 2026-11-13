@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   User,
@@ -12,8 +12,7 @@ import {
   Library,
   Save,
   Send,
-  Copy,
-  Check,
+  RefreshCw,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { useAuth } from '../auth/AuthProvider';
@@ -23,13 +22,64 @@ import { PrivateImage } from '../components/PrivateImage';
 import { authCallbackUrl } from '../auth/navigation';
 
 export function ProfilePage() {
-  const { account, refresh } = useAuth();
+  const { session, account, refresh } = useAuth();
   const [name, setName] = useState(account?.profile.display_name || '');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
+  const [checkingEmailStatus, setCheckingEmailStatus] = useState(false);
+  const [avatarKey, setAvatarKey] = useState<number>(() => Date.now());
+  const lastEmailCheckRef = useRef<number>(0);
+
+  // Determine if account is Google OAuth only (no email/password identity)
+  const providers: string[] = session?.user?.app_metadata?.providers || [];
+  const hasEmailPassword = providers.includes('email') || (session?.user?.identities || []).some((id: any) => id.provider === 'email');
+  const isGoogleOnly = providers.length > 0 && !hasEmailPassword && providers.includes('google');
+  const pendingEmail = (session?.user as any)?.new_email;
+
+  const handleCheckVerificationStatus = useCallback(
+    async (silent = false) => {
+      if (!supabase || checkingEmailStatus) return;
+      const now = Date.now();
+      if (silent && now - lastEmailCheckRef.current < 4000) return;
+      lastEmailCheckRef.current = now;
+      setCheckingEmailStatus(true);
+      try {
+        const previousEmail = account?.email;
+        const updated = await refresh({ background: true, forceSessionRefresh: true });
+        if (!silent && updated) {
+          if (previousEmail && updated.email !== previousEmail) {
+            setIsSuccess(true);
+            setMessage(`Your registered email has been updated to ${updated.email}.`);
+          } else {
+            setIsSuccess(false);
+            setMessage(
+              'Your email change is still pending verification. Make sure you confirmed both confirmation links (sent to your current email and your new email) in this browser.',
+            );
+          }
+        }
+      } catch (err: unknown) {
+        if (!silent) {
+          setIsSuccess(false);
+          setMessage(err instanceof Error ? err.message : 'Unable to check verification status.');
+        }
+      } finally {
+        setCheckingEmailStatus(false);
+      }
+    },
+    [account?.email, checkingEmailStatus, refresh],
+  );
+
+  useEffect(() => {
+    if (!pendingEmail) return;
+    void handleCheckVerificationStatus(true);
+    const onFocus = () => {
+      void handleCheckVerificationStatus(true);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [pendingEmail, handleCheckVerificationStatus]);
 
   const run = async (action: () => Promise<unknown>, successMsg = 'Settings updated successfully.') => {
     setBusy(true);
@@ -37,7 +87,8 @@ export function ProfilePage() {
     setIsSuccess(false);
     try {
       await action();
-      await refresh();
+      await refresh({ background: false });
+      setAvatarKey(Date.now());
       setIsSuccess(true);
       setMessage(successMsg);
     } catch (e) {
@@ -45,14 +96,6 @@ export function ProfilePage() {
       setMessage(e instanceof Error ? e.message : 'Action failed. Please try again.');
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleCopyUserId = () => {
-    if (account?.user_id) {
-      navigator.clipboard.writeText(account.user_id);
-      setCopiedId(true);
-      setTimeout(() => setCopiedId(false), 2000);
     }
   };
 
@@ -85,11 +128,10 @@ export function ProfilePage() {
         {message && (
           <div
             role="status"
-            className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 shadow-2xs ${
-              isSuccess
-                ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
-                : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-            }`}
+            className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 shadow-2xs ${isSuccess
+              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
+              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+              }`}
           >
             {isSuccess ? (
               <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
@@ -109,6 +151,7 @@ export function ProfilePage() {
                 {account?.avatar_url ? (
                   account.profile.avatar_path ? (
                     <PrivateImage
+                      key={avatarKey}
                       src="/api/me/avatar"
                       alt="Your profile picture"
                       className="h-24 w-24 rounded-full object-cover border-2 border-[#626B45]/30 shadow-xs"
@@ -185,24 +228,6 @@ export function ProfilePage() {
                   </button>
                 )}
               </div>
-
-              {/* User ID Section */}
-              <div className="pt-3 border-t border-[#EAE8E0] text-left space-y-1">
-                <span className="text-[10px] uppercase font-mono tracking-wider text-[#73766F]">User Identifier</span>
-                <div className="flex items-center justify-between gap-1 p-1.5 rounded bg-[#F5F4EE] border border-[#EAE8E0] font-mono text-[10px] text-[#252821]">
-                  <span className="truncate" title={account?.user_id}>
-                    {account?.user_id ? `${account.user_id.slice(0, 16)}…` : '—'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyUserId}
-                    className="p-1 hover:text-[#626B45] text-[#73766F] cursor-pointer"
-                    title="Copy full User ID"
-                  >
-                    {copiedId ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -270,58 +295,98 @@ export function ProfilePage() {
                   <div className="font-semibold text-[#252821]">{account?.email || 'Loading…'}</div>
                 </div>
 
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    setBusy(true);
-                    setMessage('');
-                    try {
-                      if (!supabase) throw new Error('Authentication is not configured.');
-                      const { error } = await supabase.auth.updateUser(
-                        { email },
-                        { emailRedirectTo: authCallbackUrl(window.location.origin, '/profile', window.sessionStorage) }
-                      );
-                      if (error) throw error;
-                      setIsSuccess(true);
-                      setMessage(
-                        'Verification instructions have been dispatched by Supabase. Your current email remains authoritative until verification completes.'
-                      );
-                      setEmail('');
-                    } catch (err: any) {
-                      setIsSuccess(false);
-                      setMessage(err instanceof Error ? err.message : 'Email change request failed.');
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className="space-y-3"
-                >
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#252821]">
-                      Request New Email Address
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="new.email@institution.edu"
-                      className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] focus:ring-1 focus:ring-[#626B45] rounded-lg px-3 py-2 text-xs text-[#252821] focus:outline-none transition-colors"
-                      disabled={busy}
-                    />
+                {pendingEmail && (
+                  <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg text-xs space-y-2 text-[#92400E]">
+                    <div className="font-semibold flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 text-[#D97706]" />
+                      <span>Email Change Pending Verification</span>
+                    </div>
+                    <p className="leading-relaxed text-[11px]">
+                      A change to <strong className="font-mono">{pendingEmail}</strong> is in progress. Under Supabase Secure Email Change, your registered email does NOT update until you confirm <strong>both</strong> links (sent to your current email and your new email) in the same browser.
+                    </p>
+                    <div>
+                      <button
+                        type="button"
+                        disabled={checkingEmailStatus || busy}
+                        onClick={() => void handleCheckVerificationStatus(false)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white hover:bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${checkingEmailStatus ? 'animate-spin' : ''}`} />
+                        <span>{checkingEmailStatus ? 'Checking Status…' : 'Check Verification Status'}</span>
+                      </button>
+                    </div>
                   </div>
+                )}
 
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={busy || !email.trim() || email === account?.email}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#626B45] hover:bg-[#505738] disabled:bg-[#F5F4EE] disabled:text-[#73766F] disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Request Email Change</span>
-                    </button>
+                {isGoogleOnly ? (
+                  <div className="p-3 bg-[#FAF9F5] border border-[#EAE8E0] rounded-lg text-xs text-[#73766F] space-y-1">
+                    <div className="font-semibold text-[#252821] flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-[#626B45]" />
+                      <span>Managed by Google OAuth</span>
+                    </div>
+                    <p className="leading-relaxed text-[11px]">
+                      You sign in using Google OAuth without an email/password credential. Your login email is tied to your Google account identity and cannot be switched to a different address from ResearchLens.
+                    </p>
                   </div>
-                </form>
+                ) : (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const trimmedEmail = email.trim();
+                      if (!trimmedEmail || trimmedEmail.toLowerCase() === (account?.email || '').toLowerCase()) {
+                        return;
+                      }
+                      setBusy(true);
+                      setMessage('');
+                      try {
+                        if (!supabase) throw new Error('Authentication is not configured.');
+                        const { error } = await supabase.auth.updateUser(
+                          { email: trimmedEmail },
+                          { emailRedirectTo: authCallbackUrl(window.location.origin, '/profile', window.sessionStorage) }
+                        );
+                        if (error) throw error;
+                        setIsSuccess(true);
+                        setMessage(
+                          'Verification links have been dispatched. If Secure Email Change is enabled, you must click the confirmation link in BOTH your current email inbox and your new email inbox (in this same browser) before your registered email changes.'
+                        );
+                        setEmail('');
+                        await refresh({ background: true });
+                      } catch (err: any) {
+                        setIsSuccess(false);
+                        setMessage(err instanceof Error ? err.message : 'Email change request failed.');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="space-y-3"
+                  >
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-[#252821]">
+                        Request New Email Address
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="new.email@institution.edu"
+                        className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] focus:ring-1 focus:ring-[#626B45] rounded-lg px-3 py-2 text-xs text-[#252821] focus:outline-none transition-colors"
+                        disabled={busy}
+                      />
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={busy || !email.trim() || email.trim().toLowerCase() === (account?.email || '').toLowerCase()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#626B45] hover:bg-[#505738] disabled:bg-[#F5F4EE] disabled:text-[#73766F] disabled:cursor-not-allowed text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Request Email Change</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             </div>
 
@@ -334,39 +399,51 @@ export function ProfilePage() {
                 </h3>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div className="space-y-0.5">
-                  <span className="font-semibold text-[#252821]">Reset Password</span>
-                  <p className="text-[11px] text-[#73766F]">
-                    Receive a secure link on your registered email to update your account password.
+              {isGoogleOnly ? (
+                <div className="p-3 bg-[#FAF9F5] border border-[#EAE8E0] rounded-lg text-xs text-[#73766F] space-y-1">
+                  <div className="font-semibold text-[#252821] flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 text-[#626B45]" />
+                    <span>Google OAuth Authentication</span>
+                  </div>
+                  <p className="leading-relaxed text-[11px]">
+                    You sign in using your Google account. Application password reset is not applicable for Google-authenticated accounts.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (!account || !supabase) return;
-                    setBusy(true);
-                    try {
-                      const { error } = await supabase.auth.resetPasswordForEmail(account.email, {
-                        redirectTo: window.location.origin + '/reset-password',
-                      });
-                      if (error) throw error;
-                      setIsSuccess(true);
-                      setMessage('Password reset email dispatched. Check your inbox.');
-                    } catch (err: any) {
-                      setIsSuccess(false);
-                      setMessage(err?.message || 'Failed to dispatch reset email.');
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#F5F4EE] hover:bg-[#EAE8E0] text-[#252821] border border-[#EAE8E0] text-xs font-semibold transition-colors cursor-pointer shrink-0"
-                >
-                  <KeyRound className="w-3.5 h-3.5 text-[#626B45]" />
-                  <span>Send Reset Email</span>
-                </button>
-              </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-0.5">
+                    <span className="font-semibold text-[#252821]">Reset Password</span>
+                    <p className="text-[11px] text-[#73766F]">
+                      Receive a secure link on your registered email to update your account password.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (!account || !supabase) return;
+                      setBusy(true);
+                      try {
+                        const { error } = await supabase.auth.resetPasswordForEmail(account.email, {
+                          redirectTo: window.location.origin + '/reset-password',
+                        });
+                        if (error) throw error;
+                        setIsSuccess(true);
+                        setMessage('Password reset email dispatched. Check your inbox.');
+                      } catch (err: any) {
+                        setIsSuccess(false);
+                        setMessage(err?.message || 'Failed to dispatch reset email.');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#F5F4EE] hover:bg-[#EAE8E0] text-[#252821] border border-[#EAE8E0] text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-[#626B45]" />
+                    <span>Send Reset Email</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Danger Zone: Account Deletion */}

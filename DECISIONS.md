@@ -2,6 +2,16 @@
 
 This document records significant technical decisions made during the development of ResearchLens.
 
+## RAG Guardrails Phase 2 — 2026-11-12
+
+- Preserve Supabase Auth, owner RLS/private buckets, restricted API/worker database roles, exact retrieval and the durable database job system. The survey's older local-file recommendations do not override the cloud implementation.
+- Retain decimal 50 MB upload and existing user/global storage/database/pending caps. Add native structural preflight before registration and conditional durable cleanup on upload failure. Retry admission uses the same transactional quota locks as initial admission.
+- Enforce parser budgets in terminable processes, with platform-specific OS controls. Permit the Windows virtual-environment launcher plus its interpreter inside one aggregate-budget Job Object. Linux seccomp/Landlock fail closed; Windows native access confinement remains a documented hosting prerequisite.
+- Use one application retry owner, explicit transport/operation budgets and safe categories. No extra answer repair call or provider/model changes. Keep abandoned API work counted until it exits; reserve authentication/status capacity and bound SSE subscriptions.
+- Default automatic search evaluation recording to false. Keep explicit content-bearing evaluation workflows and existing data. Preserve existing 90-day metadata-only usage retention; research/evaluation retention needs a product decision. Never turn corrupt optional telemetry into an empty successful store.
+- Phase 1 audit limitations are recorded rather than expanded into Phase 3: geometry validation, source-download checksums and every-claim citation association are incomplete. Query zero/float32-invalid vectors were rejected narrowly to satisfy G25 failure classification; valid ranking is unchanged. No semantic support verification or retrieval calibration was introduced.
+- Tests distinguish local PostgreSQL lifecycle/RLS (vector type substituted in the disposable fixture), actual Windows parsing/budgets, mocked providers and unverified hosted Linux/Supabase/Auth delivery. The migration and Compose file are preparation only.
+
 ## Supabase continuation decisions — 2026-11-10
 
 - **OAuth/session ownership:** Retain the installed Supabase SDK's automatic PKCE exchange, persistence and refresh. Callback routes wait for the verified application profile; avoid a duplicate manual exchange. Use exact redirect paths and tab-stored safe return destinations rather than expanding dashboard allowlists.

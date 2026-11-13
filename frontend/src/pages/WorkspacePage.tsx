@@ -195,6 +195,7 @@ export const WorkspacePage: React.FC = () => {
                 documentId={doc.document_id}
                 documentFilename={doc.metadata.filename}
                 systemStatus={systemStatus}
+                revisionId={doc.active_revision_id || 'active'}
               />
             )}
 

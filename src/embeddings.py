@@ -11,6 +11,8 @@ from dataclasses import dataclass
 import json
 import logging
 from src.validation import validate_vectors
+from src.provider_policy import (BudgetTransport, ProviderError, current_budget,
+    operation_budget, call_with_retry, status_failure, transport_timeout)
 import math
 import os
 import random
@@ -26,6 +28,7 @@ except ImportError:
     pass
 
 import httpx
+import numpy as np
 
 try:
     import voyageai
@@ -151,7 +154,6 @@ class RollingWindowRateLimiter:
                 # 1. Check if explicitly blocked by a Retry-After header
                 if now < self._blocked_until:
                     wait_time = self._blocked_until - now
-                    self._blocked_until = 0.0
                     reason = (
                         f"External Retry-After active: waiting {wait_time:.1f}s "
                         f"before issuing next request."
@@ -196,12 +198,16 @@ class RollingWindowRateLimiter:
                 if wait_callback:
                     wait_callback(wait_time, reason)
                 logger.info(reason)
-                time.sleep(wait_time)
+                budget = current_budget.get()
+                if budget is not None:
+                    budget.sleep(wait_time)
+                else:
+                    time.sleep(wait_time)
                 total_slept += wait_time
 
                 # If time.sleep was mocked or returned early without sleeping wait_time
                 post_now = time.time()
-                if (post_now - now) < (wait_time * 0.5):
+                if current_budget.get() is None and (post_now - now) < (wait_time * 0.5):
                     with self._lock:
                         self._history = [(ts - wait_time, tok) for ts, tok in self._history]
 
@@ -685,7 +691,8 @@ class JinaEmbeddingService(EmbeddingService):
         endpoint: str = DEFAULT_ENDPOINT,
         max_retries: int = 3,
         backoff_factor: float = 1.5,
-        timeout: float = 60.0,
+        timeout: float = 15.0,
+        operation_timeout: float = 90.0,
         rate_limit_config: Optional[RateLimitConfig] = None,
         rate_limiter: Optional[RollingWindowRateLimiter] = None,
         http_client: Optional[httpx.Client] = None,
@@ -696,6 +703,7 @@ class JinaEmbeddingService(EmbeddingService):
         self.max_retries = max_retries
         self.backoff_factor = backoff_factor
         self.timeout = timeout
+        self.operation_timeout = operation_timeout
 
         # Jina AI limits: 100 RPM, 100,000 TPM, up to 30,000 tokens per batch
         self.rate_config = rate_limit_config or RateLimitConfig(
@@ -768,7 +776,9 @@ class JinaEmbeddingService(EmbeddingService):
         if self._custom_client is not None:
             return self._custom_client
         if self._client is None or self._client.is_closed:
-            self._client = httpx.Client(timeout=self.timeout)
+            self._client = httpx.Client(timeout=transport_timeout(self.timeout),
+                transport=BudgetTransport(response_limit=64_000_000), follow_redirects=False, trust_env=False,
+                headers={'Accept-Encoding':'identity'})
         return self._client
 
     def count_tokens(self, texts: list[str]) -> int:
@@ -778,153 +788,56 @@ class JinaEmbeddingService(EmbeddingService):
         return sum(estimate_token_count_safe(t) for t in texts)
 
     def _call_embed_with_retry(
-        self,
-        texts: list[str],
-        task: str,
+        self, texts: list[str], task: str,
         wait_callback: Optional[Callable[[float, str], None]] = None,
     ) -> list[list[float]]:
-        """Call Jina /v1/embeddings respecting rate limits, Retry-After headers, and exponential backoff."""
         api_key = self._ensure_api_key()
         client = self._get_http_client()
-        attempt = 0
-        last_error: Optional[Exception] = None
-
-        tokens_for_call = self.count_tokens(texts)
-
-        payload = {
-            "model": self.model,
-            "task": task,
-            "dimensions": self.output_dimension,
-            "normalized": True,
-            "input": texts,
-        }
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        }
-
-        while attempt <= self.max_retries:
-            self.rate_limiter.acquire(tokens_for_call, wait_callback=wait_callback)
-
-            try:
-                logger.info(
-                    "Sending Jina AI embeddings request: model=%s, task=%s, inputs=%d, estimated_tokens=%d",
-                    self.model,
-                    task,
-                    len(texts),
-                    tokens_for_call,
-                )
-                response = client.post(self.endpoint, json=payload, headers=headers)
-
-                if response.status_code == 200:
+        payload = {"model": self.model, "task": task, "dimensions": self.output_dimension,
+                   "normalized": True, "input": texts}
+        headers = {"Authorization": "Bearer " + api_key, "Content-Type": "application/json"}
+        with operation_budget(self.operation_timeout) as budget:
+            def send() -> list[list[float]]:
+                self.rate_limiter.acquire(self.count_tokens(texts), wait_callback=wait_callback)
+                budget.remaining()
+                response = client.post(self.endpoint, json=payload, headers=headers,
+                                       timeout=transport_timeout(self.timeout))
+                if response.status_code != 200:
+                    raise status_failure(response.status_code, response.headers)
+                try:
                     data = response.json()
                     if not isinstance(data, dict) or "error" in data:
-                        raise ValueError("Malformed Jina embedding response.")
+                        raise ValueError()
                     rows = data.get("data")
                     if not isinstance(rows, list) or len(rows) != len(texts):
-                        raise ValueError("Jina embedding response count does not match inputs.")
-                    indexed = {}
+                        raise ValueError()
+                    indexed: dict[int, list[float]] = {}
                     for row in rows:
                         if not isinstance(row, dict) or type(row.get("index")) is not int:
-                            raise ValueError("Jina response has a missing or invalid index.")
+                            raise ValueError()
                         index = row["index"]
                         if not 0 <= index < len(texts) or index in indexed:
-                            raise ValueError("Jina response has duplicate or out-of-range indices.")
+                            raise ValueError()
                         indexed[index] = row.get("embedding")
-                    # Mapping by validated provider indices is part of the provider contract.
-                    embeddings = [indexed[i] for i in range(len(texts))]
-                    validate_vectors(embeddings, len(texts), self.output_dimension)
-                    logger.info(
-                        "Received Jina AI embeddings response: %d vectors returned (dim=%d, status=200)",
-                        len(embeddings),
-                        len(embeddings[0]) if embeddings else 0,
-                    )
-                    return embeddings
+                    vectors = [indexed[i] for i in range(len(texts))]
+                    validate_vectors(vectors, len(texts), self.output_dimension)
+                    # Query vectors cross the provider boundary too: reject
+                    # float32 overflow/underflow-to-zero before retrieval can
+                    # misclassify a malformed provider response as no evidence.
+                    with np.errstate(over='ignore',invalid='ignore'):
+                        checked = np.asarray(vectors,dtype=np.float32)
+                    if not np.isfinite(checked).all() or not np.any(checked != 0,axis=1).all():
+                        raise ValueError()
+                    return vectors
+                except (ValueError, TypeError, KeyError, OverflowError):
+                    raise ProviderError('invalid_response') from None
 
-                elif response.status_code == 401:
-                    logger.error("Jina AI Authentication Error: invalid API key.")
-                    raise PermissionError(
-                        "Jina AI authentication failed: Invalid or expired API key. "
-                        "Please check your JINA_API_KEY configuration."
-                    )
+            def retry(delay: float, code: str) -> None:
+                logger.warning('Jina retry code=%s delay_seconds=%.2f', code, delay)
+                if wait_callback is not None:
+                    wait_callback(delay, code)
 
-                elif response.status_code == 429:
-                    last_error = RuntimeError(f"HTTP 429: {response.text}")
-                    retry_after_header = response.headers.get("retry-after") or response.headers.get("Retry-After")
-                    retry_after_sec: Optional[float] = None
-                    if retry_after_header:
-                        try:
-                            retry_after_sec = float(retry_after_header)
-                        except (ValueError, TypeError):
-                            pass
-
-                    wait_sec = (
-                        retry_after_sec
-                        if retry_after_sec is not None
-                        else self.rate_config.retry_after_fallback
-                    )
-                    if self.rate_config.backoff_jitter:
-                        wait_sec += random.uniform(0.1, 1.0)
-
-                    msg = (
-                        f"Jina AI Rate limit exceeded (attempt {attempt + 1}/{self.max_retries + 1}). "
-                        f"Waiting {wait_sec:.1f}s before retrying..."
-                    )
-                    logger.warning(msg)
-                    if wait_callback:
-                        wait_callback(wait_sec, msg)
-                    time.sleep(wait_sec)
-                    attempt += 1
-
-                elif response.status_code in (408, 500, 502, 503, 504):
-                    last_error = RuntimeError(f"HTTP {response.status_code}: {response.text}")
-                    wait_sec = self.backoff_factor * (2**attempt)
-                    if self.rate_config.backoff_jitter:
-                        wait_sec += random.uniform(0.1, 0.5)
-
-                    msg = (
-                        f"Jina AI server error HTTP {response.status_code} (attempt {attempt + 1}/{self.max_retries + 1}). "
-                        f"Retrying in {wait_sec:.1f}s..."
-                    )
-                    logger.warning(msg)
-                    if wait_callback:
-                        wait_callback(wait_sec, msg)
-                    time.sleep(wait_sec)
-                    attempt += 1
-
-                else:
-                    err_text = response.text
-                    logger.error("Jina AI Request Error (%d): %s", response.status_code, err_text)
-                    raise RuntimeError(f"Jina AI API request failed with status {response.status_code}: {err_text}")
-
-            except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                last_error = exc
-                wait_sec = self.backoff_factor * (2**attempt)
-                if self.rate_config.backoff_jitter:
-                    wait_sec += random.uniform(0.1, 0.5)
-
-                msg = (
-                    f"Jina AI network error {type(exc).__name__} (attempt {attempt + 1}/{self.max_retries + 1}). "
-                    f"Retrying in {wait_sec:.1f}s..."
-                )
-                logger.warning(msg)
-                if wait_callback:
-                    wait_callback(wait_sec, msg)
-                time.sleep(wait_sec)
-                attempt += 1
-
-            except PermissionError:
-                raise
-
-            except Exception as exc:
-                logger.error("Unexpected error during Jina AI embedding: %s", exc)
-                raise RuntimeError(f"Unexpected error while generating Jina embeddings: {exc}") from exc
-
-        raise TimeoutError(
-            f"Failed to generate Jina embeddings after {self.max_retries + 1} attempts. "
-            f"Last error: {last_error}"
-        )
+            return call_with_retry(send, budget, self.max_retries, self.backoff_factor, retry)
 
     def _batch_texts(self, texts: list[str]) -> list[list[str]]:
         """Partition texts into batches respecting max_batch_inputs and max_batch_tokens."""
@@ -1039,6 +952,8 @@ class JinaEmbeddingService(EmbeddingService):
             )
 
         for idx, emb in zip(uncached_indices, generated_embeddings):
+            if len(self._query_cache) >= 256:
+                self._query_cache.pop(next(iter(self._query_cache)))
             self._query_cache[cleaned_queries[idx]] = emb
             results[idx] = emb
 

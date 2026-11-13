@@ -44,7 +44,54 @@ CSV_FIELDNAMES = [
     "retrieval_config",
     "origin",
     "expected_chunk_id",
+    "revision_id",
 ]
+
+
+def spreadsheet_cell(value: Any) -> Any:
+    """Formula-safe export, separate from canonical unmodified machine CSV."""
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+        return "'" + value
+    if isinstance(value, str) and value.startswith(("\t", "\r", "\n")):
+        return "'" + value
+    return value
+
+
+def validated_csv_rows(content: str) -> list[dict[str, str]]:
+    if len(content.encode("utf-8")) > 1_000_000:
+        raise ValueError("CSV exceeds 1 MB")
+    if not content.strip():
+        return []
+    try:
+        reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff"), newline=""), strict=True)
+        fields = reader.fieldnames
+        if not fields or len(fields) != len(set(fields)) or not {"record_id", "relevance_label"}.issubset(fields) or set(fields) - set(CSV_FIELDNAMES):
+            raise ValueError("Invalid CSV columns")
+        rows = []
+        seen = set()
+        for row in reader:
+            if len(rows) >= 5000:
+                raise ValueError("CSV row limit exceeded")
+            if None in row or any(v is None or len(v) > 32000 or "\x00" in v for v in row.values()):
+                raise ValueError("CSV row or field is malformed or too long")
+            key = row["record_id"]
+            if not key or key in seen:
+                raise ValueError("Missing or duplicate CSV record identity")
+            seen.add(key)
+            if row['relevance_label'].strip() not in ('', '0', '1', '2'):
+                raise ValueError('Invalid CSV relevance label')
+            parse_relevance_label(row["relevance_label"])
+            rows.append(row)
+        return rows
+    except csv.Error:
+        raise ValueError("Malformed evaluation CSV") from None
+
+
+def validate_csv_reference(row: dict, record: EvaluationRecord) -> None:
+    """CSV is a label synchronization boundary, never an authority for research references."""
+    for key in ("run_id", "document_id", "revision_id", "chunk_id", "expected_chunk_id"):
+        if key in row and row[key] != (getattr(record, key) or ""):
+            raise ValueError("CSV evaluation reference mismatch")
 
 
 def parse_relevance_label(val: Any) -> Optional[int]:
@@ -54,14 +101,9 @@ def parse_relevance_label(val: Any) -> Optional[int]:
     val_str = str(val).strip()
     if val_str in ("", "None", "null", "nan", "-", "Unlabeled"):
         return None
-    try:
-        # Handle float strings like '2.0' or '1'
-        label_int = int(float(val_str))
-        if label_int in (0, 1, 2):
-            return label_int
-    except (ValueError, TypeError):
-        pass
-    return None
+    if type(val) is bool or val_str not in ("0", "1", "2", "0.0", "1.0", "2.0"):
+        raise ValueError("Relevance label must be 0, 1, 2 or unlabeled")
+    return int(float(val_str))
 
 
 @dataclass
@@ -87,6 +129,7 @@ class EvaluationRecord:
     retrieval_config: str = ""
     origin: str = "manual"  # "manual" vs "synthetic_draft"
     expected_chunk_id: Optional[str] = None  # For synthetic evaluation cases
+    revision_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize record to dictionary."""
@@ -112,6 +155,7 @@ class EvaluationRecord:
             "retrieval_config": self.retrieval_config or "",
             "origin": self.origin or "manual",
             "expected_chunk_id": self.expected_chunk_id or "",
+            "revision_id": self.revision_id,
         }
 
     @classmethod
@@ -126,11 +170,13 @@ class EvaluationRecord:
         else:
             raw_sim = None
 
-        rank_val = data.get("rank", 1)
-        try:
-            rank_int = int(rank_val)
-        except (ValueError, TypeError):
-            rank_int = 1
+        rank_val = data.get("rank")
+        if isinstance(rank_val, str) and re.fullmatch(r"[1-9][0-9]*", rank_val.strip()):
+            rank_int = int(rank_val.strip())
+        elif type(rank_val) is int and rank_val > 0:
+            rank_int = rank_val
+        else:
+            raise ValueError("Evaluation rank must be a positive integer")
 
         score_val = data.get("ranking_score", 0.0)
         try:
@@ -161,6 +207,7 @@ class EvaluationRecord:
             retrieval_config=str(data.get("retrieval_config", "")),
             origin=str(data.get("origin", "manual")),
             expected_chunk_id=exp_chunk_str,
+            revision_id=str(data.get("revision_id") or ""),
         )
 
     def to_csv_row(self) -> dict[str, Any]:
@@ -185,6 +232,7 @@ class EvaluationRecord:
             "retrieval_config": self.retrieval_config or "",
             "origin": self.origin or "manual",
             "expected_chunk_id": self.expected_chunk_id or "",
+            "revision_id": self.revision_id,
         }
 
 
@@ -203,6 +251,7 @@ class EvaluationRun:
     records: list[EvaluationRecord] = field(default_factory=list)
     origin: str = "manual"  # "manual" vs "synthetic_draft"
     expected_chunk_id: Optional[str] = None  # Expected chunk ID when auto-generated
+    revision_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize run to dictionary."""
@@ -217,6 +266,7 @@ class EvaluationRun:
             "retrieval_config": self.retrieval_config or "",
             "origin": self.origin or "manual",
             "expected_chunk_id": self.expected_chunk_id or "",
+            "revision_id": self.revision_id,
             "records": [r.to_dict() for r in self.records],
         }
 
@@ -238,6 +288,7 @@ class EvaluationRun:
             origin=str(data.get("origin", "manual")),
             expected_chunk_id=exp_chunk_str,
             records=[EvaluationRecord.from_dict(r) for r in raw_recs],
+            revision_id=str(data.get("revision_id") or ""),
         )
 
 
@@ -290,16 +341,19 @@ class EvaluationStore:
 
     def _load_runs_locked(self) -> list[EvaluationRun]:
         """Load evaluation runs from disk."""
-        if not self.storage_file.exists():
-            return []
         try:
             with open(self.storage_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            raw_runs = data.get("runs", [])
+            if not isinstance(data,dict) or not isinstance(data.get('runs'),list):
+                raise ValueError('Invalid evaluation store')
+            raw_runs = data['runs']
+            if any(not isinstance(r,dict) or not {'run_id','query_text','records'}.issubset(r) or not isinstance(r['records'],list) for r in raw_runs):
+                raise ValueError('Invalid evaluation records')
             return [EvaluationRun.from_dict(r) for r in raw_runs]
         except Exception as exc:
-            logger.error("Failed to load evaluations from %s: %s", self.storage_file, exc)
-            return []
+            from src.observability import TelemetryStoreError
+            logger.error('Evaluation persistence unavailable or corrupt')
+            raise TelemetryStoreError() from None
 
     def get_all_runs(self) -> list[EvaluationRun]:
         """Return all saved evaluation runs (thread-safe)."""
@@ -327,7 +381,7 @@ class EvaluationStore:
         document_filename: str,
         query_text: str,
         passages: list[RetrievedPassage],
-        retrieval_config: str = "voyage-4-large, 1024-dim, section-aware",
+        retrieval_config: str = "jina-embeddings-v5-text-small, 1024-dim, section-aware",
         query_intent: Optional[str] = None,
         origin: str = "manual",
         expected_chunk_id: Optional[str] = None,
@@ -340,6 +394,8 @@ class EvaluationStore:
         """
         if not query_text or not query_text.strip() or not passages:
             raise ValueError("Query text and retrieved passages must not be empty.")
+        if len(query_text) > 4000 or len(passages) > 50 or len({p.chunk_id for p in passages}) != len(passages):
+            raise ValueError("Evaluation query, count or chunk identity is invalid")
 
         with self._lock:
             runs = self._load_runs_locked()
@@ -480,7 +536,7 @@ class EvaluationStore:
         with self._lock:
             self._save_runs_locked([])
 
-    def export_to_csv(self) -> str:
+    def export_to_csv(self, spreadsheet_safe: bool = False) -> str:
         """Export all evaluation records as a CSV string with standard headers."""
         with self._lock:
             runs = self._load_runs_locked()
@@ -489,14 +545,15 @@ class EvaluationStore:
             writer.writeheader()
             for run in runs:
                 for rec in run.records:
-                    writer.writerow(rec.to_csv_row())
+                    row = rec.to_csv_row()
+                    writer.writerow({k: spreadsheet_cell(v) for k, v in row.items()} if spreadsheet_safe else row)
             return output.getvalue()
 
     def import_from_csv(self, csv_content: str) -> tuple[int, int]:
         """Import or update records from a CSV string.
 
         Safely matches records by `record_id` and updates `relevance_label`.
-        If new records are present, reconstructs their evaluation runs.
+        Unknown records are rejected before any labels are persisted.
 
         Returns:
             (updated_labels_count, new_records_count)
@@ -504,10 +561,9 @@ class EvaluationStore:
         if not csv_content or not csv_content.strip():
             return 0, 0
 
-        reader = csv.DictReader(io.StringIO(csv_content))
+        rows = validated_csv_rows(csv_content)
         with self._lock:
             runs = self._load_runs_locked()
-            runs_by_id: dict[str, EvaluationRun] = {r.run_id: r for r in runs}
             records_by_id: dict[str, EvaluationRecord] = {}
             for r in runs:
                 for rec in r.records:
@@ -516,40 +572,19 @@ class EvaluationStore:
             updated_count = 0
             new_records_count = 0
 
-            for row in reader:
+            for row in rows:
                 rec_id = row.get("record_id", "").strip()
-                run_id = row.get("run_id", "").strip()
                 label = parse_relevance_label(row.get("relevance_label"))
 
                 if rec_id and rec_id in records_by_id:
                     # Update label if changed
                     existing_rec = records_by_id[rec_id]
+                    validate_csv_reference(row, existing_rec)
                     if existing_rec.relevance_label != label:
                         existing_rec.relevance_label = label
                         updated_count += 1
-                elif run_id and rec_id:
-                    # New record from CSV
-                    new_rec = EvaluationRecord.from_dict(row)
-                    if run_id in runs_by_id:
-                        runs_by_id[run_id].records.append(new_rec)
-                    else:
-                        new_run = EvaluationRun(
-                            run_id=run_id,
-                            timestamp=new_rec.timestamp,
-                            document_id=new_rec.document_id,
-                            document_filename=new_rec.document_filename,
-                            query_text=new_rec.query_text,
-                            query_signature=f"csv_import_{run_id}",
-                            query_intent=new_rec.query_intent,
-                            retrieval_config=new_rec.retrieval_config,
-                            origin=new_rec.origin or "manual",
-                            expected_chunk_id=new_rec.expected_chunk_id,
-                            records=[new_rec],
-                        )
-                        runs.append(new_run)
-                        runs_by_id[run_id] = new_run
-                    records_by_id[rec_id] = new_rec
-                    new_records_count += 1
+                else:
+                    raise ValueError("CSV can only label existing evaluation records; create runs through validated retrieval")
 
             if updated_count > 0 or new_records_count > 0:
                 self._save_runs_locked(runs)

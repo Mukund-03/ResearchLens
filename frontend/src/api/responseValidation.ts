@@ -35,7 +35,22 @@ export function validateSynthesisResponse(value: unknown, question: string): Syn
   const result = record(value);
   const evidence = passages(result.retrieved_passages);
   if (result.question !== question || !text(result.answer_text) || !text(result.model) || typeof result.is_insufficient_evidence !== 'boolean' || !Array.isArray(result.invalid_citations) || result.invalid_citations.length || !Array.isArray(result.citations)) throw new Error('Incomplete answer response.');
-  if (result.finish_reason !== 'stop' && !(result.finish_reason === 'no_evidence' && result.is_insufficient_evidence && evidence.length === 0 && result.citations.length === 0)) throw new Error('Answer completion failed validation.');
+  if (result.finish_reason !== 'stop' && !(['no_evidence', 'insufficient_evidence'].includes(String(result.finish_reason)) && result.is_insufficient_evidence && result.citations.length === 0 && (result.finish_reason !== 'no_evidence' || evidence.length === 0))) throw new Error('Answer completion failed validation.');
+  if (result.outcome !== undefined) {
+    if (typeof result.outcome !== 'string' || !['answered', 'partial', 'insufficient_evidence'].includes(result.outcome)) throw new Error('Invalid answer outcome.');
+    if ((result.outcome === 'insufficient_evidence') !== result.is_insufficient_evidence || result.outcome === 'partial' && result.finish_reason !== 'stop') throw new Error('Inconsistent answer outcome.');
+  }
+  if (result.evidence_diagnostics !== undefined) {
+    const diagnostics = record(result.evidence_diagnostics);
+    if (typeof diagnostics.sufficiency !== 'string' || !Array.isArray(diagnostics.parts) || diagnostics.parts.length > 4 || !Array.isArray(diagnostics.excluded_chunk_ids)) throw new Error('Malformed evidence diagnostics.');
+    const partIds = new Set<number>();
+    for (const item of diagnostics.parts) {
+      const part = record(item);
+      if (!page(part.part_id) || part.part_id > 4 || partIds.has(part.part_id) || !text(part.question) || part.support !== 'not_judged' || !['unassessed', 'no_evidence', 'budget_excluded'].includes(String(part.status)) || !Array.isArray(part.chunk_ids) || part.chunk_ids.some(id => !evidence.some(p => p.chunk_id === id))) throw new Error('Invalid question part coverage.');
+      partIds.add(part.part_id);
+      if (part.status !== 'unassessed' && part.chunk_ids.length) throw new Error('Inconsistent question part coverage.');
+    }
+  }
   const seen = new Set<number>();
   for (const item of result.citations) {
     const c = record(item);

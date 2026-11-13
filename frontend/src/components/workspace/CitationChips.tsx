@@ -6,10 +6,10 @@ interface CitationChipsProps {
   onSelect: (chunkId: string) => void;
 }
 
-export function CitationChips({ citations, activeCitationId, onSelect }: CitationChipsProps) {
+export function CitationChips({ citations = [], activeCitationId, onSelect }: CitationChipsProps) {
   return (
     <div className="flex flex-wrap gap-2">
-      {citations.map((c) => {
+      {(citations || []).map((c) => {
         const isSelected = activeCitationId === c.chunk_id;
         return (
           <button
@@ -22,7 +22,7 @@ export function CitationChips({ citations, activeCitationId, onSelect }: Citatio
             }`}
           >
             <span className="font-mono font-bold">[{c.citation_id}]</span>
-            <span>Page {c.page_numbers.join(', ') || 'N/A'}</span>
+            <span>Page {Array.isArray(c.page_numbers) ? c.page_numbers.join(', ') : (c.page_numbers || 'N/A')}</span>
             {c.section_heading && <span className="opacity-80 max-w-[130px] truncate">• {c.section_heading}</span>}
           </button>
         );

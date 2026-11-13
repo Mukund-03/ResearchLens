@@ -23,17 +23,23 @@ class Runtime:
         self._budgets: dict[str,deque]=defaultdict(deque)
         self._budget_lock=threading.Lock()
 
-    def admit(self,user_id: str,path: str) -> None:
-        if not any(part in path for part in ('/synthesis','/search','/draft-dataset/','/upload')):
+    def admit(self,user_id: str,path: str,method: str = 'POST') -> None:
+        policies = {'generation':(6,15),'retrieval':(12,20),'draft':(2,4),'upload':(12,20),
+                    'profile':(6,12),'evaluation_import':(4,8),'retry':(6,12)}
+        kind = ('generation' if path.endswith('/synthesis') else 'retrieval' if path.endswith('/search') else
+                'draft' if '/draft-dataset/' in path else 'upload' if path.endswith('/upload') else
+                'profile' if path.endswith('/avatar') and method in ('POST','PUT','PATCH','DELETE') else 'evaluation_import' if path.endswith('/evaluation/import') else
+                'retry' if path.endswith('/retry') else None)
+        if kind is None:
             return
-        kind='generation' if path.endswith('/synthesis') else 'work'
         now=time.monotonic()
         with self._budget_lock:
             for key in list(self._budgets):
                 queue=self._budgets[key]
                 while queue and queue[0]<now-60: queue.popleft()
                 if not queue: del self._budgets[key]
-            limits=[(kind+':'+user_id,6 if kind=='generation' else 12),(kind+':global',15 if kind=='generation' else 20)]
+            per_user, globally=policies[kind]
+            limits=[(kind+':'+user_id,per_user),(kind+':global',globally)]
             if any(len(self._budgets[key])>=limit for key,limit in limits):
                 raise HTTPException(429,'Request budget exceeded. Retry shortly.',headers={'Retry-After':'60'})
             for key,_ in limits:self._budgets[key].append(now)

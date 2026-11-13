@@ -130,9 +130,12 @@ class Database:
                 return self.call(conn, name, args)
         except RaiseException as exc:
             message=str(exc).splitlines()[0]
+            if 'queue quota exceeded' in message.lower():
+                raise HTTPException(429,'Ingestion queue capacity exceeded',headers={'Retry-After':'60'}) from None
             if 'quota exceeded' in message.lower() or 'size limit' in message.lower():
-                raise HTTPException(413,'Application resource quota exceeded') from exc
-            if 'unavailable' in message.lower(): raise HTTPException(404,'Resource unavailable') from exc
+                raise HTTPException(413,'Application resource quota exceeded') from None
+            if 'unavailable' in message.lower(): raise HTTPException(404,'Resource unavailable') from None
+            if 'lifecycle transition' in message.lower(): raise HTTPException(409,'Operation conflicts with current document state') from None
             raise
 
 

@@ -234,17 +234,18 @@ export const EvaluationView: React.FC<EvaluationViewProps> = ({
             <div className="bg-[#FFFFFF] border border-[#EAE8E0] p-3.5 rounded-lg shadow-2xs">
               <div className="text-[11px] text-[#73766F]">Precision @ 1 / 3 / 5</div>
               <div className="text-xs font-bold text-[#252821] font-mono mt-2 flex gap-2">
-                <span>P@1: <span className="text-[#626B45]">{metrics.precision_at_k['P@1'] ?? 0}</span></span>
-                <span>P@3: <span className="text-[#626B45]">{metrics.precision_at_k['P@3'] ?? 0}</span></span>
-                <span>P@5: <span className="text-[#626B45]">{metrics.precision_at_k['P@5'] ?? 0}</span></span>
+                <span>P@1: <span className="text-[#626B45]">{metrics.precision_at_k['P@1'] ?? 'Not judged'}</span></span>
+                <span>P@3: <span className="text-[#626B45]">{metrics.precision_at_k['P@3'] ?? 'Not judged'}</span></span>
+                <span>P@5: <span className="text-[#626B45]">{metrics.precision_at_k['P@5'] ?? 'Not judged'}</span></span>
               </div>
             </div>
 
             <div className="bg-[#FFFFFF] border border-[#EAE8E0] p-3.5 rounded-lg shadow-2xs">
               <div className="text-[11px] text-[#73766F]">Mean Reciprocal Rank</div>
               <div className="text-xl font-bold text-[#626B45] font-mono mt-1">
-                {metrics.mrr.toFixed(4)}
+                {metrics.mrr?.toFixed(4) ?? 'Not fully judged'}
               </div>
+              <p className="text-xs text-[#73766F]">Judged: {Math.round(metrics.judgment_coverage * 100)}%. Complete runs: {metrics.complete_runs}; incomplete: {metrics.incomplete_runs}. Metrics use fully judged returned candidates.</p>
             </div>
           </div>
 

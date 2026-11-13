@@ -1,5 +1,7 @@
 # ResearchLens migration status — 2026-11-10
 
+Phase 2 repository hardening was added on 2026-11-12; see [PHASE2_REPORT.md](PHASE2_REPORT.md). Its migration is prepared only. Disposable local PostgreSQL lifecycle/RLS tests and Windows resource tests do not establish hosted Supabase, delivered OAuth/email or Linux production acceptance. Earlier live results below are historical evidence and were not repeated by this task.
+
 The major Supabase application components are implemented. The migration is **not yet accepted end to end or ready for deployment**. Most remaining work is live acceptance and operational hardening, with fixes limited to failures those checks demonstrate. No architectural restart, migration replay, legacy import, new authentication system or replacement of Jina/Groq is needed.
 
 The corrected API password now works. Both restricted runtime logins connect. The API's full TLS verification uses the public Supabase CA shipped with the application when no operator CA is supplied. The current API URL and other real environment values were preserved.

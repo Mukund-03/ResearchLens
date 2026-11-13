@@ -190,16 +190,19 @@ class UsageStore:
 
     def _load_records_locked(self) -> List[UsageRecord]:
         """Read and parse records from storage file under lock."""
-        if not self.storage_file.exists():
-            return []
         try:
             with open(self.storage_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            raw_records = data.get("records", [])
+            if not isinstance(data,dict) or not isinstance(data.get('records'),list):
+                raise ValueError('Invalid telemetry store')
+            raw_records = data['records']
+            if data.get('count') != len(raw_records) or any(not isinstance(r,dict) or not {'id','timestamp','model','success'}.issubset(r) for r in raw_records):
+                raise ValueError('Invalid telemetry records')
             return [UsageRecord.from_dict(r) for r in raw_records]
         except Exception as exc:
-            logger.error("Failed to read usage storage file %s: %s", self.storage_file, exc)
-            return []
+            from src.observability import TelemetryStoreError
+            logger.error('Usage persistence unavailable or corrupt')
+            raise TelemetryStoreError() from None
 
     def _save_records_locked(self, records: List[UsageRecord]) -> None:
         """Atomically persist records to disk under lock."""

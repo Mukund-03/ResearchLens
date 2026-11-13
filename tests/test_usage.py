@@ -395,7 +395,7 @@ class TestGenerationServiceUsageTracking(unittest.TestCase):
         records = self.store.get_all_records()
         self.assertEqual(len(records), 1)
         self.assertFalse(records[0].success)
-        self.assertEqual(records[0].error_type, "RuntimeError")
+        self.assertEqual(records[0].error_type, "invalid_response")
 
 
 class TestAdminAuthorizationAndEndpoints(unittest.TestCase):

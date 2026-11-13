@@ -1,5 +1,114 @@
 # ResearchLens Development Progress
 
+## RAG Guardrails Phase 3 — extraction and evidence reliability — 2026-11-13
+
+Completed the remaining repository implementation and audited **G08, G09, G14–G19, G28 and G29** against the current source and task-supplied requirements. [PHASE3_REPORT.md](PHASE3_REPORT.md) records the individual findings, changes, verification and limitations. All existing uncommitted Phase 1/2, Supabase, Auth/UI and cache work was preserved.
+
+Confirmed and fixed refusal classification occurring after conflict checks and frontend acceptance of contradictory partial/insufficient outcomes. Also fixed split-context separator overflow and configuration validation, preserved source ranges for neighboring context, protected scientific notation/quotations during explicit multipart decomposition, kept competing measurements together during context budgeting, and made exhausted-context responses truthful. Persisted evaluation ranks can no longer be invented or truncated; invalid labels/revision bindings are excluded from metrics, SQL rejects malformed ranks/labels/empty identities, and label-only CSV imports reject unknown records atomically.
+
+Verification: backend **378 run, 377 passed, one Linux-only test skipped**, zero failures/errors; frontend **43 passed**; both explicit TypeScript checks, production build, configured frontend lint (exit 0, **30 existing warnings**), Python AST checks (**75 files**) and `git diff --check` passed. The full backend run includes **48 Phase 3 regressions** and **13 disposable PostgreSQL tests**, with only the unavailable pgvector type/norm substituted in that fixture. Real offline Docling and Windows parser protections remain covered. The production build retains its existing bundle-size warning.
+
+Evidence sufficiency remains explicitly **uncalibrated**. Offline benchmark tooling validates saved human judgments, but no human-labeled held-out baseline, threshold, retrieval-quality improvement or semantic support accuracy is claimed. Legacy ready/building revisions retain their original chunk policy and validated vector checkpoints. Docling, Jina, Groq, Supabase and pgvector remain the supported stack. No paid provider calls, new dependencies, production migration, commit, push, deployment, G22/G23 or Phase 4/5 work occurred.
+
+## RAG Guardrails Phase 2 — resource and exposure boundaries — 2026-11-12
+
+Implemented the remaining G01–G04/G25–G27 repository boundaries while preserving the Supabase architecture and existing uncommitted Auth/UI/cache work. The individual Phase 1 audit and full Phase 2 change/configuration/test report are in [PHASE2_REPORT.md](PHASE2_REPORT.md). Phase 1 is substantially implemented; source geometry, every-claim citation association and source-download checksum remain partial. Adapter zero/float32-invalid vectors were fixed narrowly so G25 provider failures cannot become insufficient evidence. No retrieval/semantic/later-phase work was started.
+
+Upload byte/body deadlines and native preflight, parser resource/network/filesystem/staging budgets, atomic retry/upload cleanup transitions, fresh cached-user authorization, bounded provider/API/SSE execution and content-private telemetry were added. The forward-only Phase 2 migration is prepared only; no production data/migration/dashboard/deployment/provider call/commit/push occurred. Existing research data was retained.
+
+Verification: offline backend **329 run, 328 passed, one Linux-only test skipped**, zero failures/errors; frontend **39 tests passed**, TypeScript/Vite production build passed with the existing bundle warning, frontend lint exit 0 with 30 existing warnings, Python syntax checks and `git diff --check` passed. Disposable local PostgreSQL **12 tests passed** for actual lifecycle/RLS policies using a substituted vector type (local pgvector unavailable). Windows native parser resource/supervisor-crash/cleanup and real offline Docling tests passed. A corrupt existing Streamlit bytecode cache caused one intermediate legacy-test import failure; the final suite uses an isolated bytecode-cache prefix without modifying dependencies.
+
+Repository scope is complete; full production acceptance still requires the new migration/hosted pgvector/Auth/Storage verification, offline model provisioning, Linux seccomp/Landlock/cgroups or Windows native confinement, gateway aggregate/DNS limits and operator retention configuration. Phase 2 stops here; do not begin Phase 3 automatically. Historical project milestones named “Phase 2” below refer to earlier feature/migration plans, not the survey's RAG Guardrails Phase 2.
+
+## Email Change Verification & Profile/Session Synchronization Fix — 2026-11-12
+
+**Fixed why verified email updates appeared accepted on callback or left `Current Registered Email` unchanged in the UI.**
+
+- **Root Cause Identified**:
+  1. **Silent `#message=` Swallow During Supabase Double Confirmation**: With Supabase **Secure Email Change** enabled by default, clicking ONLY the link sent to the new email redirects to `/auth/callback#message=Confirmation+link+accepted.+Please+proceed+to+confirm+link+sent+to+the+other+email` (without `?code=` or `?error=`). `AuthCallback` previously saw a valid existing session and immediately navigated away, never warning the user that a second confirmation in their current/old email was still required before `auth.users.email` changes.
+  2. **Stale `account.email` in `AuthProvider.tsx` for Same `user_id`**: Both `TOKEN_REFRESHED` and `SIGNED_IN` returned early whenever `next.user.id === accountRef.current.user_id`, so `/api/me` was skipped after email confirmation and `account.email` kept showing the old email even after `session.user.email` changed.
+  3. **No Session Force-Refresh Across Tabs/Browsers & Missing Google OAuth Distinction**: Returning to the Profile tab after confirming in another browser/tab read the cached `localStorage` JWT without calling `refreshSession()`. Additionally, Google OAuth-only accounts had an unrestricted Email Change form even though their login identity is managed by Google OAuth.
+- **Implemented Fix**:
+  1. **`frontend/src/auth/errors.ts` & `frontend/src/pages/AuthPage.tsx` (`AuthCallback`)**: Added controlled `redirectNotice(url)` parsing for `#message=` / `?message=`, pausing auto-redirect to display a clear **"First Confirmation Accepted (Step 1 of 2)"** screen when Secure Email Change awaits confirmation from the other inbox. Added a check preventing redirect until `account.email` matches an updated `session.user.email`.
+  2. **`frontend/src/auth/session.ts` & `frontend/src/auth/AuthProvider.tsx`**: Added `shouldRefreshAccountOnAuthEvent` so `SIGNED_IN`, `TOKEN_REFRESHED`, and `USER_UPDATED` automatically trigger a background `/api/me` refresh whenever `next.user.email !== account.email` (even on identical `user_id`), and added `forceSessionRefresh` via `supabase.auth.refreshSession()` (minting a fresh JWT that also bypasses stale backend token cache entries).
+  3. **`frontend/src/pages/ProfilePage.tsx`**: Added window-focus/mount verification status sync while `pendingEmail` is present plus an explicit **"Check Verification Status"** button, updated instructions explaining double confirmation and same-browser PKCE links, and added a **"Managed by Google OAuth"** notice when signed in via Google-only OAuth without an email/password identity.
+- **Verification Evidence**:
+  - `npm --prefix frontend test`: **39/39 passed** (0 failures, 0 skips — added unit tests for `redirectNotice`, `shouldRefreshAccountOnAuthEvent`, and `loadSession(..., { forceRefresh: true })`).
+  - `npm --prefix frontend run build`: **0 errors** (`tsc -b && vite build`).
+  - `.venv\Scripts\python.exe -m unittest tests/test_cloud_persistence.py tests/test_api.py`: **61/61 passed** (`OK`).
+
+---
+
+## Ask & Answer Caching, Question Typing & State Persistence Fix — 2026-11-12
+
+**Resolved the issue where Ask & Answer state, typed questions, and retrieved evidence chunks were not persisting on tab switch or navigation.**
+
+- **Root Cause Identified**:
+  1. **Strict Guard on Undefined Revision & Account**: In `AskAnswerView.tsx`, caching was guarded by `if (userId && revisionId && !isLoading)`. When `doc.active_revision_id` was `undefined` or null (local documents, active draft revisions), `revisionId` evaluated to `undefined`, silently preventing `getCachedRagState` and `setCachedRagState` from executing.
+  2. **Question Typing Synchronization**: The user's typed question was only synchronized within `useEffect` when answers or chunks existed, meaning actively typed queries were lost if navigating away prior to running synthesis.
+  3. **Multi-Tier Persistence**: In-memory `ragDataCache` was not backed by session storage, so browser refreshes or cold tab returns wiped the RAG state.
+- **Implemented Fix**:
+  1. **Resilient User and Revision Fallback**: Defaulted `effectiveUserId = account?.user_id || session?.user?.id || 'anonymous'` and `effectiveRevisionId = revisionId || 'active'`. Both getter and setter now always resolve clean stable keys.
+  2. **Synchronous Typing Cache Sync**: In `AskAnswerView.tsx`, user keystrokes in `<input onChange>` and `<select onChange>` immediately push updates into `setCachedRagState`, ensuring any typed question is persisted instantly even if tabbed away mid-sentence.
+  3. **Multi-Tier `sessionStorage` Backing**: `getCachedRagState` and `setCachedRagState` in `documentCache.ts` now synchronize to `window.sessionStorage` (`rl_rag_*`), providing durability across full page refreshes, tab switches, and returns from the Library.
+- **Verification Evidence**:
+  - `npm --prefix frontend test`: **36/36 tests passed** (including RAG typing persistence and isolation).
+  - `npm --prefix frontend run build`: **0 errors**.
+
+---
+
+## Comprehensive 10-Point UX, Security, Auth & Deletion Implementation — 2026-11-11
+
+**Implemented all 10 coordinated improvements across authentication, security, state persistence, profile reactivity, post-login UX, and safe background document deletion.**
+
+1. **Ask & Answer State Persistence**:
+   - Implemented `getCachedRagState`, `setCachedRagState`, and `clearRagCache` in `frontend/src/cache/documentCache.ts`, scoped by `[userId, documentId, revisionId]`.
+   - Updated `frontend/src/components/workspace/AskAnswerView.tsx` with lazy reducer and state initialization from cache.
+   - Preserves user question, synthesized answer, retrieved evidence passages, citations, active citation chip selection, and chunk expansion when navigating between workspace sections (Figures, Tables, Outline, Reader, Library).
+   - Fresh submissions always initiate new semantic retrieval and LLM synthesis even if the question text is unchanged.
+2. **Dedicated Password Recovery-Only Mode**:
+   - Extended `AuthProvider.tsx` with `isRecovery: boolean` and `exitRecovery: () => void`.
+   - Listens for `PASSWORD_RECOVERY` events in Supabase auth state change.
+   - Suppresses `/api/me` profile fetches while in recovery mode.
+   - Protected routes (`ProtectedRoute`) block access to `/library`, `/profile`, `/workspace/:id`, and `/admin/*`, redirecting to `/reset-password`.
+   - `Navbar.tsx` replaces navigation links and profile dropdown with a dedicated "Password Recovery Mode" banner and "Return to Sign In" button.
+   - Successful reset globally signs out the recovery session via Supabase, clears recovery state, and displays a prominent "Return to Sign In" CTA.
+3. **Profile Password Reset Flow & Google Account Handling**:
+   - In `ProfilePage.tsx`, detect Google OAuth-only accounts (`session.user.app_metadata.provider === 'google'`).
+   - For Google-only accounts, hidden the password reset action and rendered an informational Google OAuth management card.
+   - For password-capable accounts, triggering password reset dispatches the standard recovery email and guides the user into the recovery-only flow.
+4. **Compulsory Full Name on Registration**:
+   - Added compulsory "Full Name" input to `/register` in `frontend/src/pages/AuthPage.tsx`.
+   - Validated: trimmed, non-empty, 2–100 characters.
+   - Passed in Supabase `signUp({ options: { data: { full_name: trimmedName } } })`, triggering the PostgreSQL profile creation trigger with the user's display name.
+5. **Post-Login Experience & Landing Redirection**:
+   - In `AuthPage.tsx`, successful authentication displays a smooth success confirmation and redirect notice.
+   - Redirects by default to the canonical Upload Paper home page (`/`) rather than `/library`.
+6. **Accessible Show/Hide Password Toggle**:
+   - Created reusable component `frontend/src/components/PasswordInput.tsx` with left Lock icon, password text input, and accessible `Eye`/`EyeOff` icon toggle.
+   - Integrated across all password fields: Sign In, Sign Up (password & confirm), and Reset Password (new password & confirm).
+7. **Email-Change Verification & Persistence**:
+   - In `ProfilePage.tsx`, inspect `session.user.new_email`. If present, renders a prominent "Verification Email Sent" banner.
+   - Retains the existing verified email in the header and profile details until Supabase confirms the update.
+8. **Immediate Profile Picture Updates & Cache Invalidation**:
+   - In `src/api/auth.py`, added `invalidate_token` to `TokenValidationCache`.
+   - In `src/api/routers/account.py`, invalidates the user's cached token on avatar upload, removal, and profile edits so `/api/me` immediately returns fresh data.
+   - In `frontend/src/pages/ProfilePage.tsx`, avatar updates trigger `refresh({ background: false })` and bump the avatar key, immediately reflecting changes across the Profile page and Navbar without page reload.
+9. **Unified Post-Login Redirection**:
+   - Updated `frontend/src/auth/navigation.ts` so `safeReturn` treats `/` as a valid destination and defaults to `/`.
+   - Updated landing page and auth callbacks to use `/` as the primary home destination.
+10. **Safe, Fast, Complete Background Document Deletion**:
+    - **Tombstone State**: `delete_document` in `src/cloud/repository.py` marks `ingestion_status = 'deleting'` and sets `delete_requested_at = clock_timestamp()` in a single transaction, returning HTTP 202 Accepted immediately.
+    - **Immediate Access Block**: Updated `repository.py` methods (`row`, `get_document`, `snapshot`, `list_documents`, `read_pdf`, `read_asset`) to filter out documents with `delete_requested_at is not null`. Any subsequent request to read PDF, assets, tables, outline, chunks, or generate answers immediately returns HTTP 404 Not Found.
+    - **UI Reactivity**: `LibraryPage.tsx` optimistically removes the document from the list and purges client caches (`invalidateDocumentCache`).
+    - **Physical Background Cleanup**: Worker cleans up `research-pdfs` storage, `research-assets` storage, and database records before final row removal.
+11. **Verification Evidence**:
+    - **Backend Test Suite**: **278/278 tests passed** in 10.52s (`.venv\Scripts\python.exe -m unittest discover tests`).
+    - **Frontend Test Suite**: **35/35 tests passed** in 0.64s (`npm --prefix frontend test`).
+    - **Frontend Production Build**: `tsc -b && vite build` completed cleanly with **0 errors**.
+
+---
+
 ## Investigation & Fix: Recurring Supabase Storage `profile-avatars` Listing Requests — 2026-11-11
 
 **The unnecessary recurring `POST /storage/v1/object/list/profile-avatars` requests occurring every ~5–10 seconds in the worker were diagnosed, resolved, and verified.**
