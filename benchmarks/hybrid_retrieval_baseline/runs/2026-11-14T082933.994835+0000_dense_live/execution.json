@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-11-14T08:31:25.646850+00:00",
+  "finished_at": "2026-11-14T08:31:26.359794+00:00",
+  "run_id": "2026-11-14T082933.994835+0000_dense_live",
+  "mode": "live",
+  "retriever": "src.retrieval.SemanticRetriever.retrieve",
+  "top_k": 20,
+  "resumed_saved_live_embeddings": true,
+  "provider_requests_this_invocation": 0,
+  "metric_cutoffs": [
+    5,
+    10,
+    20
+  ],
+  "section_ranking": {
+    "enabled": true,
+    "reference_penalty": 0.05,
+    "reference_citation_boost": 0.04,
+    "abstract_boost": 0.03,
+    "intro_boost": 0.015,
+    "conclusion_boost": 0.01,
+    "methodology_boost": 0.03,
+    "results_boost": 0.03,
+    "limitations_boost": 0.03
+  },
+  "deduplication": "unchanged src.evidence.diverse_passages; exact content/heading identity",
+  "query_limits": {
+    "requests_per_minute": 25,
+    "tokens_per_minute": 25000,
+    "max_batch_tokens": 20000,
+    "max_batch_inputs": 50,
+    "safety_margin_tokens": 1000,
+    "max_retries": 3,
+    "backoff_factor": 1.5
+  },
+  "embedding_model": "jina-embeddings-v5-text-small",
+  "dimensions": 1024,
+  "query_task": "retrieval.query",
+  "normalized": true,
+  "batch_count": 1,
+  "provider_requests": [
+    {
+      "provider": "Jina",
+      "endpoint": "https://api.jina.ai/v1/embeddings",
+      "sent_at": "2026-11-14T08:29:34.500464+00:00",
+      "input_count": 36,
+      "task": "retrieval.query",
+      "model": "jina-embeddings-v5-text-small",
+      "dimensions": 1024,
+      "normalized": true,
+      "status_code": 200,
+      "usage": {
+        "total_tokens": 716
+      },
+      "latency_ms": 1418.2909999999538
+    }
+  ],
+  "provider_reported_total_tokens": 716,
+  "estimated_query_tokens": 871,
+  "embedding_wall_ms": 1435.2576999999656,
+  "snapshot_load_validation_ms": 367.14000000029046,
+  "ranking_cpu_seconds": 0.1875,
+  "ranking_wall_ms": 177.8870999978608,
+  "timing_settings": "Sequential single pass; warm real query cache; per-call production validations; no endpoint/DB/embedding timing inside ranking",
+  "document_embedding_calls": 0,
+  "groq_calls": 0,
+  "per_question_sql_calls": 0,
+  "production_writes": 0,
+  "derived_dense_float32_bytes": 1257472,
+  "derived_query_float32_bytes": 147456,
+  "process_memory_bytes": {
+    "before_ranking": {
+      "working_set": 121982976,
+      "peak_working_set": 124477440
+    },
+    "after_ranking": {
+      "working_set": 124076032,
+      "peak_working_set": 124477440
+    }
+  },
+  "dataset_version": "researchlens-dense-v1",
+  "dataset_sha256": "4825e65f66147f6010af4feb905a9a969f3490e9b53050c2e8ca725bc7780fb2",
+  "corpus_manifest_sha256": "1e94c202be10485820bc8094ae18dfbf6d739c48d99af804450fae465fdfbab3",
+  "query_embedding_sha256": "95d30e12927647c748520f3824a50bf03c1f017865e97584da3c823242599e3b",
+  "git_head": "a3c274e951ee2da49f7c2a83ef29bd8d5dfa181a",
+  "source_sha256": {
+    "src/retrieval.py": "7268e326c584237124df19c80d6cb755d486033c0b60410aab1dc52766ea7577",
+    "src/evidence.py": "a39a165c433f7619e4f4eb5d4810012a7c885265830fe10846fd00a26a73c9fd",
+    "src/embeddings.py": "7f2cf6cb304ab1ed3f0b44c6ae9a064c9589974f3ef91497eecd4d55f5f7deb9",
+    "src/validation.py": "7c6435ad1c39ff0a8382b18521399ae829cf9fb215b18f0b55f17f153b896d44",
+    "src/cloud/codec.py": "1cc546fcf7ce9eeb0e2edcc50f2369f89593f68659624a32b08765d9a2403f55",
+    "src/chunker.py": "fcae84f3346e879e9d6f70becabdbcb3178cad8829eae4896e455a1117ff2b2c",
+    "src/cloud/runtime.py": "41ef6b60b811d79b1625b344be254a25c983d974c5ee6642051cad705b71c967"
+  },
+  "environment": {
+    "python": "3.13.15 (tags/v3.13.15:4061bc4, Aug  5 2026, 13:05:39) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "packages": {
+      "numpy": "2.5.4",
+      "httpx": "0.28.1",
+      "psycopg": "3.3.8",
+      "docling": "2.140.0",
+      "docling-core": "2.101.1"
+    }
+  }
+}

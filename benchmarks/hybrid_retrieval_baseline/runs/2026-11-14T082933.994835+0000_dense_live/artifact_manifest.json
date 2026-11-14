@@ -1,0 +1,10 @@
+{
+  "run_id": "2026-11-14T082933.994835+0000_dense_live",
+  "files": {
+    "execution.json": "703223dc8948834011b74c08a08f1a2a69cf20478952bc4b8ff9f52aaf22ff9d",
+    "metrics.json": "c36e3a4dd56ef6e692fabafd015fbc85b789118a8f5c1867ba3c1d10ce3d5575",
+    "query_embeddings.json": "95d30e12927647c748520f3824a50bf03c1f017865e97584da3c823242599e3b",
+    "ranked_results.json": "cc4488eef12705edfc6a2550f4d33c9269dafa02c4d1414cedcb1803d0c5f9a2",
+    "report.md": "8d1480a0fdc1417a4a0dfba1aeacf881de1b4598e834c8e7a18f782b7c4a6b8a"
+  }
+}

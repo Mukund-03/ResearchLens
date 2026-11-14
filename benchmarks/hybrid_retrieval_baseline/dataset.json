@@ -1,0 +1,2141 @@
+{
+  "schema_version": 1,
+  "dataset_version": "researchlens-dense-v1",
+  "generated_at": "2026-11-14T08:29:04.862629+00:00",
+  "specs_sha256": "3f5cd6a0d2409aae4f9a7a8ae53079e1faa296de62e13e25d2e48dc97ffa40e3",
+  "corpus_manifest_sha256": "1e94c202be10485820bc8094ae18dfbf6d739c48d99af804450fae465fdfbab3",
+  "label_status": "provisional_automated_not_independently_human_verified",
+  "category_counts": {
+    "exact_terminology": 6,
+    "acronym": 7,
+    "conceptual": 7,
+    "paraphrased": 6,
+    "multiple_terms": 6,
+    "table_figure": 4
+  },
+  "questions": [
+    {
+      "question_id": "Q01",
+      "question": "How do benzodiazepines act on GABA receptors, and which non-pharmacological approaches does the review mention?",
+      "category": "exact_terminology",
+      "document_id": "63b38e90-3b89-4903-98d8-67b2eb74d9bf",
+      "revision_id": "2ed7ef71-b359-46e6-ab74-721b714b0702",
+      "source_filename": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf",
+      "index_key": "c2b094a3dc083c76e014bdb49b460d1c87a28a7ac83e49178c04975676c92fae",
+      "chunk_manifest_hash": "16b91309bea1e26f31ee3d0dcb071d6043739de4ba3461652c59e7feaeecf14f",
+      "vector_checksum": "ac1b9486fcf7194ee05c2ad8b4f9fc37a50a1d9cbca72a27716bc802ee95dd08",
+      "snapshot_sha256": "f989eb18de5999cc700b6d36d059006f138ea0e2d27ec8a0edfa6a69a1ed1cd9",
+      "relevant_chunk_ids": [
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0022"
+      ],
+      "relevance_labels": {
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0022": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "aa2fc591f6aa0efcb40e128435ca1df364c878da8f9739d76647dbd6687538fd",
+          "chunk_ids": [
+            "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0022"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0022",
+          "position": 22,
+          "page_no": 5,
+          "page_numbers": [
+            5
+          ],
+          "section_heading": "Biological determinants of mental health",
+          "element_ids": [
+            "elem_0052"
+          ],
+          "start_char": 0,
+          "end_char": 650,
+          "passage": "Pharmacological interventions , such as benzodiazepines , target GABA receptors to enhance their calming effects , providing relief from anxiety and insomnia . Non - pharmacological approaches , including mindfulness , yoga , and deep-breathing exercises , can naturally boost GABA activity . A balanced diet rich in magnesium , zinc , and B vitamins also supports GABA production . Foods rich in GABA include fermented products such as kimchi , miso , and yogurt , which naturally boost GABA levels . Whole grains such as brown rice , oats , and barley are also excellent sources , along with nuts and seeds like almonds , walnuts , and sunflower se",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q02",
+      "question": "What are EAPs, and how do they help employees manage mental health concerns?",
+      "category": "acronym",
+      "document_id": "63b38e90-3b89-4903-98d8-67b2eb74d9bf",
+      "revision_id": "2ed7ef71-b359-46e6-ab74-721b714b0702",
+      "source_filename": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf",
+      "index_key": "c2b094a3dc083c76e014bdb49b460d1c87a28a7ac83e49178c04975676c92fae",
+      "chunk_manifest_hash": "16b91309bea1e26f31ee3d0dcb071d6043739de4ba3461652c59e7feaeecf14f",
+      "vector_checksum": "ac1b9486fcf7194ee05c2ad8b4f9fc37a50a1d9cbca72a27716bc802ee95dd08",
+      "snapshot_sha256": "f989eb18de5999cc700b6d36d059006f138ea0e2d27ec8a0edfa6a69a1ed1cd9",
+      "relevant_chunk_ids": [
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0050"
+      ],
+      "relevance_labels": {
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0050": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "4d856f98dc1f55c551549159c4d39967189bd0971218fe6cd135d43f144e96d0",
+          "chunk_ids": [
+            "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0050"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0050",
+          "position": 50,
+          "page_no": 10,
+          "page_numbers": [
+            10,
+            11
+          ],
+          "section_heading": "Workplace Mental Health Initiatives",
+          "element_ids": [
+            "elem_0104",
+            "elem_0106"
+          ],
+          "start_char": 99,
+          "end_char": 389,
+          "passage": "Providing access to mental health resources , such as counseling services and employee assistance programs (EAPs) , allows employees to proactively manage stress and address mental health concerns . Implementing policies that promote work-life balance , such as flexible work hours , remote",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q03",
+      "question": "How does the review distinguish mental health from the broader concept of mental well-being?",
+      "category": "conceptual",
+      "document_id": "63b38e90-3b89-4903-98d8-67b2eb74d9bf",
+      "revision_id": "2ed7ef71-b359-46e6-ab74-721b714b0702",
+      "source_filename": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf",
+      "index_key": "c2b094a3dc083c76e014bdb49b460d1c87a28a7ac83e49178c04975676c92fae",
+      "chunk_manifest_hash": "16b91309bea1e26f31ee3d0dcb071d6043739de4ba3461652c59e7feaeecf14f",
+      "vector_checksum": "ac1b9486fcf7194ee05c2ad8b4f9fc37a50a1d9cbca72a27716bc802ee95dd08",
+      "snapshot_sha256": "f989eb18de5999cc700b6d36d059006f138ea0e2d27ec8a0edfa6a69a1ed1cd9",
+      "relevant_chunk_ids": [
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0003"
+      ],
+      "relevance_labels": {
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0003": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "729e4df7748e8575e4248f2165c8f03960ef1df6f1eeff678df18b3edf26355d",
+          "chunk_ids": [
+            "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0003"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0003",
+          "position": 3,
+          "page_no": 1,
+          "page_numbers": [
+            1
+          ],
+          "section_heading": "Introduction And Background",
+          "element_ids": [
+            "elem_0017"
+          ],
+          "start_char": 177,
+          "end_char": 647,
+          "passage": "Mental health refers to a state of emotional , psychological , and social well - being , enabling individuals to cope with stress , work productively , and contribute to their community . Mental well - being , a broader term , encompasses the positive aspects of mental health , including resilience , life satisfaction , and a sense of purpose . Mental health is no longer viewed merely as the absence of mental illness but as a holistic state that encompasses emotiona",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q04",
+      "question": "Why can poor rest and psychological difficulties reinforce one another in a cycle?",
+      "category": "paraphrased",
+      "document_id": "63b38e90-3b89-4903-98d8-67b2eb74d9bf",
+      "revision_id": "2ed7ef71-b359-46e6-ab74-721b714b0702",
+      "source_filename": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf",
+      "index_key": "c2b094a3dc083c76e014bdb49b460d1c87a28a7ac83e49178c04975676c92fae",
+      "chunk_manifest_hash": "16b91309bea1e26f31ee3d0dcb071d6043739de4ba3461652c59e7feaeecf14f",
+      "vector_checksum": "ac1b9486fcf7194ee05c2ad8b4f9fc37a50a1d9cbca72a27716bc802ee95dd08",
+      "snapshot_sha256": "f989eb18de5999cc700b6d36d059006f138ea0e2d27ec8a0edfa6a69a1ed1cd9",
+      "relevant_chunk_ids": [
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0030"
+      ],
+      "relevance_labels": {
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0030": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "9046b3de9f17cf93daacb7c3e86c0dfd49d83ff45b45d751495c49f84929bec1",
+          "chunk_ids": [
+            "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0030"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0030",
+          "position": 30,
+          "page_no": 6,
+          "page_numbers": [
+            6
+          ],
+          "section_heading": "Emerging lifestyle factors affecting mental well-being",
+          "element_ids": [
+            "elem_0066",
+            "elem_0067",
+            "elem_0068"
+          ],
+          "start_char": 50,
+          "end_char": 1170,
+          "passage": "Sleep patterns are intricately linked to mental health , with a bidirectional relationship that underscores their mutual influence . Poor sleep , whether due to insufficient duration or disrupted quality , can exacerbate mental health issues such as depression , anxiety , and bipolar disorder . Sleep deprivation affects the brain ' s emotional regulation , increasing sensitivity to stress and impairing decision-making and memory . Chronic sleep problems are also associated with a heightened risk of developing mental health disorders . Conversely , mental health conditions often disrupt sleep patterns , leading to insomnia , hypersomnia , or fragmented sleep . For instance , anxiety can cause difficulty falling asleep , while depression may lead to early waking or excessive sleep . Sleep disturbances also impair the body ' s ability to recover and regulate neurotransmitters , further deepening the cycle of poor mental health . Adopting healthy sleep habits , such as maintaining a consistent sleep schedule , creating a calming bedtime routine , and managing stress , is crucial for supporting mental well -",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q05",
+      "question": "How do meditation, yoga, and deep-breathing exercises support emotional regulation and resilience?",
+      "category": "multiple_terms",
+      "document_id": "63b38e90-3b89-4903-98d8-67b2eb74d9bf",
+      "revision_id": "2ed7ef71-b359-46e6-ab74-721b714b0702",
+      "source_filename": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf",
+      "index_key": "c2b094a3dc083c76e014bdb49b460d1c87a28a7ac83e49178c04975676c92fae",
+      "chunk_manifest_hash": "16b91309bea1e26f31ee3d0dcb071d6043739de4ba3461652c59e7feaeecf14f",
+      "vector_checksum": "ac1b9486fcf7194ee05c2ad8b4f9fc37a50a1d9cbca72a27716bc802ee95dd08",
+      "snapshot_sha256": "f989eb18de5999cc700b6d36d059006f138ea0e2d27ec8a0edfa6a69a1ed1cd9",
+      "relevant_chunk_ids": [
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0048"
+      ],
+      "relevance_labels": {
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0048": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "a80344f217b91a88d635281a896c0be81a3f1182f5a9297449cb654c3cbf7123",
+          "chunk_ids": [
+            "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0048"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0048",
+          "position": 48,
+          "page_no": 10,
+          "page_numbers": [
+            10
+          ],
+          "section_heading": "Mindfulness and Stress Reduction Techniques",
+          "element_ids": [
+            "elem_0100"
+          ],
+          "start_char": 0,
+          "end_char": 1000,
+          "passage": "Mindfulness and stress reduction techniques are powerful tools for promoting mental well-being and resilience . Programs that incorporate mindfulness practices , such as meditation , yoga , and deep-breathing exercises , help individuals cultivate present-moment awareness , improve emotional regulation , and manage stress more effectively . These practices have been scientifically proven to reduce symptoms of anxiety and depression by calming the nervous system and fostering a sense of inner balance . Mindfulness training not only enhances self-awareness but also equips individuals with skills to respond to stressors in healthier ways . It encourages a non - judgmental attitude toward thoughts and emotions , reducing reactivity and promoting a sense of control . Yoga , in particular , combines physical movement with mindfulness , offering both physical and mental health benefits . Teaching additional coping strategies , such as problem-solving skills and emotional regulation techniques",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q06",
+      "question": "Which interventions are listed alongside digital overload, social isolation, and workplace stress?",
+      "category": "multiple_terms",
+      "document_id": "63b38e90-3b89-4903-98d8-67b2eb74d9bf",
+      "revision_id": "2ed7ef71-b359-46e6-ab74-721b714b0702",
+      "source_filename": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf",
+      "index_key": "c2b094a3dc083c76e014bdb49b460d1c87a28a7ac83e49178c04975676c92fae",
+      "chunk_manifest_hash": "16b91309bea1e26f31ee3d0dcb071d6043739de4ba3461652c59e7feaeecf14f",
+      "vector_checksum": "ac1b9486fcf7194ee05c2ad8b4f9fc37a50a1d9cbca72a27716bc802ee95dd08",
+      "snapshot_sha256": "f989eb18de5999cc700b6d36d059006f138ea0e2d27ec8a0edfa6a69a1ed1cd9",
+      "relevant_chunk_ids": [
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0063"
+      ],
+      "relevance_labels": {
+        "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0063": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "0af5ebc555739fdb12977ae49d760d9a78f6c1a247acb8219d332122a63a01bd",
+          "chunk_ids": [
+            "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0063"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf_chunk_0063",
+          "position": 63,
+          "page_no": 14,
+          "page_numbers": [
+            14
+          ],
+          "section_heading": "FIGURE 1: Mental health and well - being in the modern era , highlighting the key challenges and interventions",
+          "element_ids": [
+            "elem_0132",
+            "elem_0133"
+          ],
+          "start_char": 0,
+          "end_char": 617,
+          "passage": "Challenges include digital overload , leading to stress from constant connectivity; social isolation , resulting from reduced face - to - face interactions; workplace stress , stemming from high demands and low support; economic pressure , which induces anxiety due to financial instability; and sleep disruption , affecting overall health . Interventions involve mindfulness practices to manage stress , work - life balance policies for improved employee well - being , community support to combat isolation , therapy and counseling for professional help , and telehealth services for accessible mental health care .",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q07",
+      "question": "What is the DS18B20 sensor used for, and what does its Arduino connection require?",
+      "category": "exact_terminology",
+      "document_id": "d3c56a63-b1bb-400b-954f-2fbb83bebc53",
+      "revision_id": "03ce980f-950e-428d-8d83-7f5cbebba2d1",
+      "source_filename": "sensors-23-03919.pdf",
+      "index_key": "e2fc8fff83048eb6c376262a11197d85b0caed8f6ec84d105456683bdcef1c02",
+      "chunk_manifest_hash": "47b0978fe0e8742dd9724cdb1359fb2b55a693f9d328b2d7e8ff5c6d0b132040",
+      "vector_checksum": "23c69a574d137e76429acb490dc99e3b54a0207be6e394eb6dc570cd6cba03c8",
+      "snapshot_sha256": "4bb182f6eeeffbcd2fa71234108834ca4f6e68b8e080b72c17a5e7f91046e645",
+      "relevant_chunk_ids": [
+        "sensors-23-03919.pdf_chunk_0002",
+        "sensors-23-03919.pdf_chunk_0039"
+      ],
+      "relevance_labels": {
+        "sensors-23-03919.pdf_chunk_0039": 2,
+        "sensors-23-03919.pdf_chunk_0002": 1
+      },
+      "relevance_groups": [
+        {
+          "group_id": "5776e61d6952aed32f485ecbcd63ae486caf145a808267bee7b40d54c7bec8f0",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0002"
+          ],
+          "grade": 1
+        },
+        {
+          "group_id": "11eaa50d67b4643e7af97838f72cf745ecae6a54e8d1efdba464f25e1d5bbcf0",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0039"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0039",
+          "position": 39,
+          "page_no": 10,
+          "page_numbers": [
+            10,
+            11
+          ],
+          "section_heading": "3.1. Setup and Connections",
+          "element_ids": [
+            "elem_0177",
+            "elem_0178",
+            "elem_0179",
+            "elem_0180",
+            "elem_0181",
+            "elem_0182",
+            "elem_0183"
+          ],
+          "start_char": 118,
+          "end_char": 485,
+          "passage": "The DS18B20 temperature sensor is a programmable sensor with a single wire and it is used for measuring the temperature in different environments; due to its waterproof case, it is used for measuring the water temperature. This sensor is easy to use and its connection to the Arduino board requires only one data pin, along with a pull-up resistor.\n\nThe SEN0161 pH se",
+          "grade": 2,
+          "status": "provisional_automated"
+        },
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0002",
+          "position": 2,
+          "page_no": 1,
+          "page_numbers": [
+            1
+          ],
+          "section_heading": "Low-Cost Internet-of-Things Water-Quality Monitoring System for Rural Areas",
+          "element_ids": [
+            "elem_0017",
+            "elem_0018"
+          ],
+          "start_char": 355,
+          "end_char": 605,
+          "passage": "It comprises the following components: Arduino UNO board, Bluetooth module BT04, temperature sensor DS18B20, pH sensor—SEN0161, TDS sensor—SEN0244, turbidity sensor—SKU SEN0189. The system will be controlled and managed from a mobile application, whi",
+          "grade": 1,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q08",
+      "question": "What does TDS stand for, and which sensor measures it in the prototype?",
+      "category": "acronym",
+      "document_id": "d3c56a63-b1bb-400b-954f-2fbb83bebc53",
+      "revision_id": "03ce980f-950e-428d-8d83-7f5cbebba2d1",
+      "source_filename": "sensors-23-03919.pdf",
+      "index_key": "e2fc8fff83048eb6c376262a11197d85b0caed8f6ec84d105456683bdcef1c02",
+      "chunk_manifest_hash": "47b0978fe0e8742dd9724cdb1359fb2b55a693f9d328b2d7e8ff5c6d0b132040",
+      "vector_checksum": "23c69a574d137e76429acb490dc99e3b54a0207be6e394eb6dc570cd6cba03c8",
+      "snapshot_sha256": "4bb182f6eeeffbcd2fa71234108834ca4f6e68b8e080b72c17a5e7f91046e645",
+      "relevant_chunk_ids": [
+        "sensors-23-03919.pdf_chunk_0039"
+      ],
+      "relevance_labels": {
+        "sensors-23-03919.pdf_chunk_0039": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "11eaa50d67b4643e7af97838f72cf745ecae6a54e8d1efdba464f25e1d5bbcf0",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0039"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0039",
+          "position": 39,
+          "page_no": 10,
+          "page_numbers": [
+            10,
+            11
+          ],
+          "section_heading": "3.1. Setup and Connections",
+          "element_ids": [
+            "elem_0177",
+            "elem_0178",
+            "elem_0179",
+            "elem_0180",
+            "elem_0181",
+            "elem_0182",
+            "elem_0183"
+          ],
+          "start_char": 734,
+          "end_char": 964,
+          "passage": "The TDS SEN0244 sensor (for total dissolved solids) is also an analog sensor, easy to use, and Arduino-compatible, which measures the TDS value of water and it transmits it to the system.\n\nSensors 2023\n\n,\n\nThe turbidity sensor SKU",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q09",
+      "question": "Why is calibration necessary before sending physical measurements to Firebase, and how is pH accuracy checked?",
+      "category": "conceptual",
+      "document_id": "d3c56a63-b1bb-400b-954f-2fbb83bebc53",
+      "revision_id": "03ce980f-950e-428d-8d83-7f5cbebba2d1",
+      "source_filename": "sensors-23-03919.pdf",
+      "index_key": "e2fc8fff83048eb6c376262a11197d85b0caed8f6ec84d105456683bdcef1c02",
+      "chunk_manifest_hash": "47b0978fe0e8742dd9724cdb1359fb2b55a693f9d328b2d7e8ff5c6d0b132040",
+      "vector_checksum": "23c69a574d137e76429acb490dc99e3b54a0207be6e394eb6dc570cd6cba03c8",
+      "snapshot_sha256": "4bb182f6eeeffbcd2fa71234108834ca4f6e68b8e080b72c17a5e7f91046e645",
+      "relevant_chunk_ids": [
+        "sensors-23-03919.pdf_chunk_0061"
+      ],
+      "relevance_labels": {
+        "sensors-23-03919.pdf_chunk_0061": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "cb8d7bfb2e0f16bdd0e9165a99e3efc713f109052b98f08bc3893187fcca3109",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0061"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0061",
+          "position": 61,
+          "page_no": 15,
+          "page_numbers": [
+            15
+          ],
+          "section_heading": "5. Calibration of Sensors",
+          "element_ids": [
+            "elem_0308",
+            "elem_0309",
+            "elem_0310",
+            "elem_0311",
+            "elem_0312",
+            "elem_0313",
+            "elem_0314",
+            "elem_0315",
+            "elem_0316",
+            "elem_0317",
+            "elem_0318",
+            "elem_0319",
+            "elem_0320",
+            "elem_0322",
+            "elem_0324",
+            "elem_0325"
+          ],
+          "start_char": 0,
+          "end_char": 600,
+          "passage": "In this subsection of the paper, we present the calibration process applied to our system. This is necessary in order to obtain error-free data from the physical measurements, which will be sent towards the Firebase database for visualization in the mobile application.\n\nCalibration of the pH sensor implies two processes: first of all, the process of calibrating the sensor takes place, and secondly, the accuracy of the pH sensor is compared with a digital pH meter.\n\nThe steps to calibrate the pH sensor are as follows:\n\nPrepare two buffer solutions with different pH. In the scientific literature",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q10",
+      "question": "Once the board is powered and the probes are in water, what remaining tasks does the phone application handle?",
+      "category": "paraphrased",
+      "document_id": "d3c56a63-b1bb-400b-954f-2fbb83bebc53",
+      "revision_id": "03ce980f-950e-428d-8d83-7f5cbebba2d1",
+      "source_filename": "sensors-23-03919.pdf",
+      "index_key": "e2fc8fff83048eb6c376262a11197d85b0caed8f6ec84d105456683bdcef1c02",
+      "chunk_manifest_hash": "47b0978fe0e8742dd9724cdb1359fb2b55a693f9d328b2d7e8ff5c6d0b132040",
+      "vector_checksum": "23c69a574d137e76429acb490dc99e3b54a0207be6e394eb6dc570cd6cba03c8",
+      "snapshot_sha256": "4bb182f6eeeffbcd2fa71234108834ca4f6e68b8e080b72c17a5e7f91046e645",
+      "relevant_chunk_ids": [
+        "sensors-23-03919.pdf_chunk_0033"
+      ],
+      "relevance_labels": {
+        "sensors-23-03919.pdf_chunk_0033": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "aaf9af1f7e13082eb3b25d19d732ae01e30784a446ed75ff4067f8ddebeacee1",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0033"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0033",
+          "position": 33,
+          "page_no": 8,
+          "page_numbers": [
+            8
+          ],
+          "section_heading": "3. Materials and Components",
+          "element_ids": [
+            "elem_0108"
+          ],
+          "start_char": 1101,
+          "end_char": 1348,
+          "passage": "The system only requires the power-up of the Arduino board and the submergence of the sensors into the water. The application is responsible for the other tasks such as receiving the values via Bluetooth, database updates, and users' notification.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q11",
+      "question": "According to the discussion of Figure 10, what pH interval was observed across the five water sources?",
+      "category": "table_figure",
+      "document_id": "d3c56a63-b1bb-400b-954f-2fbb83bebc53",
+      "revision_id": "03ce980f-950e-428d-8d83-7f5cbebba2d1",
+      "source_filename": "sensors-23-03919.pdf",
+      "index_key": "e2fc8fff83048eb6c376262a11197d85b0caed8f6ec84d105456683bdcef1c02",
+      "chunk_manifest_hash": "47b0978fe0e8742dd9724cdb1359fb2b55a693f9d328b2d7e8ff5c6d0b132040",
+      "vector_checksum": "23c69a574d137e76429acb490dc99e3b54a0207be6e394eb6dc570cd6cba03c8",
+      "snapshot_sha256": "4bb182f6eeeffbcd2fa71234108834ca4f6e68b8e080b72c17a5e7f91046e645",
+      "relevant_chunk_ids": [
+        "sensors-23-03919.pdf_chunk_0074",
+        "sensors-23-03919.pdf_chunk_0076"
+      ],
+      "relevance_labels": {
+        "sensors-23-03919.pdf_chunk_0074": 2,
+        "sensors-23-03919.pdf_chunk_0076": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "558640ab45b7335fa352e5b6a5d396b7a4a3f1b1aec45b8d7c3f0660173918c2",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0074"
+          ],
+          "grade": 2
+        },
+        {
+          "group_id": "8abcaa349e6989e81336e1b606011a7c2f8cd2cf48ccb22ea01355c25f038a6e",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0076"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0074",
+          "position": 74,
+          "page_no": 17,
+          "page_numbers": [
+            17
+          ],
+          "section_heading": "6. Testing of the Setup",
+          "element_ids": [
+            "elem_0351",
+            "elem_0352",
+            "elem_0353"
+          ],
+          "start_char": 0,
+          "end_char": 570,
+          "passage": "The pH variations from Figure 10 demonstrate that each of the five sources have pH\r\ne p varatons rom gure  emonstrate tat eac o te ve sources ave p values situated between 6.5 and 8.5, considered to be the optimal interval. Therefore, the\r\nalues situated between 6.5 and 8.5, considered to be the optimal interval. Therefore, th water from all sources is appropriate for consumption; we did not distinguish an acidic\r\nater from all sources is appropriate for consumption; we did not distinguish an acid tendency of the water sample, nor an alkaline tendency.\r\nendency of",
+          "grade": 2,
+          "status": "provisional_automated"
+        },
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0076",
+          "position": 76,
+          "page_no": 18,
+          "page_numbers": [
+            18
+          ],
+          "section_heading": "6. Testing of the Setup",
+          "element_ids": [
+            "elem_0366",
+            "elem_0367",
+            "elem_0368",
+            "elem_0369",
+            "elem_0370",
+            "elem_0371",
+            "elem_0372",
+            "elem_0373",
+            "elem_0374",
+            "elem_0375",
+            "elem_0376",
+            "elem_0377",
+            "elem_0378",
+            "elem_0379",
+            "elem_0381",
+            "elem_0382"
+          ],
+          "start_char": 0,
+          "end_char": 375,
+          "passage": "The pH variations from Figure 10 demonstrate that each of the five sources have pH\n\nvalues situated between 6.5 and 8.5, considered to be the optimal interval. Therefore, the\n\nwater from all sources is appropriate for consumption; we did not distinguish an acidic\n\ntendency of the water sample, nor an alkaline tendency.\n\nFigure 10. pH variation for the tested water sources.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q12",
+      "question": "In the discussion of Figure 11, which source exceeds 500 ppm TDS, and which source has the lowest reported TDS values?",
+      "category": "table_figure",
+      "document_id": "d3c56a63-b1bb-400b-954f-2fbb83bebc53",
+      "revision_id": "03ce980f-950e-428d-8d83-7f5cbebba2d1",
+      "source_filename": "sensors-23-03919.pdf",
+      "index_key": "e2fc8fff83048eb6c376262a11197d85b0caed8f6ec84d105456683bdcef1c02",
+      "chunk_manifest_hash": "47b0978fe0e8742dd9724cdb1359fb2b55a693f9d328b2d7e8ff5c6d0b132040",
+      "vector_checksum": "23c69a574d137e76429acb490dc99e3b54a0207be6e394eb6dc570cd6cba03c8",
+      "snapshot_sha256": "4bb182f6eeeffbcd2fa71234108834ca4f6e68b8e080b72c17a5e7f91046e645",
+      "relevant_chunk_ids": [
+        "sensors-23-03919.pdf_chunk_0075",
+        "sensors-23-03919.pdf_chunk_0076"
+      ],
+      "relevance_labels": {
+        "sensors-23-03919.pdf_chunk_0075": 2,
+        "sensors-23-03919.pdf_chunk_0076": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "df0665729681b917e53a59330b8f7149994feede75b97625024ea3c86b07cca9",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0075"
+          ],
+          "grade": 2
+        },
+        {
+          "group_id": "8abcaa349e6989e81336e1b606011a7c2f8cd2cf48ccb22ea01355c25f038a6e",
+          "chunk_ids": [
+            "sensors-23-03919.pdf_chunk_0076"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0075",
+          "position": 75,
+          "page_no": 17,
+          "page_numbers": [
+            17,
+            18
+          ],
+          "section_heading": "6. Testing of the Setup",
+          "element_ids": [
+            "elem_0354",
+            "elem_0355",
+            "elem_0356",
+            "elem_0357",
+            "elem_0358",
+            "elem_0359",
+            "elem_0360",
+            "elem_0361",
+            "elem_0362",
+            "elem_0363",
+            "elem_0364",
+            "elem_0365"
+          ],
+          "start_char": 0,
+          "end_char": 1860,
+          "passage": "For the total dissolved solids, the tests' results demonstrate that one of the water \r\nFor the total dissolved solids, the tests' results demonstrate that one of the water sources outperforms not only the ideal values but also the maximum accepted value of \r\nsources outperforms not only the ideal values but also the maximum accepted value of 500 ppm, and this water source is source five—the Tabor water pump. Therefore, this \r\n500 ppm, and this water source is source five—the Tabor water pump. Therefore, this water water is not recommended for consumption because it can lead to intestine illnesses. \r\nis not recommended for consumption because it can lead to intestine illnesses. or the total dissolved solids, the tests' results demonstrate that one of the wate\r\nFor the total dissolved solids, the tests' results demonstrate that one of the water ources outperforms not only the ideal values but also the maximum accepted value \r\nsources outperforms not only the ideal values but also the maximum accepted value of 00 ppm, and this water source is source five—the Tabor water pump. Therefore, th\r\n500 ppm, and this water source is source five—the Tabor water pump. Therefore, this water ater is not recommended for consumption because it can lead to intestine il\r\nis not recommended for consumption because it can lead to intestine illnesses.\n\nRegarding TDS (Figure 11), the best drinkable water is the one marked in purple,\n\nsource four—the Colonie neighborhood, which has the lowest values—between 258 and\n\n301.\n\nFigure 11. TDS variation for the tested water sources.\n\nSensors 2023\n\n,\n\n23, x FOR PEER REVIEW\n\n19 of 23\n\nwater stocks every 3 days on average. Therefore, we wanted to observe whether the drink-\n\nable water from these sources changes its characteristics when stored. The collected data\n\nfrom the five sources are presented in Tables 2–4.",
+          "grade": 2,
+          "status": "provisional_automated"
+        },
+        {
+          "chunk_id": "sensors-23-03919.pdf_chunk_0076",
+          "position": 76,
+          "page_no": 18,
+          "page_numbers": [
+            18
+          ],
+          "section_heading": "6. Testing of the Setup",
+          "element_ids": [
+            "elem_0366",
+            "elem_0367",
+            "elem_0368",
+            "elem_0369",
+            "elem_0370",
+            "elem_0371",
+            "elem_0372",
+            "elem_0373",
+            "elem_0374",
+            "elem_0375",
+            "elem_0376",
+            "elem_0377",
+            "elem_0378",
+            "elem_0379",
+            "elem_0381",
+            "elem_0382"
+          ],
+          "start_char": 377,
+          "end_char": 1497,
+          "passage": "For the total dissolved solids, the tests' results demonstrate that one of the water\n\nsources outperforms not only the ideal values but also the maximum accepted value of\n\n, 3919 \r\n500 ppm, and this water source is source five—the Tabor water pump. Therefore, this\n\nSensors 2023\n\n,\n\nwater is not recommended for consumption because it can lead to intestine illnesses.\n\nRegarding TDS (Figure 11), the best drinkable water is the one marked in purple,\n\n301.\n\nRegarding TDS (Figure 11), the best drinkable water is the one marked in purple, source\r\nonie neighborhood, which has the lowest values—between 258 and four—the Colonie neighborhood, which has the lowest values—between 258 and 301. Regarding TDS (Figure 11), the best drinkable water is the one marked in p\r\nsource four—the Colonie neighborhood, which has the lowest values—between 258 and\n\n20 of 23\n\nFigure 11. TDS variation for the tested water sources. \r\nFigure 11. TDS variation for the tested water sources.\r\nAnother conclusion that can be drawn is t . \r\nre 11. TDS variation for the tested water sources.\r\nAnother conclusion that can be drawn is that none o",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q13",
+      "question": "Which ongoing challenges does the conclusion identify concerning adversarial attacks, data quality, and model training?",
+      "category": "exact_terminology",
+      "document_id": "7ba4d8e8-24a8-47cd-be43-550961077dc8",
+      "revision_id": "8e30095c-6e17-4a06-81fd-a15af2a2ec3b",
+      "source_filename": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf",
+      "index_key": "992b799c35bdc5791e17e30b45f82e518c6f80cef7c0ff46b090657dc959c9ce",
+      "chunk_manifest_hash": "7f0c0695f2e83f4cdb6efecdc6a1b96ce14f6a152a64a18fd5f7ca2bbe17ca68",
+      "vector_checksum": "f68d42ce12b21fefb96921064ec38967cb4c21b3a4a840dcd8d7f0bf22db1310",
+      "snapshot_sha256": "b2c918ef290d16305321fb2de1f5c7721ea1538f97a9ebb7cc6dd046a77c0e24",
+      "relevant_chunk_ids": [
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0019"
+      ],
+      "relevance_labels": {
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0019": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "9f6cb0195fe9a43c70ced3baa1398a6906ac45279d0d6a3e0e4aaa7c58101eef",
+          "chunk_ids": [
+            "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0019"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0019",
+          "position": 19,
+          "page_no": 6,
+          "page_numbers": [
+            6
+          ],
+          "section_heading": "V. CONCLUSION",
+          "element_ids": [
+            "elem_0054"
+          ],
+          "start_char": 988,
+          "end_char": 1291,
+          "passage": "The adversarial attacks on machine learning models, challenges with data quality, and the demand for constant model training are some of the important factors that require ongoing research and development. Despite these advantages, there are still substantial factors that require ongoing consideration.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q14",
+      "question": "What does FPR mean in the intrusion-detection results, and how does it change with ML?",
+      "category": "acronym",
+      "document_id": "7ba4d8e8-24a8-47cd-be43-550961077dc8",
+      "revision_id": "8e30095c-6e17-4a06-81fd-a15af2a2ec3b",
+      "source_filename": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf",
+      "index_key": "992b799c35bdc5791e17e30b45f82e518c6f80cef7c0ff46b090657dc959c9ce",
+      "chunk_manifest_hash": "7f0c0695f2e83f4cdb6efecdc6a1b96ce14f6a152a64a18fd5f7ca2bbe17ca68",
+      "vector_checksum": "f68d42ce12b21fefb96921064ec38967cb4c21b3a4a840dcd8d7f0bf22db1310",
+      "snapshot_sha256": "b2c918ef290d16305321fb2de1f5c7721ea1538f97a9ebb7cc6dd046a77c0e24",
+      "relevant_chunk_ids": [
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0011"
+      ],
+      "relevance_labels": {
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0011": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "6f8ffdbe14722f168d67dcc33a9d3c267bfaddfd8efca99dcbccfe602fc9dfcc",
+          "chunk_ids": [
+            "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0011"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0011",
+          "position": 11,
+          "page_no": 3,
+          "page_numbers": [
+            3,
+            4
+          ],
+          "section_heading": "IV. RESULT AND DISCUSSION",
+          "element_ids": [
+            "elem_0028",
+            "elem_0029",
+            "elem_0030",
+            "elem_0031"
+          ],
+          "start_char": 336,
+          "end_char": 432,
+          "passage": "| False positive rate (FPR)     |            20 |          5 |              75 |\n| No.of detecte",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q15",
+      "question": "How does the cybersecurity pipeline move from data collection to continuous learning?",
+      "category": "conceptual",
+      "document_id": "7ba4d8e8-24a8-47cd-be43-550961077dc8",
+      "revision_id": "8e30095c-6e17-4a06-81fd-a15af2a2ec3b",
+      "source_filename": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf",
+      "index_key": "992b799c35bdc5791e17e30b45f82e518c6f80cef7c0ff46b090657dc959c9ce",
+      "chunk_manifest_hash": "7f0c0695f2e83f4cdb6efecdc6a1b96ce14f6a152a64a18fd5f7ca2bbe17ca68",
+      "vector_checksum": "f68d42ce12b21fefb96921064ec38967cb4c21b3a4a840dcd8d7f0bf22db1310",
+      "snapshot_sha256": "b2c918ef290d16305321fb2de1f5c7721ea1538f97a9ebb7cc6dd046a77c0e24",
+      "relevant_chunk_ids": [
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0009",
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0010"
+      ],
+      "relevance_labels": {
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0010": 2,
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0009": 1
+      },
+      "relevance_groups": [
+        {
+          "group_id": "73a681538c8658cf4bef0da7c8eb7f7a9dce03e7e7156f88587af4d0d0015ad1",
+          "chunk_ids": [
+            "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0009"
+          ],
+          "grade": 1
+        },
+        {
+          "group_id": "5d2c2960e83b8adec39891f36b87f0794f6c96c4c900104a3d5e34c339720e59",
+          "chunk_ids": [
+            "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0010"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0010",
+          "position": 10,
+          "page_no": 3,
+          "page_numbers": [
+            3
+          ],
+          "section_heading": "III. SYSTEM IMPLEMENTATION",
+          "element_ids": [
+            "elem_0026"
+          ],
+          "start_char": 0,
+          "end_char": 1623,
+          "passage": "After data collection is complete, the next step is to clean and normalize the data by removing noise and inconsistencies through pre-processing. The data being evaluated will be accurate and trustworthy if this is done. Data normalization makes it easier for AI and ML models to process and assess by adjusting the data into a standard format. Here, we see Key Metrics, which can include worrisome trends like spikes in network traffic or login failures that happen more than once. After that, a machine learning model is fed the data using either supervised or unsupervised learning techniques, based on the dataset and the goal. While supervised learning trains a system to recognize specific patterns of threats using labeled data, unsupervised learning can identify outliers in the absence of such labels. The model is validated and accuracy checked after training to make sure it can detect threats with little to no false positives or negatives. The system is then put into Intrusion Prevention after validation, where it may identify and prevent threats automatically. Automated Response is the last stage, and it's when the system does something, like preventing an attack or notifying the security staff. The model then incorporates Data Protection mechanisms, which include encryption and access control, to further guarantee the security of sensitive data. The system is built for Continuous Learning, which means it adjusts its detection algorithms when new threats emerge. The system's ability to accurately and effectively defend against ever-changing cybersecurity threats is improved by this learning loop.",
+          "grade": 2,
+          "status": "provisional_automated"
+        },
+        {
+          "chunk_id": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0009",
+          "position": 9,
+          "page_no": 3,
+          "page_numbers": [
+            3
+          ],
+          "section_heading": "III. SYSTEM IMPLEMENTATION",
+          "element_ids": [
+            "elem_0023",
+            "elem_0024"
+          ],
+          "start_char": 194,
+          "end_char": 619,
+          "passage": "First, real-time monitoring is necessary for the discovery of cyber threats like malware, phishing attempts, or network breaches. In order to detect suspicious activity or possible dangers, the initial step is to gather data from user activity and network logs. Robust systems are necessary for the proper handling and interpretation of this data due to its vastness and diversity.\n\nFig.1. A methodical approach to cybersecur",
+          "grade": 1,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q16",
+      "question": "What information does the system collect first to spot suspicious behavior and possible attacks?",
+      "category": "paraphrased",
+      "document_id": "7ba4d8e8-24a8-47cd-be43-550961077dc8",
+      "revision_id": "8e30095c-6e17-4a06-81fd-a15af2a2ec3b",
+      "source_filename": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf",
+      "index_key": "992b799c35bdc5791e17e30b45f82e518c6f80cef7c0ff46b090657dc959c9ce",
+      "chunk_manifest_hash": "7f0c0695f2e83f4cdb6efecdc6a1b96ce14f6a152a64a18fd5f7ca2bbe17ca68",
+      "vector_checksum": "f68d42ce12b21fefb96921064ec38967cb4c21b3a4a840dcd8d7f0bf22db1310",
+      "snapshot_sha256": "b2c918ef290d16305321fb2de1f5c7721ea1538f97a9ebb7cc6dd046a77c0e24",
+      "relevant_chunk_ids": [
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0009"
+      ],
+      "relevance_labels": {
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0009": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "73a681538c8658cf4bef0da7c8eb7f7a9dce03e7e7156f88587af4d0d0015ad1",
+          "chunk_ids": [
+            "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0009"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0009",
+          "position": 9,
+          "page_no": 3,
+          "page_numbers": [
+            3
+          ],
+          "section_heading": "III. SYSTEM IMPLEMENTATION",
+          "element_ids": [
+            "elem_0023",
+            "elem_0024"
+          ],
+          "start_char": 194,
+          "end_char": 619,
+          "passage": "First, real-time monitoring is necessary for the discovery of cyber threats like malware, phishing attempts, or network breaches. In order to detect suspicious activity or possible dangers, the initial step is to gather data from user activity and network logs. Robust systems are necessary for the proper handling and interpretation of this data due to its vastness and diversity.\n\nFig.1. A methodical approach to cybersecur",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q17",
+      "question": "How do DBI, EE, and BSR compare with and without machine learning?",
+      "category": "multiple_terms",
+      "document_id": "7ba4d8e8-24a8-47cd-be43-550961077dc8",
+      "revision_id": "8e30095c-6e17-4a06-81fd-a15af2a2ec3b",
+      "source_filename": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf",
+      "index_key": "992b799c35bdc5791e17e30b45f82e518c6f80cef7c0ff46b090657dc959c9ce",
+      "chunk_manifest_hash": "7f0c0695f2e83f4cdb6efecdc6a1b96ce14f6a152a64a18fd5f7ca2bbe17ca68",
+      "vector_checksum": "f68d42ce12b21fefb96921064ec38967cb4c21b3a4a840dcd8d7f0bf22db1310",
+      "snapshot_sha256": "b2c918ef290d16305321fb2de1f5c7721ea1538f97a9ebb7cc6dd046a77c0e24",
+      "relevant_chunk_ids": [
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0012"
+      ],
+      "relevance_labels": {
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0012": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "3849746bcba2864b5c3aea1ed67c55a1dcffbd490ccf64be26a23be8a5e5f5e6",
+          "chunk_ids": [
+            "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0012"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0012",
+          "position": 12,
+          "page_no": 4,
+          "page_numbers": [
+            4
+          ],
+          "section_heading": "IV. RESULT AND DISCUSSION",
+          "element_ids": [
+            "elem_0033",
+            "elem_0034",
+            "elem_0035",
+            "elem_0036"
+          ],
+          "start_char": 257,
+          "end_char": 632,
+          "passage": "| Data breaches incidents (DBI)   |            30 |          5 |              83 |\n| Encryption efficiency (EE)      |            60 |         95 |              58 |\n| Backup success rate (BSR)       |            70 |         95 |              36 |\n| Data loss due to breaches (DLB) |           200 |         20 |              90 |\n\nTable II . Data production effectiveness\n\n",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q18",
+      "question": "According to Table IV, how do average annual cybersecurity cost and cost of downtime change with ML?",
+      "category": "table_figure",
+      "document_id": "7ba4d8e8-24a8-47cd-be43-550961077dc8",
+      "revision_id": "8e30095c-6e17-4a06-81fd-a15af2a2ec3b",
+      "source_filename": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf",
+      "index_key": "992b799c35bdc5791e17e30b45f82e518c6f80cef7c0ff46b090657dc959c9ce",
+      "chunk_manifest_hash": "7f0c0695f2e83f4cdb6efecdc6a1b96ce14f6a152a64a18fd5f7ca2bbe17ca68",
+      "vector_checksum": "f68d42ce12b21fefb96921064ec38967cb4c21b3a4a840dcd8d7f0bf22db1310",
+      "snapshot_sha256": "b2c918ef290d16305321fb2de1f5c7721ea1538f97a9ebb7cc6dd046a77c0e24",
+      "relevant_chunk_ids": [
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0015"
+      ],
+      "relevance_labels": {
+        "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0015": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "e69021b0e43a2ea4d76c2f39af2e4346a7278021717a3852caca03192e1aac8c",
+          "chunk_ids": [
+            "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0015"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf_chunk_0015",
+          "position": 15,
+          "page_no": 5,
+          "page_numbers": [
+            5
+          ],
+          "section_heading": "IV. RESULT AND DISCUSSION",
+          "element_ids": [
+            "elem_0044",
+            "elem_0045"
+          ],
+          "start_char": 263,
+          "end_char": 658,
+          "passage": "| Average annual  cybersecurity cost (AACC)     |        200000 |     120000 |              40 |\n| Coat of incident response (CIR)               |         50000 |      20000 |              60 |\n| Cost of downtime (CD)                         |         30000 |       5000 |              83 |\n| Total cost of data  breaches (TCDB)           |        300000 |      50000 |              83 |\n| Cost ",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q19",
+      "question": "Which quantum-resistant cryptographic approach is discussed as an alternative to RSA and ECC?",
+      "category": "exact_terminology",
+      "document_id": "e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09",
+      "revision_id": "90dea90b-e55e-49c8-b8cc-9cf3c5700c19",
+      "source_filename": "algoTRIC_ Symmetric and Asymmetric Encryption Algorithms for Cryp.pdf",
+      "index_key": "1541382f1b74a71a834a6393b4ec31564c75a6495c16b5fa985f84af8897b33c",
+      "chunk_manifest_hash": "7d424155e1eb7cf3c54f75543ee02fc9cc129dd6ac794f183c46b696100944be",
+      "vector_checksum": "060732419c76bf6617af4dee7752618c5e5c86afb46514fec3cc06495ed12b30",
+      "snapshot_sha256": "4281befd6ffacba63313ba57041245e7504ff58a0ee316fe7f49f71f7ff0e112",
+      "relevant_chunk_ids": [
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0041"
+      ],
+      "relevance_labels": {
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0041": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "d7e5f993d86f875ba9aca7d06b0a9e53975c241505809cdc614c89e13a8868c0",
+          "chunk_ids": [
+            "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0041"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0041",
+          "position": 41,
+          "page_no": 9,
+          "page_numbers": [
+            9
+          ],
+          "section_heading": "D. Artificial Intelligence and Quantum-Resistant Cryptography",
+          "element_ids": [
+            "elem_0083",
+            "elem_0084"
+          ],
+          "start_char": 0,
+          "end_char": 1180,
+          "passage": "The integration of AI with blockchain technologies demonstrates its potential to address contemporary cybersecurity challenges, but the emergence of quantum computing introduces a new frontier of threats. Quantum computers, with their unparalleled ability to solve complex mathematical problems, threaten to undermine traditional cryptographic methods such as RSA and elliptic curve cryptography (ECC). As this technological shift looms, AI is playing a pivotal role in developing quantum-resistant cryptographic methods to ensure the continued security of digital communications.\n\nOne of the most promising approaches to quantum-resistant cryptography involves lattice-based algorithms, which rely on the computational difficulty of solving lattice problems—a complexity that remains formidable even for quantum computers. AI methodologies enhance the development and evaluation of these post-quantum cryptographic algorithms by identifying potential weaknesses and optimizing their implementation in practical systems [30]. By leveraging AIdriven simulations and predictive modelling, researchers can refine lattice - based encryption techniques to ensure their resilience again",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q20",
+      "question": "What do SE and AE mean, and what speed and security trade-off does the abstract report?",
+      "category": "acronym",
+      "document_id": "e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09",
+      "revision_id": "90dea90b-e55e-49c8-b8cc-9cf3c5700c19",
+      "source_filename": "algoTRIC_ Symmetric and Asymmetric Encryption Algorithms for Cryp.pdf",
+      "index_key": "1541382f1b74a71a834a6393b4ec31564c75a6495c16b5fa985f84af8897b33c",
+      "chunk_manifest_hash": "7d424155e1eb7cf3c54f75543ee02fc9cc129dd6ac794f183c46b696100944be",
+      "vector_checksum": "060732419c76bf6617af4dee7752618c5e5c86afb46514fec3cc06495ed12b30",
+      "snapshot_sha256": "4281befd6ffacba63313ba57041245e7504ff58a0ee316fe7f49f71f7ff0e112",
+      "relevant_chunk_ids": [
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0003"
+      ],
+      "relevance_labels": {
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0003": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "448b0b8ff10450067adec809f5090d5f15b284ae977f982ce2e1be54f7daca54",
+          "chunk_ids": [
+            "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0003"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0003",
+          "position": 3,
+          "page_no": 2,
+          "page_numbers": [
+            2
+          ],
+          "section_heading": "algoTRIC: Symmetric and Asymmetric Encryption Algorithms for Cryptography – A Comparative Analysis in AI Era",
+          "element_ids": [
+            "elem_0017",
+            "elem_0018"
+          ],
+          "start_char": 161,
+          "end_char": 1621,
+          "passage": "This paper presents a comparative analysis of symmetric (SE) and asymmetric encryption (AE) algorithms, focusing on their role in securing sensitive information in AI - driven environments. Through an indepth study of various encryption algorithms such as AES, RSA, and others, this research evaluates the efficiency, complexity, and security of these algorithms within modern cybersecurity frameworks. Utilizing both qualitative and quantitative analysis, this research explores the historical evolution of encryption algorithms and their growing relevance in AI applications. The comparison of SE and AE algorithms focuses on key factors such as processing speed, scalability, and security resilience in the face of evolving threats. Special attention is given to how these algorithms are integrated into AI systems and how they manage the challenges posed by large-scale data processing in multi-agent environments. Our results highlight that while SE algorithms demonstrate high-speed performance and lower computational demands, AE algorithms provide superior security, particularly in scenarios requiring enhanced encryption for AI-based networks. The paper concludes by addressing the security concerns that encryption algorithms must tackle in the age of AI and outlines future research directions aimed at enhancing encryption techniques for cybersecurity.\n\nKeywords—Algorithms; analysis; artificial intelligence; asymmetric encryption; cryptography; ",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q21",
+      "question": "Why is homomorphic encryption useful for privacy-preserving analysis of sensitive datasets?",
+      "category": "conceptual",
+      "document_id": "e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09",
+      "revision_id": "90dea90b-e55e-49c8-b8cc-9cf3c5700c19",
+      "source_filename": "algoTRIC_ Symmetric and Asymmetric Encryption Algorithms for Cryp.pdf",
+      "index_key": "1541382f1b74a71a834a6393b4ec31564c75a6495c16b5fa985f84af8897b33c",
+      "chunk_manifest_hash": "7d424155e1eb7cf3c54f75543ee02fc9cc129dd6ac794f183c46b696100944be",
+      "vector_checksum": "060732419c76bf6617af4dee7752618c5e5c86afb46514fec3cc06495ed12b30",
+      "snapshot_sha256": "4281befd6ffacba63313ba57041245e7504ff58a0ee316fe7f49f71f7ff0e112",
+      "relevant_chunk_ids": [
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0037"
+      ],
+      "relevance_labels": {
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0037": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "02fa1eedd8100f53617e5bbefb0614d5c8678f5ddb8afd07433e322492926a00",
+          "chunk_ids": [
+            "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0037"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0037",
+          "position": 37,
+          "page_no": 8,
+          "page_numbers": [
+            8
+          ],
+          "section_heading": "B. Homomorphic Encryption and Privacy-Enhancing Artificial Intelligence Methodologies",
+          "element_ids": [
+            "elem_0073",
+            "elem_0074"
+          ],
+          "start_char": 493,
+          "end_char": 1213,
+          "passage": "Homomorphic encryption enables calculations upon encrypted data without necessitating decryption, so safeguarding sensitive information during processing. This is especially beneficial in AI applications requiring the analysis of large data sets, such as in finance, healthcare as well as cloud computing. Also, AI is significantly enhancing the efficiency and scalability of homomorphic encryption techniques. Utilizing AI methodologies might enhance the efficacy of homomorphic encryption by reducing the noise typically accumulated during calculations, hence making these techniques more appropriate for practical use [35].\n\nThis advancement is particularly significant for privacypreserving AI applications, in which",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q22",
+      "question": "How can AI make encryption keys respond to changing threats instead of remaining fixed?",
+      "category": "paraphrased",
+      "document_id": "e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09",
+      "revision_id": "90dea90b-e55e-49c8-b8cc-9cf3c5700c19",
+      "source_filename": "algoTRIC_ Symmetric and Asymmetric Encryption Algorithms for Cryp.pdf",
+      "index_key": "1541382f1b74a71a834a6393b4ec31564c75a6495c16b5fa985f84af8897b33c",
+      "chunk_manifest_hash": "7d424155e1eb7cf3c54f75543ee02fc9cc129dd6ac794f183c46b696100944be",
+      "vector_checksum": "060732419c76bf6617af4dee7752618c5e5c86afb46514fec3cc06495ed12b30",
+      "snapshot_sha256": "4281befd6ffacba63313ba57041245e7504ff58a0ee316fe7f49f71f7ff0e112",
+      "relevant_chunk_ids": [
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0035"
+      ],
+      "relevance_labels": {
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0035": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "6de7769d7764d594f9fa16c1451c4336ae14de631d5ec549da3f7248e66f1481",
+          "chunk_ids": [
+            "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0035"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0035",
+          "position": 35,
+          "page_no": 8,
+          "page_numbers": [
+            8
+          ],
+          "section_heading": "A. Artificial Intelligence-Enhanced Encryption for Improved Cybersecurity",
+          "element_ids": [
+            "elem_0066",
+            "elem_0067",
+            "elem_0068",
+            "elem_0069"
+          ],
+          "start_char": 930,
+          "end_char": 1864,
+          "passage": "In symmetric encryption, AI-driven optimization strategies dynamically create, and update AES encryption keys based on real - time threat assessments. Machine learning (ML) algorithms now anticipate vulnerabilities and pre-empt brute-force attacks by identifying anomalous patterns across encrypted data. This dynamic methodology transforms AES into a more adaptable and resilient system, capable of addressing diverse threats without compromising operational speed [32].\n\nFor asymmetric encryption, RSA benefits from AI's ability to refine the key generation process. Genetic algorithms, a subset of AI methodologies, enhance the selection of prime numbers, ensuring that encryption keys are robust and less vulnerable to attacks [23]. These advancements reduce computational demands for both encryption and decryption processes while maintaining high levels of security, particularly in environments requiring secure communications.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q23",
+      "question": "Which roles are assigned to SHA and MD algorithms in financial transactions using blockchain and distributed ledgers?",
+      "category": "multiple_terms",
+      "document_id": "e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09",
+      "revision_id": "90dea90b-e55e-49c8-b8cc-9cf3c5700c19",
+      "source_filename": "algoTRIC_ Symmetric and Asymmetric Encryption Algorithms for Cryp.pdf",
+      "index_key": "1541382f1b74a71a834a6393b4ec31564c75a6495c16b5fa985f84af8897b33c",
+      "chunk_manifest_hash": "7d424155e1eb7cf3c54f75543ee02fc9cc129dd6ac794f183c46b696100944be",
+      "vector_checksum": "060732419c76bf6617af4dee7752618c5e5c86afb46514fec3cc06495ed12b30",
+      "snapshot_sha256": "4281befd6ffacba63313ba57041245e7504ff58a0ee316fe7f49f71f7ff0e112",
+      "relevant_chunk_ids": [
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0011"
+      ],
+      "relevance_labels": {
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0011": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "a52622ddd59e9156d40f3fbf203b1262e369cac648489528780c4e350e9924d9",
+          "chunk_ids": [
+            "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0011"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0011",
+          "position": 11,
+          "page_no": 3,
+          "page_numbers": [
+            3,
+            4
+          ],
+          "section_heading": "III. ENCRYPTION ALGORITHMS FOR CYBERSECURITY",
+          "element_ids": [
+            "elem_0032",
+            "elem_0033",
+            "elem_0034"
+          ],
+          "start_char": 635,
+          "end_char": 1075,
+          "passage": "Financial transactions (may consist of hash, public key, private key, and digital signature) today require high level security using Secure Hashing Algorithms\n\n(SHA) and Message Digest (MD) algorithms used by distributed ledgers and blockchain technology (Table I) .\n\nCompressed sampling on encrypted images with a combined random Gaussian measurement matrix can also be used for AI based image encryption [12] . To resist several kinds of ",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q24",
+      "question": "According to Table I, how are LSTM networks and Isolation Forests used in Innovative Data for WSANs?",
+      "category": "table_figure",
+      "document_id": "e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09",
+      "revision_id": "90dea90b-e55e-49c8-b8cc-9cf3c5700c19",
+      "source_filename": "algoTRIC_ Symmetric and Asymmetric Encryption Algorithms for Cryp.pdf",
+      "index_key": "1541382f1b74a71a834a6393b4ec31564c75a6495c16b5fa985f84af8897b33c",
+      "chunk_manifest_hash": "7d424155e1eb7cf3c54f75543ee02fc9cc129dd6ac794f183c46b696100944be",
+      "vector_checksum": "060732419c76bf6617af4dee7752618c5e5c86afb46514fec3cc06495ed12b30",
+      "snapshot_sha256": "4281befd6ffacba63313ba57041245e7504ff58a0ee316fe7f49f71f7ff0e112",
+      "relevant_chunk_ids": [
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0017"
+      ],
+      "relevance_labels": {
+        "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0017": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "e963f058b6f45974d575203b809781f6d7c8a15c9eb47cfe4867c0b001a79e38",
+          "chunk_ids": [
+            "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0017"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "algoTRIC__Symmetric_and_Asymmetric_Encryption_Algorithms_for_Cryp.pdf_chunk_0017",
+          "position": 17,
+          "page_no": 5,
+          "page_numbers": [
+            5
+          ],
+          "section_heading": "III. ENCRYPTION ALGORITHMS FOR CYBERSECURITY",
+          "element_ids": [
+            "elem_0040"
+          ],
+          "start_char": 1515,
+          "end_char": 1817,
+          "passage": "| [13)   | Innovative Data for  WSANs | Adapts encryption parameters  dynamically using AI for real-time  threat response | Leverages LSTM networks to  optimize encryption based on  sequential data analysis       | Employs Isolation Forests to  enhance anomaly detection and  network resilience       |",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q25",
+      "question": "Why do natural-language rules make Natural Language Processing difficult, and how do NLP algorithms address this?",
+      "category": "exact_terminology",
+      "document_id": "ae1144a2-b6cb-4993-b444-2998ae0cc33a",
+      "revision_id": "b436e99c-6b85-44d4-8d59-ba766a60f804",
+      "source_filename": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf",
+      "index_key": "cbf657782ee27b9cfd806ca707e8e257046de9e952b4f8ef3ef83273f301662c",
+      "chunk_manifest_hash": "f2399d3425148527e4fb6c2127a21755f456906c081e8157d3f816ef1d029e3a",
+      "vector_checksum": "78ca455cefde7a3cc1f51ee06141fde9ab12060895536fae8012abfa1f4333b8",
+      "snapshot_sha256": "ff9969fe0dc9af5ee7630aa8b70cf52b2f37f5e4beb7be1f21818c6b73a6681a",
+      "relevant_chunk_ids": [
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0013"
+      ],
+      "relevance_labels": {
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0013": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "ab97ee1c734e38763e524c3315a7b90835b1946205b1928fd79cf1220921433e",
+          "chunk_ids": [
+            "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0013"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0013",
+          "position": 13,
+          "page_no": 7,
+          "page_numbers": [
+            7
+          ],
+          "section_heading": "2. Natural Language Processing(NLP)",
+          "element_ids": [
+            "elem_0062"
+          ],
+          "start_char": 739,
+          "end_char": 1176,
+          "passage": "However, the nature of human languages makes the Natural Language Processing difficult because of the rules which are involved in the passing of information using natural language, and they are not easy for the computers to understand. So NLP uses algorithms to recognize and abstract the rules of the natural languages where the unstructured data from the human languages can be converted to a format that is understood by the computer.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q26",
+      "question": "What is a KBS, and what separates its knowledge representation from its inference engine?",
+      "category": "acronym",
+      "document_id": "ae1144a2-b6cb-4993-b444-2998ae0cc33a",
+      "revision_id": "b436e99c-6b85-44d4-8d59-ba766a60f804",
+      "source_filename": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf",
+      "index_key": "cbf657782ee27b9cfd806ca707e8e257046de9e952b4f8ef3ef83273f301662c",
+      "chunk_manifest_hash": "f2399d3425148527e4fb6c2127a21755f456906c081e8157d3f816ef1d029e3a",
+      "vector_checksum": "78ca455cefde7a3cc1f51ee06141fde9ab12060895536fae8012abfa1f4333b8",
+      "snapshot_sha256": "ff9969fe0dc9af5ee7630aa8b70cf52b2f37f5e4beb7be1f21818c6b73a6681a",
+      "relevant_chunk_ids": [
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0016"
+      ],
+      "relevance_labels": {
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0016": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "995d680be70de32c87132b5160cf3e97db942328e9e8dcedd55572ab54e914bd",
+          "chunk_ids": [
+            "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0016"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0016",
+          "position": 16,
+          "page_no": 8,
+          "page_numbers": [
+            8
+          ],
+          "section_heading": "4. Knowledge-Based Systems(KBS):",
+          "element_ids": [
+            "elem_0068"
+          ],
+          "start_char": 0,
+          "end_char": 388,
+          "passage": "A KBS can be defined as a computer system capable of giving advice in a particular domain, utilizing knowledge provided by a human expert. A distinguishing feature of KBS lies in the separation behind the knowledge, which can be represented in a number of ways such as rules, frames, or cases, and the inference engine or algorithm which uses the knowledge base to arrive at a conclusion.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q27",
+      "question": "What is the difference between sensitivity and resolution in machine vision?",
+      "category": "conceptual",
+      "document_id": "ae1144a2-b6cb-4993-b444-2998ae0cc33a",
+      "revision_id": "b436e99c-6b85-44d4-8d59-ba766a60f804",
+      "source_filename": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf",
+      "index_key": "cbf657782ee27b9cfd806ca707e8e257046de9e952b4f8ef3ef83273f301662c",
+      "chunk_manifest_hash": "f2399d3425148527e4fb6c2127a21755f456906c081e8157d3f816ef1d029e3a",
+      "vector_checksum": "78ca455cefde7a3cc1f51ee06141fde9ab12060895536fae8012abfa1f4333b8",
+      "snapshot_sha256": "ff9969fe0dc9af5ee7630aa8b70cf52b2f37f5e4beb7be1f21818c6b73a6681a",
+      "relevant_chunk_ids": [
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0015"
+      ],
+      "relevance_labels": {
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0015": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "4f8efe13d440a50a71fc283506ed9774a3e7c48bcc4fbc1e814e7a83fddca709",
+          "chunk_ids": [
+            "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0015"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0015",
+          "position": 15,
+          "page_no": 7,
+          "page_numbers": [
+            7
+          ],
+          "section_heading": "3. Machine Vision",
+          "element_ids": [
+            "elem_0066"
+          ],
+          "start_char": 308,
+          "end_char": 593,
+          "passage": "In machine vision, two vital aspects are sensitivity, which is the ability of the machine to perceive impulses that are weak and resolution, the range to which the machine can distinguish the objects. The usage of machine vision can be found in signature identification, pattern recogn",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q28",
+      "question": "How could automated diagnosis help doctors notice a patient is getting worse before hospitalization?",
+      "category": "paraphrased",
+      "document_id": "ae1144a2-b6cb-4993-b444-2998ae0cc33a",
+      "revision_id": "b436e99c-6b85-44d4-8d59-ba766a60f804",
+      "source_filename": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf",
+      "index_key": "cbf657782ee27b9cfd806ca707e8e257046de9e952b4f8ef3ef83273f301662c",
+      "chunk_manifest_hash": "f2399d3425148527e4fb6c2127a21755f456906c081e8157d3f816ef1d029e3a",
+      "vector_checksum": "78ca455cefde7a3cc1f51ee06141fde9ab12060895536fae8012abfa1f4333b8",
+      "snapshot_sha256": "ff9969fe0dc9af5ee7630aa8b70cf52b2f37f5e4beb7be1f21818c6b73a6681a",
+      "relevant_chunk_ids": [
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0019"
+      ],
+      "relevance_labels": {
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0019": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "670cce95c12a9c27b6f50f7faf20d5b9d3e41dd2cedda4c61c02f3dec0fb889a",
+          "chunk_ids": [
+            "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0019"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0019",
+          "position": 19,
+          "page_no": 8,
+          "page_numbers": [
+            8
+          ],
+          "section_heading": "2. AI in Healthcare",
+          "element_ids": [
+            "elem_0075"
+          ],
+          "start_char": 149,
+          "end_char": 385,
+          "passage": "Healthcare Industries are applying AI to make a better and faster diagnosis than humans. AI can help doctors with diagnoses and can inform when patients are worsening so that medical help can reach to the patient before hospitalization.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q29",
+      "question": "What are AEG bot and AI2 Platform examples of, and what security problems are they used to identify?",
+      "category": "multiple_terms",
+      "document_id": "ae1144a2-b6cb-4993-b444-2998ae0cc33a",
+      "revision_id": "b436e99c-6b85-44d4-8d59-ba766a60f804",
+      "source_filename": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf",
+      "index_key": "cbf657782ee27b9cfd806ca707e8e257046de9e952b4f8ef3ef83273f301662c",
+      "chunk_manifest_hash": "f2399d3425148527e4fb6c2127a21755f456906c081e8157d3f816ef1d029e3a",
+      "vector_checksum": "78ca455cefde7a3cc1f51ee06141fde9ab12060895536fae8012abfa1f4333b8",
+      "snapshot_sha256": "ff9969fe0dc9af5ee7630aa8b70cf52b2f37f5e4beb7be1f21818c6b73a6681a",
+      "relevant_chunk_ids": [
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0022"
+      ],
+      "relevance_labels": {
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0022": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "7cc6b9d023e8049394fda8e6749d1a16ce5f96ba999ee34c06f674eaa0f2df0e",
+          "chunk_ids": [
+            "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0022"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0022",
+          "position": 22,
+          "page_no": 8,
+          "page_numbers": [
+            8
+          ],
+          "section_heading": "5. AI in Data Security",
+          "element_ids": [
+            "elem_0081"
+          ],
+          "start_char": 0,
+          "end_char": 284,
+          "passage": "The security of data is crucial for every company and cyber-attacks are growing very rapidly in the digital world. AI can be used to make your data more safe and secure. Some examples such as AEG bot, AI2 Platform, are used to determine software bug and cyber-attacks in a better way.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q30",
+      "question": "How is VCA used in call centres, and when are inquiries redirected to a human?",
+      "category": "acronym",
+      "document_id": "ae1144a2-b6cb-4993-b444-2998ae0cc33a",
+      "revision_id": "b436e99c-6b85-44d4-8d59-ba766a60f804",
+      "source_filename": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf",
+      "index_key": "cbf657782ee27b9cfd806ca707e8e257046de9e952b4f8ef3ef83273f301662c",
+      "chunk_manifest_hash": "f2399d3425148527e4fb6c2127a21755f456906c081e8157d3f816ef1d029e3a",
+      "vector_checksum": "78ca455cefde7a3cc1f51ee06141fde9ab12060895536fae8012abfa1f4333b8",
+      "snapshot_sha256": "ff9969fe0dc9af5ee7630aa8b70cf52b2f37f5e4beb7be1f21818c6b73a6681a",
+      "relevant_chunk_ids": [
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0031"
+      ],
+      "relevance_labels": {
+        "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0031": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "d2d9147d0cd24daf53c34c05e9fef200c354b7dcb8e4507454a18966da7c392d",
+          "chunk_ids": [
+            "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0031"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf_chunk_0031",
+          "position": 31,
+          "page_no": 9,
+          "page_numbers": [
+            9
+          ],
+          "section_heading": "2. Virtual customer assistance (VCA).",
+          "element_ids": [
+            "elem_0101"
+          ],
+          "start_char": 0,
+          "end_char": 266,
+          "passage": "Call centres use VCA to predict and respond to customer inquiries outside of human interaction. Voice recognition, coupled with simulated human dialog, is the first point of interaction in a customer service inquiry. Higher-level inquiries are redirected to a human.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q31",
+      "question": "Why is a temperature sensor needed to correct the voltage measured by a pH sensor?",
+      "category": "exact_terminology",
+      "document_id": "1522b9af-73e1-4e80-b1bb-b54d3a861af5",
+      "revision_id": "fddcb5c3-e24f-48c3-9f70-dcf797115dc8",
+      "source_filename": "IRJET-V6I1338.pdf",
+      "index_key": "e9168859af36b50b1904705d32335bf5121fa5270c3022062dfa622608395e15",
+      "chunk_manifest_hash": "96dc721100781efbdf07cda6ba6c7fc4fd4b6779c6385e978e737a288fcdd8cd",
+      "vector_checksum": "0861b820883d95cd16ea2322f36395c2adef76196bf7928c9c9a7edb347788be",
+      "snapshot_sha256": "67190b5ce01aba6eca0d7dafcc8e9c43c9c97433a80835a19120e47879a79a4f",
+      "relevant_chunk_ids": [
+        "IRJET-V6I1338.pdf_chunk_0006"
+      ],
+      "relevance_labels": {
+        "IRJET-V6I1338.pdf_chunk_0006": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "eb821d40c724f9f66fd670ef5c12b90f4a5e7ed655be171a0c21db5679f366f2",
+          "chunk_ids": [
+            "IRJET-V6I1338.pdf_chunk_0006"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "IRJET-V6I1338.pdf_chunk_0006",
+          "position": 6,
+          "page_no": 3,
+          "page_numbers": [
+            3
+          ],
+          "section_heading": "3.3PH SENSOR",
+          "element_ids": [
+            "elem_0037"
+          ],
+          "start_char": 1076,
+          "end_char": 1223,
+          "passage": "The temperature sensor is necessary to correct any variations in the voltage, as the electrodes differential voltage changes with the temperature .",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q32",
+      "question": "What does TSS stand for, and how does increasing TSS affect turbidity?",
+      "category": "acronym",
+      "document_id": "1522b9af-73e1-4e80-b1bb-b54d3a861af5",
+      "revision_id": "fddcb5c3-e24f-48c3-9f70-dcf797115dc8",
+      "source_filename": "IRJET-V6I1338.pdf",
+      "index_key": "e9168859af36b50b1904705d32335bf5121fa5270c3022062dfa622608395e15",
+      "chunk_manifest_hash": "96dc721100781efbdf07cda6ba6c7fc4fd4b6779c6385e978e737a288fcdd8cd",
+      "vector_checksum": "0861b820883d95cd16ea2322f36395c2adef76196bf7928c9c9a7edb347788be",
+      "snapshot_sha256": "67190b5ce01aba6eca0d7dafcc8e9c43c9c97433a80835a19120e47879a79a4f",
+      "relevant_chunk_ids": [
+        "IRJET-V6I1338.pdf_chunk_0004"
+      ],
+      "relevance_labels": {
+        "IRJET-V6I1338.pdf_chunk_0004": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "e9df445a67523ba7170945ffeb8d789daf28e9e322a4e599b3af1a34da8c945e",
+          "chunk_ids": [
+            "IRJET-V6I1338.pdf_chunk_0004"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "IRJET-V6I1338.pdf_chunk_0004",
+          "position": 4,
+          "page_no": 2,
+          "page_numbers": [
+            2
+          ],
+          "section_heading": "3.1 TURBIDITY SENSOR",
+          "element_ids": [
+            "elem_0027",
+            "elem_0029"
+          ],
+          "start_char": 350,
+          "end_char": 880,
+          "passage": "the amount of total suspended solids (TSS) in water increases simultaneously the water' turbidity level (and cloudiness or haziness) also increases. To monitor the turbidity level of water, turbidity sensor is preferred. The gravity turbidity sensor is preferred to identify the water standard by measuring the states of turbidity. The sensor uses light to detect suspended particles in water by calibrating the light transmittance and scattering rate and it changes with the quality of total suspended solids (TSS) in water. when",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q33",
+      "question": "What relationship does the paper describe between dissolved-ion concentration and electrical conductivity?",
+      "category": "conceptual",
+      "document_id": "1522b9af-73e1-4e80-b1bb-b54d3a861af5",
+      "revision_id": "fddcb5c3-e24f-48c3-9f70-dcf797115dc8",
+      "source_filename": "IRJET-V6I1338.pdf",
+      "index_key": "e9168859af36b50b1904705d32335bf5121fa5270c3022062dfa622608395e15",
+      "chunk_manifest_hash": "96dc721100781efbdf07cda6ba6c7fc4fd4b6779c6385e978e737a288fcdd8cd",
+      "vector_checksum": "0861b820883d95cd16ea2322f36395c2adef76196bf7928c9c9a7edb347788be",
+      "snapshot_sha256": "67190b5ce01aba6eca0d7dafcc8e9c43c9c97433a80835a19120e47879a79a4f",
+      "relevant_chunk_ids": [
+        "IRJET-V6I1338.pdf_chunk_0005"
+      ],
+      "relevance_labels": {
+        "IRJET-V6I1338.pdf_chunk_0005": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "91acf847fb259fbd6e75606380d86b2b0bf0bdd23cb14785aa14a86085a898df",
+          "chunk_ids": [
+            "IRJET-V6I1338.pdf_chunk_0005"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "IRJET-V6I1338.pdf_chunk_0005",
+          "position": 5,
+          "page_no": 2,
+          "page_numbers": [
+            2
+          ],
+          "section_heading": "3.2 CONDUCTIVITY SENSOR",
+          "element_ids": [
+            "elem_0031",
+            "elem_0033"
+          ],
+          "start_char": 657,
+          "end_char": 1066,
+          "passage": "The electrical conductivity is measured by the concentration of dissolved ions which are proportional to the current flow. The dissolved salts concentration is directly proportional to electrical conductivity. The amount of minerals and salts that reside within the water is resulted by the total dissolved solid (TDS). By multiplying the conductivity by a factor of 0.67 B the TDS of water can be determined.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q34",
+      "question": "What approach is proposed to avoid slow laboratory-based water-quality testing?",
+      "category": "paraphrased",
+      "document_id": "1522b9af-73e1-4e80-b1bb-b54d3a861af5",
+      "revision_id": "fddcb5c3-e24f-48c3-9f70-dcf797115dc8",
+      "source_filename": "IRJET-V6I1338.pdf",
+      "index_key": "e9168859af36b50b1904705d32335bf5121fa5270c3022062dfa622608395e15",
+      "chunk_manifest_hash": "96dc721100781efbdf07cda6ba6c7fc4fd4b6779c6385e978e737a288fcdd8cd",
+      "vector_checksum": "0861b820883d95cd16ea2322f36395c2adef76196bf7928c9c9a7edb347788be",
+      "snapshot_sha256": "67190b5ce01aba6eca0d7dafcc8e9c43c9c97433a80835a19120e47879a79a4f",
+      "relevant_chunk_ids": [
+        "IRJET-V6I1338.pdf_chunk_0002"
+      ],
+      "relevance_labels": {
+        "IRJET-V6I1338.pdf_chunk_0002": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "a14e629cc6d6bdb4622fe8bb45578d74d3935e724dc8cadf895c460a0e96a986",
+          "chunk_ids": [
+            "IRJET-V6I1338.pdf_chunk_0002"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "IRJET-V6I1338.pdf_chunk_0002",
+          "position": 2,
+          "page_no": 1,
+          "page_numbers": [
+            1
+          ],
+          "section_heading": "2. PROPOSED WORK",
+          "element_ids": [
+            "elem_0012",
+            "elem_0014",
+            "elem_0015",
+            "elem_0016",
+            "elem_0017"
+          ],
+          "start_char": 0,
+          "end_char": 470,
+          "passage": "The monitoring of the water standard is a complex process as it has several laboratories testing methods and timeconsuming. To overcome this difficulty, a real time monitoring\n\nof water goodness by using IoT has been proposed. Internet of things together with the Sensor water meters for the effectiveness, govern the quality of water. Here we are executing, system for monitoring the water goodness through different sensors - turbidity, pH, temperature, conductivity. ",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q35",
+      "question": "Which turbidity, pH, temperature, and conductivity measurements are collected, and which controller handles the sensor data?",
+      "category": "multiple_terms",
+      "document_id": "1522b9af-73e1-4e80-b1bb-b54d3a861af5",
+      "revision_id": "fddcb5c3-e24f-48c3-9f70-dcf797115dc8",
+      "source_filename": "IRJET-V6I1338.pdf",
+      "index_key": "e9168859af36b50b1904705d32335bf5121fa5270c3022062dfa622608395e15",
+      "chunk_manifest_hash": "96dc721100781efbdf07cda6ba6c7fc4fd4b6779c6385e978e737a288fcdd8cd",
+      "vector_checksum": "0861b820883d95cd16ea2322f36395c2adef76196bf7928c9c9a7edb347788be",
+      "snapshot_sha256": "67190b5ce01aba6eca0d7dafcc8e9c43c9c97433a80835a19120e47879a79a4f",
+      "relevant_chunk_ids": [
+        "IRJET-V6I1338.pdf_chunk_0002"
+      ],
+      "relevance_labels": {
+        "IRJET-V6I1338.pdf_chunk_0002": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "a14e629cc6d6bdb4622fe8bb45578d74d3935e724dc8cadf895c460a0e96a986",
+          "chunk_ids": [
+            "IRJET-V6I1338.pdf_chunk_0002"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "IRJET-V6I1338.pdf_chunk_0002",
+          "position": 2,
+          "page_no": 1,
+          "page_numbers": [
+            1
+          ],
+          "section_heading": "2. PROPOSED WORK",
+          "element_ids": [
+            "elem_0012",
+            "elem_0014",
+            "elem_0015",
+            "elem_0016",
+            "elem_0017"
+          ],
+          "start_char": 336,
+          "end_char": 691,
+          "passage": "Here we are executing, system for monitoring the water goodness through different sensors - turbidity, pH, temperature, conductivity. The controller accesses the information which is monitored by the use of sensors. The accessed data is controlled by the usage of Arduino controller. By using an IoT, the information\n\n-------------------------------------",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    },
+    {
+      "question_id": "Q36",
+      "question": "What future uses are suggested for this monitoring system in industrial water treatment and recycling?",
+      "category": "conceptual",
+      "document_id": "1522b9af-73e1-4e80-b1bb-b54d3a861af5",
+      "revision_id": "fddcb5c3-e24f-48c3-9f70-dcf797115dc8",
+      "source_filename": "IRJET-V6I1338.pdf",
+      "index_key": "e9168859af36b50b1904705d32335bf5121fa5270c3022062dfa622608395e15",
+      "chunk_manifest_hash": "96dc721100781efbdf07cda6ba6c7fc4fd4b6779c6385e978e737a288fcdd8cd",
+      "vector_checksum": "0861b820883d95cd16ea2322f36395c2adef76196bf7928c9c9a7edb347788be",
+      "snapshot_sha256": "67190b5ce01aba6eca0d7dafcc8e9c43c9c97433a80835a19120e47879a79a4f",
+      "relevant_chunk_ids": [
+        "IRJET-V6I1338.pdf_chunk_0008"
+      ],
+      "relevance_labels": {
+        "IRJET-V6I1338.pdf_chunk_0008": 2
+      },
+      "relevance_groups": [
+        {
+          "group_id": "57ef962e96dd278831590069e092e14d961a0c984749cfad9edef5aeab4a5d89",
+          "chunk_ids": [
+            "IRJET-V6I1338.pdf_chunk_0008"
+          ],
+          "grade": 2
+        }
+      ],
+      "evidence": [
+        {
+          "chunk_id": "IRJET-V6I1338.pdf_chunk_0008",
+          "position": 8,
+          "page_no": 3,
+          "page_numbers": [
+            3
+          ],
+          "section_heading": "4. FUTURE SCOPE",
+          "element_ids": [
+            "elem_0046",
+            "elem_0047",
+            "elem_0048",
+            "elem_0049"
+          ],
+          "start_char": 107,
+          "end_char": 441,
+          "passage": "It can also be used as a product to predict the purity of water for further water treatment in purification of water in chemical industries.\n\n3 . It can also be deployed for industry waste to ensure that certain percentage of water to be recycled.\n\nIt can also be used as a device to measure water parameters in water purifier plants.",
+          "grade": 2,
+          "status": "provisional_automated"
+        }
+      ],
+      "generation": {
+        "question_method": "Source-inspected assistant question templates; deterministic evidence binding and provisional labels; no Groq, no retrieval-informed labeling",
+        "label_method": "Seed supporting span=2; source-inspected partial context=1; whitespace-normalized exact repeated spans inherit grade. Unlisted chunks are unjudged, scored as 0 only for provisional metrics.",
+        "human_verified": false,
+        "gold_complete": false,
+        "retrieval_used_for_labeling": false
+      }
+    }
+  ]
+}

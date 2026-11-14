@@ -1,0 +1,9 @@
+{
+  "run_id": "2026-11-14T083354.253908Z_dense_cached",
+  "files": {
+    "execution.json": "3f3630bc56220ed29899e0096be7e9b7bea89be73b1274be16d4a688e51531cc",
+    "metrics.json": "14fba40710f396c88ffa25183c22caf02667a25f3b8f1760de3d2ba8292219bc",
+    "ranked_results.json": "80393171a9d5cf83a533c0747faf9704744edb3ca0b6e0b6b5e19ee3fd4bce6b",
+    "report.md": "c91f8c8a8ebec5eb798a89700c4010d7f3be03054ac48f29c9f0bf8fe8c38851"
+  }
+}

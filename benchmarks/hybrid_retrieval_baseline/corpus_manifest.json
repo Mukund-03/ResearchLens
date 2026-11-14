@@ -1,0 +1,742 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-11-14T08:20:16.374600+00:00",
+  "documents": [
+    {
+      "document_id": "63b38e90-3b89-4903-98d8-67b2eb74d9bf",
+      "owner_id": "c90696c4-7d7e-4eea-9108-d216986943b8",
+      "revision_id": "2ed7ef71-b359-46e6-ab74-721b714b0702",
+      "revision_no": 1,
+      "filename": "Mental_Health_and_Well-Being_in_the_Modern_Era_A_C.pdf",
+      "pages": 16,
+      "total_chunks": 74,
+      "snapshot": "snapshots/63b38e90-3b89-4903-98d8-67b2eb74d9bf.json",
+      "snapshot_sha256": "f989eb18de5999cc700b6d36d059006f138ea0e2d27ec8a0edfa6a69a1ed1cd9",
+      "content_hash": "8e9760421328712f689b63fa9e4a53f202b240c5b00b89fb2968c55e2b01f16b",
+      "index_key": "c2b094a3dc083c76e014bdb49b460d1c87a28a7ac83e49178c04975676c92fae",
+      "index_version": "v4_validated_index",
+      "chunk_manifest_hash": "16b91309bea1e26f31ee3d0dcb071d6043739de4ba3461652c59e7feaeecf14f",
+      "vector_checksum": "ac1b9486fcf7194ee05c2ad8b4f9fc37a50a1d9cbca72a27716bc802ee95dd08",
+      "chunk_config_hash": "ff46fc418271588500fedd1819d6f6a0554d13f1f19a526ba5e6cea9afe22a6a",
+      "runtime_fingerprint": {
+        "docling": "2.140.0",
+        "pipeline": "researchlens-cloud-v2",
+        "chunk_policy": "phase3-v2",
+        "docling-core": "2.101.1",
+        "chunking_diagnostics": {
+          "coverage": 1.0,
+          "policy_version": "phase3-v2",
+          "emitted_elements": 130,
+          "high_suppression": false,
+          "eligible_elements": 130,
+          "excluded_elements": [
+            {
+              "page": 1,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0001"
+            },
+            {
+              "page": 1,
+              "reason": "section_metadata",
+              "characters": 104,
+              "element_id": "elem_0008"
+            },
+            {
+              "page": 1,
+              "reason": "section_metadata",
+              "characters": 8,
+              "element_id": "elem_0012"
+            },
+            {
+              "page": 1,
+              "reason": "section_metadata",
+              "characters": 27,
+              "element_id": "elem_0016"
+            },
+            {
+              "page": 2,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0020"
+            },
+            {
+              "page": 2,
+              "reason": "section_metadata",
+              "characters": 17,
+              "element_id": "elem_0023"
+            },
+            {
+              "page": 2,
+              "reason": "section_metadata",
+              "characters": 18,
+              "element_id": "elem_0025"
+            },
+            {
+              "page": 2,
+              "reason": "section_metadata",
+              "characters": 6,
+              "element_id": "elem_0027"
+            },
+            {
+              "page": 2,
+              "reason": "section_metadata",
+              "characters": 60,
+              "element_id": "elem_0028"
+            },
+            {
+              "page": 2,
+              "reason": "section_metadata",
+              "characters": 31,
+              "element_id": "elem_0031"
+            },
+            {
+              "page": 3,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0033"
+            },
+            {
+              "page": 3,
+              "reason": "section_metadata",
+              "characters": 66,
+              "element_id": "elem_0038"
+            },
+            {
+              "page": 4,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0042"
+            },
+            {
+              "page": 4,
+              "reason": "section_metadata",
+              "characters": 40,
+              "element_id": "elem_0043"
+            },
+            {
+              "page": 5,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0050"
+            },
+            {
+              "page": 5,
+              "reason": "section_metadata",
+              "characters": 39,
+              "element_id": "elem_0054"
+            },
+            {
+              "page": 6,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0056"
+            },
+            {
+              "page": 6,
+              "reason": "section_metadata",
+              "characters": 62,
+              "element_id": "elem_0057"
+            },
+            {
+              "page": 6,
+              "reason": "section_metadata",
+              "characters": 23,
+              "element_id": "elem_0059"
+            },
+            {
+              "page": 6,
+              "reason": "section_metadata",
+              "characters": 14,
+              "element_id": "elem_0061"
+            },
+            {
+              "page": 6,
+              "reason": "section_metadata",
+              "characters": 41,
+              "element_id": "elem_0063"
+            },
+            {
+              "page": 6,
+              "reason": "section_metadata",
+              "characters": 54,
+              "element_id": "elem_0065"
+            },
+            {
+              "page": 7,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0070"
+            },
+            {
+              "page": 7,
+              "reason": "section_metadata",
+              "characters": 45,
+              "element_id": "elem_0071"
+            },
+            {
+              "page": 7,
+              "reason": "section_metadata",
+              "characters": 76,
+              "element_id": "elem_0073"
+            },
+            {
+              "page": 7,
+              "reason": "section_metadata",
+              "characters": 44,
+              "element_id": "elem_0075"
+            },
+            {
+              "page": 8,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0078"
+            },
+            {
+              "page": 8,
+              "reason": "section_metadata",
+              "characters": 48,
+              "element_id": "elem_0079"
+            },
+            {
+              "page": 8,
+              "reason": "section_metadata",
+              "characters": 54,
+              "element_id": "elem_0081"
+            },
+            {
+              "page": 8,
+              "reason": "section_metadata",
+              "characters": 85,
+              "element_id": "elem_0083"
+            },
+            {
+              "page": 8,
+              "reason": "section_metadata",
+              "characters": 51,
+              "element_id": "elem_0085"
+            },
+            {
+              "page": 9,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0087"
+            },
+            {
+              "page": 9,
+              "reason": "section_metadata",
+              "characters": 41,
+              "element_id": "elem_0088"
+            },
+            {
+              "page": 9,
+              "reason": "section_metadata",
+              "characters": 38,
+              "element_id": "elem_0090"
+            },
+            {
+              "page": 9,
+              "reason": "section_metadata",
+              "characters": 23,
+              "element_id": "elem_0092"
+            },
+            {
+              "page": 9,
+              "reason": "section_metadata",
+              "characters": 27,
+              "element_id": "elem_0094"
+            },
+            {
+              "page": 10,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0096"
+            },
+            {
+              "page": 10,
+              "reason": "section_metadata",
+              "characters": 31,
+              "element_id": "elem_0097"
+            },
+            {
+              "page": 10,
+              "reason": "section_metadata",
+              "characters": 43,
+              "element_id": "elem_0099"
+            },
+            {
+              "page": 10,
+              "reason": "section_metadata",
+              "characters": 39,
+              "element_id": "elem_0101"
+            },
+            {
+              "page": 10,
+              "reason": "section_metadata",
+              "characters": 35,
+              "element_id": "elem_0103"
+            },
+            {
+              "page": 11,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0105"
+            },
+            {
+              "page": 11,
+              "reason": "section_metadata",
+              "characters": 19,
+              "element_id": "elem_0108"
+            },
+            {
+              "page": 11,
+              "reason": "section_metadata",
+              "characters": 39,
+              "element_id": "elem_0110"
+            },
+            {
+              "page": 11,
+              "reason": "section_metadata",
+              "characters": 61,
+              "element_id": "elem_0112"
+            },
+            {
+              "page": 12,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0116"
+            },
+            {
+              "page": 12,
+              "reason": "section_metadata",
+              "characters": 40,
+              "element_id": "elem_0117"
+            },
+            {
+              "page": 12,
+              "reason": "section_metadata",
+              "characters": 30,
+              "element_id": "elem_0119"
+            },
+            {
+              "page": 12,
+              "reason": "section_metadata",
+              "characters": 50,
+              "element_id": "elem_0121"
+            },
+            {
+              "page": 13,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0123"
+            },
+            {
+              "page": 13,
+              "reason": "section_metadata",
+              "characters": 34,
+              "element_id": "elem_0124"
+            },
+            {
+              "page": 13,
+              "reason": "section_metadata",
+              "characters": 42,
+              "element_id": "elem_0126"
+            },
+            {
+              "page": 14,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0129"
+            },
+            {
+              "page": 14,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0130"
+            },
+            {
+              "page": 14,
+              "reason": "section_metadata",
+              "characters": 110,
+              "element_id": "elem_0131"
+            },
+            {
+              "page": 14,
+              "reason": "section_metadata",
+              "characters": 11,
+              "element_id": "elem_0134"
+            },
+            {
+              "page": 14,
+              "reason": "section_metadata",
+              "characters": 22,
+              "element_id": "elem_0137"
+            },
+            {
+              "page": 14,
+              "reason": "section_metadata",
+              "characters": 20,
+              "element_id": "elem_0138"
+            },
+            {
+              "page": 15,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0139"
+            },
+            {
+              "page": 15,
+              "reason": "section_metadata",
+              "characters": 11,
+              "element_id": "elem_0147"
+            },
+            {
+              "page": 15,
+              "reason": "section_metadata",
+              "characters": 16,
+              "element_id": "elem_0149"
+            },
+            {
+              "page": 15,
+              "reason": "section_metadata",
+              "characters": 10,
+              "element_id": "elem_0151"
+            },
+            {
+              "page": 16,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0169"
+            }
+          ],
+          "eligible_characters": 84545,
+          "missing_element_ids": [],
+          "emitted_nonspace_characters": 71229,
+          "eligible_nonspace_characters": 71229
+        }
+      },
+      "load_and_validation_ms": 3682.715
+    },
+    {
+      "document_id": "d3c56a63-b1bb-400b-954f-2fbb83bebc53",
+      "owner_id": "c90696c4-7d7e-4eea-9108-d216986943b8",
+      "revision_id": "03ce980f-950e-428d-8d83-7f5cbebba2d1",
+      "revision_no": 1,
+      "filename": "sensors-23-03919.pdf",
+      "pages": 21,
+      "total_chunks": 91,
+      "snapshot": "snapshots/d3c56a63-b1bb-400b-954f-2fbb83bebc53.json",
+      "snapshot_sha256": "4bb182f6eeeffbcd2fa71234108834ca4f6e68b8e080b72c17a5e7f91046e645",
+      "content_hash": "1703963c39f0afd8882d659f65e99c78edc0f27f87dc328f36cdcc694856d394",
+      "index_key": "e2fc8fff83048eb6c376262a11197d85b0caed8f6ec84d105456683bdcef1c02",
+      "index_version": "v4_validated_index",
+      "chunk_manifest_hash": "47b0978fe0e8742dd9724cdb1359fb2b55a693f9d328b2d7e8ff5c6d0b132040",
+      "vector_checksum": "23c69a574d137e76429acb490dc99e3b54a0207be6e394eb6dc570cd6cba03c8",
+      "chunk_config_hash": "ff46fc418271588500fedd1819d6f6a0554d13f1f19a526ba5e6cea9afe22a6a",
+      "runtime_fingerprint": {
+        "docling": "2.140.0",
+        "pipeline": "researchlens-cloud-v2",
+        "chunk_policy": "phase3-v2",
+        "docling-core": "2.101.1",
+        "chunking_diagnostics": {
+          "coverage": 1.0,
+          "policy_version": "phase3-v2",
+          "emitted_elements": 445,
+          "high_suppression": false,
+          "eligible_elements": 445,
+          "excluded_elements": [
+            {
+              "page": 1,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0001"
+            },
+            {
+              "page": 1,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0002"
+            },
+            {
+              "page": 1,
+              "reason": "section_metadata",
+              "characters": 75,
+              "element_id": "elem_0004"
+            },
+            {
+              "page": 1,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0005"
+            },
+            {
+              "page": 1,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0006"
+            },
+            {
+              "page": 1,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0010"
+            },
+            {
+              "page": 1,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0012"
+            },
+            {
+              "page": 1,
+              "reason": "section_metadata",
+              "characters": 15,
+              "element_id": "elem_0019"
+            },
+            {
+              "page": 2,
+              "reason": "section_metadata",
+              "characters": 24,
+              "element_id": "elem_0027"
+            },
+            {
+              "page": 2,
+              "reason": "no_textual_evidence",
+              "characters": 0,
+              "element_id": "elem_0029"
+            },
+            {
+              "page": 3,
+              "reason": "section_metadata",
+              "characters": 16,
+              "element_id": "elem_0048"
+            },
+            {
+              "page": 3,
+              "reason": "section_metadata",
+              "characters": 51,
+              "element_id": "elem_0050"
+            },
+            {
+              "page": 4,
+              "reason": "section_metadata",
+              "characters": 35,
+              "element_id": "elem_0052"
+            },
+            {
+              "page": 4,
+              "reason": "section_metadata",
+              "characters": 37,
+              "element_id": "elem_0054"
+            },
+            {
+              "page": 5,
+              "reason": "section_metadata",
+              "characters": 37,
+              "element_id": "elem_0056"
+            },
+            {
+              "page": 6,
+              "reason": "section_metadata",
+              "characters": 50,
+              "element_id": "elem_0062"
+            },
+            {
+              "page": 7,
+              "reason": "section_metadata",
+              "characters": 27,
+              "element_id": "elem_0073"
+            },
+            {
+              "page": 8,
+              "reason": "section_metadata",
+              "characters": 26,
+              "element_id": "elem_0109"
+            },
+            {
+              "page": 11,
+              "reason": "section_metadata",
+              "characters": 24,
+              "element_id": "elem_0184"
+            },
+            {
+              "page": 11,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0187"
+            },
+            {
+              "page": 11,
+              "reason": "section_metadata",
+              "characters": 134,
+              "element_id": "elem_0190"
+            },
+            {
+              "page": 13,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0241"
+            },
+            {
+              "page": 14,
+              "reason": "section_metadata",
+              "characters": 191,
+              "element_id": "elem_0258"
+            },
+            {
+              "page": 15,
+              "reason": "section_metadata",
+              "characters": 25,
+              "element_id": "elem_0307"
+            },
+            {
+              "page": 15,
+              "reason": "no_textual_evidence",
+              "characters": 0,
+              "element_id": "elem_0321"
+            },
+            {
+              "page": 15,
+              "reason": "no_textual_evidence",
+              "characters": 0,
+              "element_id": "elem_0323"
+            },
+            {
+              "page": 16,
+              "reason": "no_textual_evidence",
+              "characters": 0,
+              "element_id": "elem_0336"
+            },
+            {
+              "page": 17,
+              "reason": "section_metadata",
+              "characters": 23,
+              "element_id": "elem_0348"
+            },
+            {
+              "page": 18,
+              "reason": "no_textual_evidence",
+              "characters": 6,
+              "element_id": "elem_0380"
+            },
+            {
+              "page": 18,
+              "reason": "section_metadata",
+              "characters": 14,
+              "element_id": "elem_0388"
+            },
+            {
+              "page": 19,
+              "reason": "section_metadata",
+              "characters": 10,
+              "element_id": "elem_0411"
+            }
+          ],
+          "eligible_characters": 113268,
+          "missing_element_ids": [],
+          "emitted_nonspace_characters": 88018,
+          "eligible_nonspace_characters": 88018
+        }
+      },
+      "load_and_validation_ms": 2294.876
+    },
+    {
+      "document_id": "7ba4d8e8-24a8-47cd-be43-550961077dc8",
+      "owner_id": "c90696c4-7d7e-4eea-9108-d216986943b8",
+      "revision_id": "8e30095c-6e17-4a06-81fd-a15af2a2ec3b",
+      "revision_no": 1,
+      "filename": "Cybersecurity_With_Machine_Learning_Implementing_AI_Algorithms_for_Intrusion_Prevention_Advanced_Data.pdf",
+      "pages": 7,
+      "total_chunks": 23,
+      "snapshot": "snapshots/7ba4d8e8-24a8-47cd-be43-550961077dc8.json",
+      "snapshot_sha256": "b2c918ef290d16305321fb2de1f5c7721ea1538f97a9ebb7cc6dd046a77c0e24",
+      "content_hash": "aaf0196e4e7052c33108c4cc594c62c5af3df48efc9d1dc4bdbdefc07946230d",
+      "index_key": "992b799c35bdc5791e17e30b45f82e518c6f80cef7c0ff46b090657dc959c9ce",
+      "index_version": "v4_validated_index",
+      "chunk_manifest_hash": "7f0c0695f2e83f4cdb6efecdc6a1b96ce14f6a152a64a18fd5f7ca2bbe17ca68",
+      "vector_checksum": "f68d42ce12b21fefb96921064ec38967cb4c21b3a4a840dcd8d7f0bf22db1310",
+      "chunk_config_hash": "3079ccd44a8a6ac7d09d1acd16ceba88eebd4f660ce23840f237fd53a35ae4bb",
+      "runtime_fingerprint": {
+        "docling": "2.140.0",
+        "pipeline": "researchlens-cloud-v1",
+        "docling-core": "2.101.1"
+      },
+      "load_and_validation_ms": 1460.39
+    },
+    {
+      "document_id": "e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09",
+      "owner_id": "e0db5027-6bd2-4ac2-b39c-ec9de6fe5339",
+      "revision_id": "90dea90b-e55e-49c8-b8cc-9cf3c5700c19",
+      "revision_no": 1,
+      "filename": "algoTRIC_ Symmetric and Asymmetric Encryption Algorithms for Cryp.pdf",
+      "pages": 15,
+      "total_chunks": 67,
+      "snapshot": "snapshots/e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09.json",
+      "snapshot_sha256": "4281befd6ffacba63313ba57041245e7504ff58a0ee316fe7f49f71f7ff0e112",
+      "content_hash": "e9eb2427d68b8eb36c26270d2c5fc38fc21c6b960a2eea535a20f3316f143798",
+      "index_key": "1541382f1b74a71a834a6393b4ec31564c75a6495c16b5fa985f84af8897b33c",
+      "index_version": "v4_validated_index",
+      "chunk_manifest_hash": "7d424155e1eb7cf3c54f75543ee02fc9cc129dd6ac794f183c46b696100944be",
+      "vector_checksum": "060732419c76bf6617af4dee7752618c5e5c86afb46514fec3cc06495ed12b30",
+      "chunk_config_hash": "3079ccd44a8a6ac7d09d1acd16ceba88eebd4f660ce23840f237fd53a35ae4bb",
+      "runtime_fingerprint": {
+        "docling": "2.140.0",
+        "pipeline": "researchlens-cloud-v1",
+        "docling-core": "2.101.1"
+      },
+      "load_and_validation_ms": 1936.225
+    },
+    {
+      "document_id": "ae1144a2-b6cb-4993-b444-2998ae0cc33a",
+      "owner_id": "e0db5027-6bd2-4ac2-b39c-ec9de6fe5339",
+      "revision_id": "b436e99c-6b85-44d4-8d59-ba766a60f804",
+      "revision_no": 1,
+      "filename": "Research_Paper_On_Artificial_Intelligence_And_Its.pdf",
+      "pages": 10,
+      "total_chunks": 39,
+      "snapshot": "snapshots/ae1144a2-b6cb-4993-b444-2998ae0cc33a.json",
+      "snapshot_sha256": "ff9969fe0dc9af5ee7630aa8b70cf52b2f37f5e4beb7be1f21818c6b73a6681a",
+      "content_hash": "ca4e7855a38e69983d47b6268b0ae5d579ae0a43b6f84de84d93d92be3b95aef",
+      "index_key": "cbf657782ee27b9cfd806ca707e8e257046de9e952b4f8ef3ef83273f301662c",
+      "index_version": "v4_validated_index",
+      "chunk_manifest_hash": "f2399d3425148527e4fb6c2127a21755f456906c081e8157d3f816ef1d029e3a",
+      "vector_checksum": "78ca455cefde7a3cc1f51ee06141fde9ab12060895536fae8012abfa1f4333b8",
+      "chunk_config_hash": "3079ccd44a8a6ac7d09d1acd16ceba88eebd4f660ce23840f237fd53a35ae4bb",
+      "runtime_fingerprint": {
+        "docling": "2.140.0",
+        "pipeline": "researchlens-cloud-v1",
+        "docling-core": "2.101.1"
+      },
+      "load_and_validation_ms": 1620.885
+    },
+    {
+      "document_id": "1522b9af-73e1-4e80-b1bb-b54d3a861af5",
+      "owner_id": "e0db5027-6bd2-4ac2-b39c-ec9de6fe5339",
+      "revision_id": "fddcb5c3-e24f-48c3-9f70-dcf797115dc8",
+      "revision_no": 1,
+      "filename": "IRJET-V6I1338.pdf",
+      "pages": 4,
+      "total_chunks": 13,
+      "snapshot": "snapshots/1522b9af-73e1-4e80-b1bb-b54d3a861af5.json",
+      "snapshot_sha256": "67190b5ce01aba6eca0d7dafcc8e9c43c9c97433a80835a19120e47879a79a4f",
+      "content_hash": "82ce11825b9071d6feb0268999980fc67d122a47d968df8efec0ad0d335acbda",
+      "index_key": "e9168859af36b50b1904705d32335bf5121fa5270c3022062dfa622608395e15",
+      "index_version": "v4_validated_index",
+      "chunk_manifest_hash": "96dc721100781efbdf07cda6ba6c7fc4fd4b6779c6385e978e737a288fcdd8cd",
+      "vector_checksum": "0861b820883d95cd16ea2322f36395c2adef76196bf7928c9c9a7edb347788be",
+      "chunk_config_hash": "3079ccd44a8a6ac7d09d1acd16ceba88eebd4f660ce23840f237fd53a35ae4bb",
+      "runtime_fingerprint": {
+        "docling": "2.140.0",
+        "pipeline": "researchlens-cloud-v1",
+        "docling-core": "2.101.1"
+      },
+      "load_and_validation_ms": 1329.704
+    }
+  ],
+  "access": "operator Auth-admin GET discovery + restricted owner-scoped READ ONLY SQL; RLS remains enabled",
+  "auth_admin_get_requests": 1,
+  "sql_statements": 50,
+  "read_only_transactions": 8,
+  "load_wall_seconds": 14.757,
+  "validation_failures": []
+}

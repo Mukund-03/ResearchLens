@@ -1,0 +1,167 @@
+{
+  "created_at": "2026-11-14T08:34:41.995979+00:00",
+  "base_directory": "benchmarks/hybrid_retrieval_baseline/",
+  "files": [
+    {
+      "path": "baseline.json",
+      "bytes": 385,
+      "sha256": "c75dca412c41977a444e399c52a594cd114e9cbdca8323ccd30baa76040c926c"
+    },
+    {
+      "path": "common.py",
+      "bytes": 2090,
+      "sha256": "6996df0c6ebd49bb0f41438ecd21549949a5c513942956e64895c6ec23f1f056"
+    },
+    {
+      "path": "corpus_manifest.json",
+      "bytes": 24589,
+      "sha256": "1e94c202be10485820bc8094ae18dfbf6d739c48d99af804450fae465fdfbab3"
+    },
+    {
+      "path": "dataset.json",
+      "bytes": 113397,
+      "sha256": "4825e65f66147f6010af4feb905a9a969f3490e9b53050c2e8ca725bc7780fb2"
+    },
+    {
+      "path": "export_corpus.py",
+      "bytes": 8408,
+      "sha256": "c38006b788a277e5a210660391aeb36a4184b605127e758d38b547746a94add9"
+    },
+    {
+      "path": "generate_dataset.py",
+      "bytes": 4619,
+      "sha256": "90c37bfda3ab00cd8d66a9d93842b09be276e69c364fe5f69fb682e3f02f18eb"
+    },
+    {
+      "path": "metrics.py",
+      "bytes": 4548,
+      "sha256": "5ddb14777c2ec7db3e77be87427ac0546819265b6fd60c86c141fae62e0b60fe"
+    },
+    {
+      "path": "query_embeddings.json",
+      "bytes": 757915,
+      "sha256": "95d30e12927647c748520f3824a50bf03c1f017865e97584da3c823242599e3b"
+    },
+    {
+      "path": "question_specs.json",
+      "bytes": 9284,
+      "sha256": "3f5cd6a0d2409aae4f9a7a8ae53079e1faa296de62e13e25d2e48dc97ffa40e3"
+    },
+    {
+      "path": "README.md",
+      "bytes": 7199,
+      "sha256": "2f78a6c3e3889ef5d836f1b585e10e9b7d2457b79ecd080135a4270a5996ec59"
+    },
+    {
+      "path": "report.py",
+      "bytes": 8672,
+      "sha256": "bb7f00170341c36f8085aaeff6804732d9605b10ba35306de0557f6229f3cc22"
+    },
+    {
+      "path": "run_baseline.py",
+      "bytes": 15519,
+      "sha256": "a8896c3c99fcfa2326d86e4ed367fde0368d49ee7028be568e415861569d9953"
+    },
+    {
+      "path": "runs/2026-11-14T082933.994835+0000_dense_live/artifact_manifest.json",
+      "bytes": 531,
+      "sha256": "2f0bf61a6c501bf08a329e42dcd8428af4ac26894bbce49c195a0fcb980c3e09"
+    },
+    {
+      "path": "runs/2026-11-14T082933.994835+0000_dense_live/execution.json",
+      "bytes": 3831,
+      "sha256": "703223dc8948834011b74c08a08f1a2a69cf20478952bc4b8ff9f52aaf22ff9d"
+    },
+    {
+      "path": "runs/2026-11-14T082933.994835+0000_dense_live/metrics.json",
+      "bytes": 23543,
+      "sha256": "c36e3a4dd56ef6e692fabafd015fbc85b789118a8f5c1867ba3c1d10ce3d5575"
+    },
+    {
+      "path": "runs/2026-11-14T082933.994835+0000_dense_live/query_embeddings.json",
+      "bytes": 757915,
+      "sha256": "95d30e12927647c748520f3824a50bf03c1f017865e97584da3c823242599e3b"
+    },
+    {
+      "path": "runs/2026-11-14T082933.994835+0000_dense_live/ranked_results.json",
+      "bytes": 1983137,
+      "sha256": "cc4488eef12705edfc6a2550f4d33c9269dafa02c4d1414cedcb1803d0c5f9a2"
+    },
+    {
+      "path": "runs/2026-11-14T082933.994835+0000_dense_live/report.md",
+      "bytes": 8129,
+      "sha256": "8d1480a0fdc1417a4a0dfba1aeacf881de1b4598e834c8e7a18f782b7c4a6b8a"
+    },
+    {
+      "path": "runs/2026-11-14T083354.253908Z_dense_cached/artifact_manifest.json",
+      "bytes": 432,
+      "sha256": "dd8f3ce3c267cefbb619e755e1ac64471bb53e72dbefa1d5c5559f3cc588aca7"
+    },
+    {
+      "path": "runs/2026-11-14T083354.253908Z_dense_cached/execution.json",
+      "bytes": 3404,
+      "sha256": "3f3630bc56220ed29899e0096be7e9b7bea89be73b1274be16d4a688e51531cc"
+    },
+    {
+      "path": "runs/2026-11-14T083354.253908Z_dense_cached/metrics.json",
+      "bytes": 23538,
+      "sha256": "14fba40710f396c88ffa25183c22caf02667a25f3b8f1760de3d2ba8292219bc"
+    },
+    {
+      "path": "runs/2026-11-14T083354.253908Z_dense_cached/ranked_results.json",
+      "bytes": 1983138,
+      "sha256": "80393171a9d5cf83a533c0747faf9704744edb3ca0b6e0b6b5e19ee3fd4bce6b"
+    },
+    {
+      "path": "runs/2026-11-14T083354.253908Z_dense_cached/report.md",
+      "bytes": 8124,
+      "sha256": "c91f8c8a8ebec5eb798a89700c4010d7f3be03054ac48f29c9f0bf8fe8c38851"
+    },
+    {
+      "path": "snapshots/1522b9af-73e1-4e80-b1bb-b54d3a861af5.json",
+      "bytes": 274084,
+      "sha256": "67190b5ce01aba6eca0d7dafcc8e9c43c9c97433a80835a19120e47879a79a4f"
+    },
+    {
+      "path": "snapshots/63b38e90-3b89-4903-98d8-67b2eb74d9bf.json",
+      "bytes": 1445782,
+      "sha256": "f989eb18de5999cc700b6d36d059006f138ea0e2d27ec8a0edfa6a69a1ed1cd9"
+    },
+    {
+      "path": "snapshots/7ba4d8e8-24a8-47cd-be43-550961077dc8.json",
+      "bytes": 460522,
+      "sha256": "b2c918ef290d16305321fb2de1f5c7721ea1538f97a9ebb7cc6dd046a77c0e24"
+    },
+    {
+      "path": "snapshots/ae1144a2-b6cb-4993-b444-2998ae0cc33a.json",
+      "bytes": 675798,
+      "sha256": "ff9969fe0dc9af5ee7630aa8b70cf52b2f37f5e4beb7be1f21818c6b73a6681a"
+    },
+    {
+      "path": "snapshots/d3c56a63-b1bb-400b-954f-2fbb83bebc53.json",
+      "bytes": 2164580,
+      "sha256": "4bb182f6eeeffbcd2fa71234108834ca4f6e68b8e080b72c17a5e7f91046e645"
+    },
+    {
+      "path": "snapshots/e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09.json",
+      "bytes": 1282275,
+      "sha256": "4281befd6ffacba63313ba57041245e7504ff58a0ee316fe7f49f71f7ff0e112"
+    },
+    {
+      "path": "test_baseline.py",
+      "bytes": 4379,
+      "sha256": "0ce22275cff818fb961337d55f78ea162ce06e3d5336761196fa2aa8dc62ff9a"
+    },
+    {
+      "path": "verification.json",
+      "bytes": 824,
+      "sha256": "06c31f07e4a35458b7b72ee124b48ffaff355e0caba2902acc71fbbfcfe96927"
+    },
+    {
+      "path": "files_created.json",
+      "bytes": null,
+      "sha256": null,
+      "note": "Inventory lists itself without a recursive self-hash"
+    }
+  ]
+}

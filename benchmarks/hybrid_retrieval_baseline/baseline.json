@@ -1,0 +1,7 @@
+{
+  "run_directory": "runs/2026-11-14T082933.994835+0000_dense_live",
+  "dataset_sha256": "4825e65f66147f6010af4feb905a9a969f3490e9b53050c2e8ca725bc7780fb2",
+  "artifact_manifest_sha256": "2f0bf61a6c501bf08a329e42dcd8428af4ac26894bbce49c195a0fcb980c3e09",
+  "label_status": "provisional_automated_not_independently_human_verified",
+  "created_at": "2026-11-14T08:31:26.601368+00:00"
+}
