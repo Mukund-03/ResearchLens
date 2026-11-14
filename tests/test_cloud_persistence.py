@@ -46,7 +46,7 @@ def fixture() -> tuple[ParsedDocument,dict]:
     key=LocalVectorStore.compute_cache_key(None,doc.compute_content_hash(),config,'jina-embeddings-v5-text-small',1024)
     revision={'id':REV,'parse_metadata':doc.metadata.to_dict(),'pages':{str(k):v.to_dict() for k,v in doc.pages.items()},'full_markdown':doc.full_markdown,
         'content_hash':doc.compute_content_hash(),'chunk_config_hash':config,'index_key':key,'state':'ready',
-        'runtime_fingerprint':{'chunk_policy':'phase3-v2'},
+        'runtime_fingerprint':{'chunk_policy':'phase3-v2','content_hash_policy':doc.content_hash_policy},
         'embedding_model':'jina-embeddings-v5-text-small','embedding_dimensions':1024,'total_chunks':len(chunks),
         'chunk_manifest_hash':digest([c.to_dict() for c in chunks]),'vector_checksum':digest(vectors)}
     rows=[{**row,'domain_document_id':c.document_id,'embedding':json.dumps(v),
@@ -182,7 +182,8 @@ class TestWorkerRecovery(unittest.TestCase):
     def fresh_payload(self) -> tuple[dict,dict,bytes]:
         doc,snapshot=fixture()
         payload={key:copy.deepcopy(snapshot['revision'][key]) for key in ('parse_metadata','pages','full_markdown','content_hash')}
-        payload.update(elements=copy.deepcopy(snapshot['elements']),chunks=encode_chunks(LayoutAwareChunker().chunk(doc)))
+        payload.update(elements=copy.deepcopy(snapshot['elements']),chunks=encode_chunks(LayoutAwareChunker().chunk(doc)),
+                       content_hash_policy=doc.content_hash_policy)
         content=b'%PDF-controlled-worker-test'
         job={'id':DOC,'lease_token':REV,'owner_id':UID,'original_filename':'paper.pdf',
              'source_bucket':'research-pdfs','source_key':f'{UID}/{DOC}/source.pdf',

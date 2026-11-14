@@ -16,10 +16,6 @@ class SystemStatusResponse(BaseModel):
     embedding_configured: bool = False
     embedding_model: str = "jina-embeddings-v5-text-small"
     embedding_rate_limit: str = "100 RPM / 100K TPM"
-    # Backward-compatible fields
-    voyage_configured: bool = False
-    voyage_model: str = "jina-embeddings-v5-text-small"
-    voyage_rate_limit: str = "100 RPM / 100K TPM"
     jina_configured: bool = False
     jina_model: str = "jina-embeddings-v5-text-small"
     groq_configured: bool

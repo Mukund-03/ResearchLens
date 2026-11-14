@@ -395,46 +395,5 @@ class TestGenerationService(unittest.TestCase):
         self.assertIn("provider_failed", combined_logs)
 
 
-class TestCredentialUISafety(unittest.TestCase):
-    """Test suite verifying that UI components never render API key inputs or leak secrets."""
-
-    def test_app_py_has_no_secret_inputs(self) -> None:
-        """Verify that app.py no longer contains text_input widgets for entering API keys."""
-        with open("app.py", "r", encoding="utf-8") as f:
-            app_code = f.read()
-
-        self.assertNotIn('key="sidebar_voyage_key"', app_code)
-        self.assertNotIn('key="sidebar_groq_key"', app_code)
-        self.assertNotIn('type="password"', app_code)
-
-    def test_ui_components_never_render_secret_values(self) -> None:
-        """Verify that UI components do not render raw API key values even when set in environment."""
-        test_groq_secret = "gsk_test_secret_sample_key_987654321"
-        test_voyage_secret = "pa_test_secret_sample_key_123456789"
-
-        with patch.dict(os.environ, {"GROQ_API_KEY": test_groq_secret, "VOYAGE_API_KEY": test_voyage_secret}):
-            from src.ui.components import render_rag_qa_tab
-            mock_doc = ParsedDocument(metadata=DocumentMetadata(filename="test.pdf", file_size_bytes=100))
-            mock_retrieval_service = MagicMock()
-            mock_retrieval_service.is_document_ready.return_value = True
-
-            with patch("streamlit.markdown") as mock_st_md, \
-                 patch("streamlit.caption"), \
-                 patch("streamlit.info"), \
-                 patch("streamlit.warning"), \
-                 patch("streamlit.text_input"), \
-                 patch("streamlit.selectbox"), \
-                 patch("streamlit.number_input"), \
-                 patch("streamlit.button", return_value=False), \
-                 patch("streamlit.columns", return_value=[MagicMock(), MagicMock(), MagicMock()]):
-                render_rag_qa_tab(mock_doc, retrieval_service=mock_retrieval_service)
-
-                # Inspect all markdown calls to ensure secret was never rendered
-                for call_args in mock_st_md.call_args_list:
-                    rendered_text = str(call_args)
-                    self.assertNotIn(test_groq_secret, rendered_text)
-                    self.assertNotIn(test_voyage_secret, rendered_text)
-
-
 if __name__ == "__main__":
     unittest.main()

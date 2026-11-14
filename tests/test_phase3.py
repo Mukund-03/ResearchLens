@@ -164,6 +164,7 @@ class TestPhase3Chunking(unittest.TestCase):
         doc, snapshot = cloud_tests.fixture()
         chunks = LegacyLayoutAwareChunker().chunk(doc)
         snapshot['revision']['runtime_fingerprint'] = {'pipeline': 'researchlens-cloud-v1'}
+        snapshot['revision']['content_hash'] = doc.compute_content_hash(policy='legacy-v1')
         snapshot['revision']['chunk_config_hash'] = ChunkingConfig(policy_version='legacy-v1').compute_config_hash()
         snapshot['revision']['state'] = 'building'
         snapshot['chunks'] = [{**c.to_dict(), 'position': i, 'domain_document_id': c.document_id,

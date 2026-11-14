@@ -9,7 +9,7 @@ sys.path.insert(0, ".")
 
 from src.parser import DoclingParser
 from src.chunker import LayoutAwareChunker
-from src.embeddings import VoyageEmbeddingService
+from src.embeddings import JinaEmbeddingService
 from src.storage import LocalVectorStore
 from src.retrieval import SemanticRetrievalService, SemanticRetriever
 from src.evaluation import EvaluationRecord, EvaluationRun, CSV_FIELDNAMES
@@ -36,8 +36,8 @@ print(f"Generated {len(chunks)} chunks.")
 for i, c in enumerate(chunks):
     print(f"  Chunk {i:02d}: {c.chunk_id} p={c.page_numbers} sec={repr(c.section_heading)} len={len(c.text)}")
 
-print("3. Indexing with Voyage AI...")
-embed_service = VoyageEmbeddingService()
+print("3. Indexing with Jina AI...")
+embed_service = JinaEmbeddingService()
 vector_store = LocalVectorStore()
 retrieval_service = SemanticRetrievalService(
     embedding_service=embed_service,
@@ -92,7 +92,7 @@ for q_idx, (q_text, expected_intent) in enumerate(queries, 1):
             page_numbers=page_str,
             raw_similarity=p.raw_similarity,
             ranking_score=p.ranking_score or p.similarity_score,
-            retrieval_config="voyage-4-large, 1024-dim, section-aware-v2",
+            retrieval_config=f"{embed_service.get_model_name()}, {embed_service.get_output_dimension()}-dim, section-aware-v2",
         )
         run_records.append(rec)
         print(f"Rank {rank}: [{p.chunk_id}] (Score: {rec.ranking_score:.4f}, Raw: {rec.raw_similarity:.4f})")

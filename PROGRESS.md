@@ -1,5 +1,27 @@
 # ResearchLens Development Progress
 
+## Cloud ingestion checkpoint regression - 2026-11-13
+
+Reproduced `ValueError: Persisted chunk parity mismatch` with both reported source PDFs, through offline Docling and then the actual worker with mocked external I/O. The Sensors paper produced 91 chunks, 24 assets and six tables (one with duplicate headers); the mental-health paper produced 74 chunks, 17 assets and no tables. Every mismatch was a character-span JSON list compared to a Python tuple. Document hashes and serialized chunk digests matched. The retry logs showed asset verification of existing checkpoints, not repeated PDF parsing. Initial failures were labeled persistence stage 3; retries misleadingly retained stage 1.
+
+Provenance now serializes character spans as lists while keeping tuples internally. Strict checkpoint/chunk validation remains unchanged. Recovery reports stage 3 with operation, revision, checkpoint and retry context, controlled exception messages and a safe source function. Unknown exception bodies are withheld; credentials and extracted text are excluded. The separate duplicate-header domain serialization defect is fixed with positional cells and explicit table axes. New document hashes cover every table cell under `ordered-tables-v2`; unmarked immutable revisions retain `legacy-v1` hashes. Missing-asset recovery checks that original hash policy before restoring assets.
+
+Verification: **394 backend tests run, 393 passed, one Linux-only isolation test skipped on Windows**; the disposable PostgreSQL/RLS tests passed. **30 new ingestion/table/diagnostic regressions** cover initial ingestion, retries, existing/missing assets, legacy checkpoints, multi-level/duplicate/blank headers, empty cells, provenance corruption and immutable hashes. Both real paper payloads reach READY in initial-ingestion and retry simulations with fake embeddings; intact retries perform zero reparses/uploads. Frontend **43 tests passed**, explicit TypeScript checking and production build passed, and lint passed with **30 existing warnings**. `git diff --check` passed. Earlier cleanup changes, datasets and current provider configuration are preserved.
+
+No paid Jina/Groq calls, live retries, production migrations, deletion, commit, push, deployment or hybrid retrieval work occurred. Live READY remains unverified. [INGESTION_REGRESSION_REPORT.md](INGESTION_REGRESSION_REPORT.md) records the evidence, changed files, test results and the owner-operated retry procedure.
+
+## Repository cleanup before hybrid retrieval — 2026-11-13
+
+Removed the initial Python UI entry point `app.py`, `src/ui/`, UI-only credential tests, and the unused React roadmap placeholder and companion links. Removed the retired embedding adapter, SDK integration, obsolete limiter configuration, compatibility response fields, fixture identifiers and local environment block. The two obsolete packages have been uninstalled from the project virtual environment; supported dependency manifests were already clean.
+
+Jina `jina-embeddings-v5-text-small` remains the sole embedding provider at 1024 dimensions. Its request implementation is unchanged, including asymmetric tasks, normalization, batching, retries and validation. Worker ingestion remains 75 RPM / 75,000 TPM and API query embedding remains 25 RPM / 25,000 TPM. Missing credentials and upstream failures remain controlled and visible. Supabase PostgreSQL + pgvector, private Storage, durable jobs/revisions, Auth/RLS, Docling, Groq and Phase 1-3 guardrails remain unchanged.
+
+Historical milestones and research artifacts are retained. The checked-in evaluation CSV retains all 20 rows, original scores and provenance; only its embedding label changes to `retired-baseline`, avoiding any claim that those scores measure current Jina retrieval. Current documentation and frontend content describe the supported architecture exclusively. No hybrid retrieval, new dependencies, paid API calls, commits, pushes or deployments are part of this cleanup.
+
+Verification: **118 isolated backend tests passed** (76 embedding/retrieval/storage/chunking/model/evaluation tests and 42 generation/cloud configuration/database tests), plus **two configuration-status HTTP smoke checks**. Frontend **43 tests passed**; configured lint passed with **30 existing warnings**; explicit TypeScript checks, the production build and `git diff --check` passed. The build retains its existing bundle-size warning. Syntax checks passed for **79 Python files**; **171 protected files** are byte-for-byte unchanged, and the complete Jina client and provider-factory logic match the pre-cleanup source.
+
+The **full backend discovery command was attempted twice and could not complete**: installed PyTorch **2.14.1** crashes in its Windows DLL loader before test execution. A standalone `import torch` reproduces the failure without loading ResearchLens code. Parser dependencies were preserved; no passing full-suite or fresh backend runtime acceptance is claimed for this cleanup. Active code, configuration, documentation and frontend/build assets contain no retired runtime/provider identifiers. Remaining matches are retained ignored research metadata, old verification outputs and upstream dependency examples; see [CLEANUP_REPORT.md](CLEANUP_REPORT.md) for the full inventory and limitations.
+
 ## RAG Guardrails Phase 3 — extraction and evidence reliability — 2026-11-13
 
 Completed the remaining repository implementation and audited **G08, G09, G14–G19, G28 and G29** against the current source and task-supplied requirements. [PHASE3_REPORT.md](PHASE3_REPORT.md) records the individual findings, changes, verification and limitations. All existing uncommitted Phase 1/2, Supabase, Auth/UI and cache work was preserved.
@@ -16,7 +38,7 @@ Implemented the remaining G01–G04/G25–G27 repository boundaries while preser
 
 Upload byte/body deadlines and native preflight, parser resource/network/filesystem/staging budgets, atomic retry/upload cleanup transitions, fresh cached-user authorization, bounded provider/API/SSE execution and content-private telemetry were added. The forward-only Phase 2 migration is prepared only; no production data/migration/dashboard/deployment/provider call/commit/push occurred. Existing research data was retained.
 
-Verification: offline backend **329 run, 328 passed, one Linux-only test skipped**, zero failures/errors; frontend **39 tests passed**, TypeScript/Vite production build passed with the existing bundle warning, frontend lint exit 0 with 30 existing warnings, Python syntax checks and `git diff --check` passed. Disposable local PostgreSQL **12 tests passed** for actual lifecycle/RLS policies using a substituted vector type (local pgvector unavailable). Windows native parser resource/supervisor-crash/cleanup and real offline Docling tests passed. A corrupt existing Streamlit bytecode cache caused one intermediate legacy-test import failure; the final suite uses an isolated bytecode-cache prefix without modifying dependencies.
+Verification: offline backend **329 run, 328 passed, one Linux-only test skipped**, zero failures/errors; frontend **39 tests passed**, TypeScript/Vite production build passed with the existing bundle warning, frontend lint exit 0 with 30 existing warnings, Python syntax checks and `git diff --check` passed. Disposable local PostgreSQL **12 tests passed** for actual lifecycle/RLS policies using a substituted vector type (local pgvector unavailable). Windows native parser resource/supervisor-crash/cleanup and real offline Docling tests passed. A corrupt bytecode cache in the now-removed UI dependency caused one intermediate legacy-test import failure; the final suite uses an isolated bytecode-cache prefix without modifying dependencies.
 
 Repository scope is complete; full production acceptance still requires the new migration/hosted pgvector/Auth/Storage verification, offline model provisioning, Linux seccomp/Landlock/cgroups or Windows native confinement, gateway aggregate/DNS limits and operator retention configuration. Phase 2 stops here; do not begin Phase 3 automatically. Historical project milestones named “Phase 2” below refer to earlier feature/migration plans, not the survey's RAG Guardrails Phase 2.
 
@@ -388,7 +410,7 @@ Final handoff review inspected 64 modified/untracked files, including new files 
     - Total test suite: 177 unit tests passing 100% offline.
     - Production frontend build verified with zero TypeScript errors.
 - [x] **Jina AI Ingestion Pipeline & Strict Provider Enforcement**:
-  - **Single Active Provider**: Enforced `jina-embeddings-v5-text-small` (1024 dimensions) as the exclusive embedding provider in the active FastAPI backend (`src/api/state.py`), eliminating all Voyage AI runtime fallbacks.
+  - **Single Active Provider**: Enforced `jina-embeddings-v5-text-small` (1024 dimensions) as the exclusive embedding provider in the active FastAPI backend (`src/api/state.py`), eliminating embedding provider fallbacks.
   - **Explicit Failure Mode**: Resolved the silent failure where documents skipped embedding if the provider was unconfigured; pipeline now explicitly fails with `RuntimeError` and status `error`, exposing root cause.
   - **Cache & Re-Upload State Validation**: Updated document upload routing (`src/api/routers/documents.py`) and task reconstruction to check `retrieval_service.is_document_ready()` rather than blindly short-circuiting to `ready`.
   - **Structured Diagnostic Ingestion Logging**: Added comprehensive structured logs across pipeline stages (document start, layout elements/sections, chunks created, provider/model/dimension, request batching, vector counts received, cache storage completion) without leaking secrets.
@@ -398,32 +420,27 @@ Final handoff review inspected 64 modified/untracked files, including new files 
   - Implemented domain models (`ParsedDocument`, `DocumentElement`, `DocumentMetadata`, `ElementType`, `BoundingBox`).
   - Implemented Docling parsing engine with `PyPdfiumDocumentBackend` for clean ligature decoding.
   - Implemented Page 1 multi-column front-matter reading-order normalization (`normalize_page1_frontmatter_reading_order`).
-  - Implemented interactive Streamlit interface with 5 core tabs (Reading, Tables, Figures, Outline, Export).
+  - Implemented the initial Python UI prototype with 5 core tabs (subsequently retired and removed) (Reading, Tables, Figures, Outline, Export).
 - [x] **Phase 2 Semantic Retrieval & Rate-Limit Hardening**:
-  - **Voyage AI Embeddings & Rate-Limit Pacing (`src/embeddings.py`)**:
-    - Replaced standard-tier 120,000-token batch assumption with conservative configurable `RateLimitConfig` defaulting to 8,000 tokens/batch.
-    - Implemented `RollingWindowRateLimiter` enforcing rolling-window constraints for both 3 Requests Per Minute (RPM) and 10,000 Tokens Per Minute (TPM) with a safety margin (500 tokens).
-    - Integrated accurate SDK token counting (`count_tokens`) with heuristic fallback.
-    - Added clean recursive text splitting for oversized elements without silently truncating text.
-    - Handled `RateLimitError` separately from `AuthenticationError`, `APIError` (billing/payment), and transient errors.
-    - Extracted and respected `Retry-After` response headers, using configurable fallback (21.0s) and jitter for rate-limit backoff.
-    - Never expose API keys or secrets in logs, representations, or exceptions.
+  - **Early Embedding Integration & Rate-Limit Pacing (Historical Baseline)**:
+    - Introduced conservative token budgeting, a shared rolling-window limiter, Retry-After handling, retry categories and credential-safe diagnostics.
+    - The original SDK-specific token counting and oversized-text splitting were superseded by Jina integration and Phase 1 response/input validation; the retired adapter and account configuration are now removed.
   - **Automatic Indexing Lifecycle & Partial Batch Persistence (`src/retrieval.py`, `src/storage.py`)**:
     - Shifted indexing lifecycle from lazy (on first search) to automatic (immediately after PDF extraction and chunking).
     - Added partial-batch persistence (`save_partial`, `load_partial`, `delete_partial` in `LocalVectorStore`) so interrupted indexing resumes from the last completed batch without re-embedding earlier chunks.
-    - Enforced that `find_evidence` queries only embed the new question (`input_type="query"`) against existing local vectors without re-indexing document chunks.
+    - Enforced that `find_evidence` queries only embed the new question (query embeddings) against existing local vectors without re-indexing document chunks.
     - Added `is_document_ready()` validation preventing search while indexing is in progress or failed.
-  - **Streamlit Indexing Progress UI & Rerun Safety (`app.py`, `src/ui/components.py`)**:
+  - **Initial UI Indexing Progress & Rerun Safety (Historical, UI Files Removed)**:
     - Added dedicated processing status card tracking the 5 stages: (1) PDF extraction, (2) Text chunking, (3) Document embedding generation, (4) Saving embeddings, (5) Ready to search.
     - Displaying completed chunks, total chunks, progress percentage, and active rate-limit wait notifications.
-    - Secured Streamlit rerun safety: changing widgets or filters does not restart indexing; cached vectors survive reruns.
+    - Secured prototype rerun safety: changing widgets or filters does not restart indexing; cached vectors survive reruns.
     - Failed indexing preserves the extracted document and provides a "🔄 Retry Indexing" action.
   - **Automated Testing Suite (50 Unit Tests Passing 100%)**:
     - `tests/test_models.py`: 4 tests
     - `tests/test_extractor.py`: 4 tests
     - `tests/test_parser.py`: 4 tests
     - `tests/test_chunker.py`: 15 tests (including split publication metadata fragment suppression, cross-page non-suppression, and legitimate numeric content retention)
-    - `tests/test_embeddings.py`: 15 tests (mocked voyage-4-large, batch limits, rate-limit pacing, Retry-After header, billing error, token counting, key security)
+    - `tests/test_embeddings.py`: 15 tests (historical mocked embedding client, batch limits, rate-limit pacing, Retry-After header, billing error, token counting, key security)
     - `tests/test_storage.py`: 9 tests (full cache, partial batch persistence, resumption, cache invalidation, deletion)
     - `tests/test_retrieval.py`: 8 tests (cosine ranking, top-5 limit, lifecycle ready checks, search blocking, partial resumption, query-only embedding)
     - `tests/test_retrieval_evaluation.py`: 10 tests (section-aware ranking, overview favoring abstract/conclusion over references, citation retrieval, methodology/results queries, missing metadata safety, ranking disabled fallback)
@@ -434,7 +451,7 @@ Final handoff review inspected 64 modified/untracked files, including new files 
   - **Isolated Evaluation Layer (`src/evaluation.py`)**:
     - Built standalone `EvaluationRecord`, `EvaluationRun`, and `EvaluationStore` completely decoupled from core retrieval logic.
     - Persistent local storage in `data/evaluation/evaluations.json` with atomic file writes.
-    - Deterministic query run signatures (`compute_signature`) preventing duplicate additions upon Streamlit reruns.
+    - Deterministic query run signatures (`compute_signature`) preventing duplicate additions upon repeated prototype interactions.
     - Full passage text preservation, page numbers, rank positions, section metadata, raw cosine similarities, and ranking scores.
   - **Relevance Labeling (0 / 1 / 2)**:
     - Added `relevance_label` support (2 = directly relevant, 1 = partially relevant, 0 = irrelevant, None = unlabeled).
@@ -442,9 +459,9 @@ Final handoff review inspected 64 modified/untracked files, including new files 
   - **Standardized CSV Export & Re-Import**:
     - Downloadable CSV containing all 17 canonical evaluation columns with RFC 4180 quote and newline escaping.
     - CSV sync uploader safely matching records by ID and updating relevance labels.
-  - **Streamlit Evaluation Tab & Query Action**:
+  - **Initial Evaluation Tab & Query Action (Historical UI)**:
     - "➕ Add to Evaluation Set" button in the Evidence Search results view.
-    - Dedicated "🧪 Evaluation" tab in Streamlit displaying summary metric cards, action bar (Export, Import, Clear), document/status filters, and run history.
+    - Dedicated "🧪 Evaluation" tab in the initial prototype displaying summary metric cards, action bar (Export, Import, Clear), document/status filters, and run history.
     - Persistent access across app restarts, also viewable in the welcome state.
 
 - [x] **Phase 2.5 Evaluation Workflow Stability & Automated Draft Generation**:
@@ -452,7 +469,7 @@ Final handoff review inspected 64 modified/untracked files, including new files 
     - Relevance labels (`0 = Irrelevant`, `1 = Supporting Context`, `2 = Direct Answer`) are saved immediately to `data/evaluation/evaluations.json` via atomic file replacement upon widget interaction.
     - Wired `on_change` callback (`_on_relevance_label_changed`) directly to `EvaluationStore.update_record_label`, eliminating loss of labeling progress on app/browser restarts or unexpected reloads.
   - **Stable Question Selector Interface**:
-    - Replaced the collapsible `st.expander` list with an active Question Selector (`st.selectbox`).
+    - Replaced the collapsible question list with a stable Question Selector in the initial prototype.
     - The selected question remains active across reruns and widget changes via stable session state keys (`eval_selected_run_id`).
     - Renders its 5 retrieved passages in a clean, stable layout without accordion collapsing or position jumps.
     - Added progress metrics: questions fully labeled, passages labeled, passages remaining, and label breakdown (2 / 1 / 0).
@@ -460,15 +477,15 @@ Final handoff review inspected 64 modified/untracked files, including new files 
     - Implemented `generate_draft_evaluation_dataset` in `src/evaluation.py` to extract grounded queries from indexed paper chunks without external API calls or cost.
     - Grounded in section headers, key scientific concepts, and section types; links questions to their `expected_chunk_id` for automated Top-5 Recall evaluation.
     - Explicitly labels test cases with `origin="synthetic_draft"` vs. `origin="manual"`, allowing users to review, filter, or clear draft cases independently.
-- [x] **Phase 2.6 Evaluation Dataset Generator Hardening & Centralized Voyage Rate-Limiting**:
-  - **Retrieval Interface Fix (`src/retrieval.py`, `src/ui/components.py`)**:
+- [x] **Phase 2.6 Evaluation Dataset Generator Hardening & Centralized Embedding Rate-Limiting**:
+  - **Retrieval Interface Fix (`src/retrieval.py`; initial UI subsequently removed)**:
     - Fixed `AttributeError: 'SemanticRetrievalService' object has no attribute 'semantic_retriever'` by correctly utilizing `retrieval_service.retriever` and adding first-class `retrieve()` and `retrieve_batch()` methods on `SemanticRetrievalService`.
     - Directly reuses loaded document vectors (`cached_data[1]`) without re-generating document embeddings.
   - **Centralized Rolling-Window Rate-Limiter (`src/embeddings.py`)**:
-    - Created a shared global singleton `_GLOBAL_RATE_LIMITER` ensuring all `VoyageEmbeddingService` instances share the exact same 3 RPM and 10,000 TPM rolling 60-second window across Streamlit reruns, background workers, and tabs.
+    - Created a shared global singleton `_GLOBAL_RATE_LIMITER` so embedding clients share a process-local rolling quota window. The historical account defaults were superseded by the current Jina configuration.
     - Implemented batched query embedding `embed_queries(queries: list[str])` sending all draft questions in a single API call (~150 tokens), avoiding multiple discrete API calls and preventing rate-limit stalls.
     - Added an internal query embedding cache avoiding duplicate embedding requests for identical queries.
-  - **Resilient Evaluation Dataset Generation & Resumption (`src/ui/components.py`)**:
+  - **Resilient Evaluation Dataset Generation & Resumption (Historical Prototype UI)**:
     - Deduplicates draft queries against already stored evaluation runs before embedding or retrieving.
     - Resumes gracefully if interrupted without repeating completed embedding work or duplicating evaluation records.
   - **Regression Test Coverage**:
@@ -478,8 +495,8 @@ Final handoff review inspected 64 modified/untracked files, including new files 
   - **Groq Integration & Model Configuration (`src/generation.py`)**:
     - Direct OpenAI-compatible client integration connecting to official Groq API endpoint (`https://api.groq.com/openai/v1`).
     - Configured for `openai/gpt-oss-20b` default (with `openai/gpt-oss-120b` fallback).
-    - API keys loaded purely from environment variables (`GROQ_API_KEY`, `VOYAGE_API_KEY`) and local `.env` files via `python-dotenv`.
-    - Removed all raw API key input fields from the Streamlit sidebar; replaced with non-leaking Configured / Missing status indicators and setup guidance.
+    - API keys loaded purely from environment variables (provider keys; current supported keys are `GROQ_API_KEY` and `JINA_API_KEY`) and local `.env` files via `python-dotenv`.
+    - Removed all raw API key input fields from the initial prototype sidebar; replaced with non-leaking Configured / Missing status indicators and setup guidance.
     - Placeholder-only `.env.example` committed; actual `.env` strictly git-ignored.
   - **Plain Text Answer Generation & Conservative Normalizer (`src/generation.py`)**:
     - System prompt strictly instructs model to avoid Markdown bold, italics, headings, decorative asterisks, and unnecessary quotes around ordinary phrases.
@@ -501,7 +518,7 @@ Final handoff review inspected 64 modified/untracked files, including new files 
   - Created endpoints for document upload, processing status, structured document retrieval, vector evidence retrieval, grounded Groq synthesis, and evaluation dataset management.
   - Added Server-Sent Events (SSE) `/api/documents/{id}/events` providing truthful 5-stage document lifecycle progress.
   - Tested with offline mocked unit tests in `tests/test_api.py`.
-  - Preserved existing Streamlit application on port 8501.
+  - Kept the initial prototype during the API transition; it has since been retired and removed.
 
 - [x] **Phase 2 Migration: Frontend Foundation, Landing Page & Groq Resilience**:
   - **Groq Integration Investigation & Hardening (`src/generation.py`, `src/api/routers/generation.py`)**:
@@ -519,7 +536,7 @@ Final handoff review inspected 64 modified/untracked files, including new files 
   - **Landing Page Design & Scientific Research Aesthetic**:
     - Implemented visual palette: Deep Navy (`#0b1120`, `#172554`), Cool White (`#f8fafc`), Teal (`#14b8a6`), slate accents.
     - Full-screen Hero section with background grid, clear scientific branding, and headline.
-    - `Navbar.tsx` displaying live Voyage AI and Groq backend connection pills and a direct link to the Streamlit companion.
+    - `Navbar.tsx` introduced embedding and Groq configuration indicators. Current UI shows Jina/Groq only; prototype companion links have been removed.
     - PDF Drag-and-Drop + File Picker `Dropzone.tsx` with MIME/extension and 50MB file size validation, selected file preview card, and duplicate submission locking.
     - 4 Technical Feature Pillars (`FeatureSections.tsx`): Evidence-Grounded Research Q&A, Structured Paper Reading & Layout Navigation, Tables/Figures & Document Insights, Research Evaluation & Benchmark Exports.
     - Academic `Footer.tsx` with architecture badges.
@@ -528,10 +545,10 @@ Final handoff review inspected 64 modified/untracked files, including new files 
     - Real-time progress tracking actual backend states: Validate & Hash -> Docling Layout Analysis -> Structure Normalization -> Semantic Chunking -> Vector Indexing.
     - Integrated Server-Sent Events (`/api/documents/{id}/events`) with automatic fallback to polling `/api/documents/{id}/status`.
     - Graceful error recovery with user-friendly error banners and retry action.
-  - **Minimal Workspace Scope (`WorkspacePlaceholder.tsx`)**:
+  - **Minimal Workspace Scope (Historical Placeholder, Subsequently Removed)**:
     - Post-processing placeholder on `/workspace/:documentId`.
     - Displays confirmed document metadata (document ID, filename, pages, structured elements, tables, figures).
-    - Direct handoff link to the Streamlit application on port 8501 for immediate deep interaction.
+    - The initial handoff UI was superseded by the full React workspace; the unused placeholder and its companion links are now removed.
     - Clean call-to-action to upload another paper.
   - **Build Verification**:
     - `npm run build` succeeds cleanly with 0 TypeScript errors.
@@ -591,24 +608,23 @@ Final handoff review inspected 64 modified/untracked files, including new files 
   - **Verification & Empirical Validation**:
     - 145 unit tests passing 100% offline (`python -m unittest discover tests`).
     - Frontend production build (`npm run build`) builds cleanly with zero errors.
-    - Live end-to-end verification against running FastAPI (`:8000`) and Vite (`:5173`) confirmed 37 figures extracted, HTTP 200 PNG image delivery, and real cosine similarities (e.g. 0.5812, 0.5452, 0.5425) with zero Voyage rate-limit violations.
+    - Live end-to-end verification against running FastAPI (`:8000`) and Vite (`:5173`) confirmed 37 figures extracted, HTTP 200 PNG image delivery, and real cosine similarities (e.g. 0.5812, 0.5452, 0.5425) without embedding rate-limit violations.
 
-- [x] **Phase 3.7 Jina AI Embedding Migration & Streamlit Retirement (Completed & Verified)**:
-  - **Streamlit Retirement**:
-    - Officially retired Streamlit as an actively maintained application. React + FastAPI established as the sole primary application.
-    - Preserved `app.py` and `src/ui/` as an unmaintained legacy prototype without adding dependencies or modifying its Voyage integration.
+- [x] **Phase 3.7 Jina AI Embedding Migration & Initial UI Retirement (Completed & Verified)**:
+  - **Initial UI Retirement**:
+    - Officially retired the initial Python UI as an actively maintained application. React + FastAPI established as the sole primary application.
+    - The archived `app.py` and `src/ui/` files were subsequently removed during the 2026-11-13 repository cleanup; shared domain processing and research data remain.
     - Cleaned up primary documentation (`README.md`, `PROJECT.md`, `AGENTS.md`, `ARCHITECTURE.md`, `DECISIONS.md`) to guide users exclusively to React + FastAPI.
   - **Jina AI Embeddings (`jina-embeddings-v5-text-small`) Integration**:
     - Implemented `JinaEmbeddingService` in `src/embeddings.py` adhering to `EmbeddingService(ABC)`.
     - Integrated with synchronous `POST https://api.jina.ai/v1/embeddings` using `httpx`.
     - Configured 1024 output dimensions, `"normalized": True`, and asymmetric task LoRA routing (`retrieval.passage` for document chunks, `retrieval.query` for search questions).
     - Configured rolling-window rate-limiting and token budgeting for Jina's 100 RPM and 100,000 TPM tier with `Retry-After` header extraction and jittered backoff.
-    - Preserved `VoyageEmbeddingService` as an inactive fallback without dual-execution bloat.
   - **Cache Isolation**:
-    - Deterministic composite SHA-256 cache keys incorporate the model name (`jina-embeddings-v5-text-small`), guaranteeing that new Jina vectors and legacy Voyage vectors remain cleanly segregated on disk without manual cache purging.
+    - Deterministic composite SHA-256 cache keys incorporate the model name (`jina-embeddings-v5-text-small`), guaranteeing that current Jina vectors and incompatible historical vectors remain cleanly segregated on disk without manual cache purging.
   - **FastAPI State & System Status**:
     - Updated `AppState.get_embedding_service()` in `src/api/state.py` to activate `JinaEmbeddingService` by default.
-    - Updated `SystemStatusResponse` in `src/api/schemas.py` and `src/api/routers/system.py` to provide generic `embedding_*` fields alongside backward-compatible aliases.
+    - Updated `SystemStatusResponse` in `src/api/schemas.py` and `src/api/routers/system.py` to provide generic `embedding_*` fields and Jina configuration information. Retired-provider aliases were subsequently removed.
   - **React Frontend Reflection**:
     - Updated `SystemStatus` interface in `frontend/src/api/client.ts`.
     - Updated `WorkspaceSidebar.tsx`, `Navbar.tsx`, `ProcessingModal.tsx`, `FeatureSections.tsx`, `LandingPage.tsx`, and `Footer.tsx` to display Jina AI status accurately.
@@ -633,7 +649,7 @@ The supported application's current instructions are in `SUPABASE_SETUP.md`. Con
 
 ### Prerequisites
 - Python 3.13+ virtual environment in `.venv/`
-- Node.js v18+ with `npm`
+- Node.js 22.12+ with `npm` (required by Vite 8)
 
 ### Backend Startup (FastAPI)
 ```powershell
@@ -675,7 +691,6 @@ VITE_API_BASE_URL="http://localhost:8000"
 ## 6. Known Limitations
 - **Jina AI Free Tier Limits**: 100 RPM and 100,000 TPM restrictions enforced by centralized global rate limiter.
 - **Groq Free Tier Rate Limits**: Standard TPM/RPM limits apply per model. Model defaults to `openai/gpt-oss-20b`.
-- **Legacy Streamlit Prototype**: `app.py` is unmaintained and retained solely for historical reference.
 
 
 

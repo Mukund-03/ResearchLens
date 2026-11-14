@@ -1,32 +1,23 @@
-# React + TypeScript + Vite
+# ResearchLens frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The supported research workspace uses React 19, Vite 8, TypeScript and Tailwind CSS v4. It connects to FastAPI for document ingestion, structured reading, Jina semantic retrieval, Groq grounded answers and evaluation tools. Supabase Auth controls access to the library and workspace.
 
-Currently, two official plugins are available:
+Copy `.env.example` to `.env` only if no local configuration exists, then set `VITE_API_BASE_URL`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. All Vite values are public; embedding, generation, database and Storage secrets belong on the backend. See [the project README](../README.md) and [Supabase setup](../SUPABASE_SETUP.md) for backend and worker configuration.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From this directory:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```powershell
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The development application opens at `http://localhost:5173`. Verify changes with:
+
+```powershell
+npm test
+npm run lint
+./node_modules/.bin/tsc.cmd -b --pretty false
+npm run build
+```
+
+Jina `jina-embeddings-v5-text-small` with 1024 dimensions is the only embedding provider. Missing configuration and upstream failures are reported visibly in the existing ingestion and search flows.

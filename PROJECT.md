@@ -20,10 +20,10 @@ ResearchLens solves these challenges by combining advanced layout analysis with 
 
 ## 4. Current Architecture & Feature Status
 
-ResearchLens has transitioned from an initial Python prototype to a production-grade decoupled web application:
+ResearchLens has transitioned from an initial Python prototype to a decoupled React/FastAPI application with Supabase persistence:
 - **Primary Frontend**: React 19 + Vite 8 + TypeScript + Tailwind CSS v4 (`frontend/`)
 - **Primary Backend**: FastAPI + Uvicorn (`src/api/`)
-- **Legacy Prototype**: Streamlit (`app.py`, `src/ui/`) is retained as an unmaintained legacy prototype.
+- **Durable Persistence & Ingestion**: Supabase PostgreSQL + pgvector, private Storage, Auth/RLS, and an independent ingestion worker (`src/cloud/`). The initial UI prototype has been removed.
 
 ### Currently Implemented Features
 - [x] **Document Reader Core**: Decoupled parsing engine leveraging Docling layout analysis and PyPDFium2.
@@ -32,7 +32,7 @@ ResearchLens has transitioned from an initial Python prototype to a production-g
 - [x] **High-Resolution Figure Extraction**: On-demand and pre-extracted PNG figure crops with modal zoom.
 - [x] **Multi-Modal Element Classification**: Automatic typing of titles, section headers, paragraphs, formulas, references, and headers/footers.
 - [x] **Page Provenance Tracking**: Association of every element with its source page number and bounding coordinates.
-- [x] **Dense Vector Embeddings (Jina AI)**: Active `jina-embeddings-v5-text-small` (1024-dim) with task-specific adapters (`retrieval.passage` / `retrieval.query`).
+- [x] **Dense Vector Embeddings (Jina AI)**: Sole provider `jina-embeddings-v5-text-small` (1024-dim) with task-specific adapters (`retrieval.passage` / `retrieval.query`). Missing credentials and upstream failures produce visible errors; there is no provider fallback.
 - [x] **Intent-Driven Semantic Retrieval**: NumPy cosine similarity ranking with section-aware boosts and reference penalties.
 - [x] **Grounded Research Q&A (RAG)**: Factually grounded answer generation with Groq (`openai/gpt-oss-20b`) and verified bracketed citations.
 - [x] **Retrieval Evaluation Suite**: Offline evaluation dataset generator, relevance labeling (`[0/1/2]`), and CSV export/import.
@@ -43,6 +43,7 @@ ResearchLens has transitioned from an initial Python prototype to a production-g
 - **Backend API**: FastAPI, Pydantic, Uvicorn, Python 3.13+
 - **Document Understanding Engine**: Docling (`docling`, `docling-core`), PyPDFium2, Pillow, Pandas
 - **Embedding & Semantic Search**: Jina AI (`jina-embeddings-v5-text-small`, 1024-dim), NumPy
+- **Vector Storage & Lifecycle**: Supabase PostgreSQL + pgvector, private Storage, Auth/RLS, durable worker and immutable document revisions
 - **Grounded LLM Generation**: Groq API (`openai/gpt-oss-20b`)
 - **Testing & Verification**: Python Standard Library `unittest` (all tests run 100% offline)
 

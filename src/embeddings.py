@@ -1,25 +1,22 @@
 """Embedding service integration for ResearchLens.
 
-Provides high-dimensional semantic embeddings using Jina AI (default: jina-embeddings-v5-text-small)
-and Voyage AI (legacy/fallback: voyage-4-large), respecting API batch limits, handling rate limits,
+Provides 1024-dimensional semantic embeddings exclusively through Jina AI
+(jina-embeddings-v5-text-small), respecting batch limits, handling rate limits,
 pacing requests over rolling windows, and securing credentials.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 import logging
 from src.validation import validate_vectors
 from src.provider_policy import (BudgetTransport, ProviderError, current_budget,
     operation_budget, call_with_retry, status_failure, transport_timeout)
-import math
 import os
-import random
 import threading
 import time
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Optional
+from typing import Callable, Optional
 
 try:
     from dotenv import load_dotenv
@@ -29,31 +26,6 @@ except ImportError:
 
 import httpx
 import numpy as np
-
-try:
-    import voyageai
-    from voyageai.error import (
-        APIConnectionError,
-        APIError,
-        AuthenticationError,
-        InvalidRequestError,
-        RateLimitError,
-        ServerError,
-        ServiceUnavailableError,
-        Timeout,
-        VoyageError,
-    )
-except ImportError:
-    voyageai = None
-    APIConnectionError = Exception
-    APIError = Exception
-    AuthenticationError = Exception
-    InvalidRequestError = Exception
-    RateLimitError = Exception
-    ServerError = Exception
-    ServiceUnavailableError = Exception
-    Timeout = Exception
-    VoyageError = Exception
 
 logger = logging.getLogger(__name__)
 
@@ -68,51 +40,20 @@ def estimate_token_count_safe(text: str) -> int:
     return max(1, len(text) // 4 + 1)
 
 
-def split_oversized_text(text: str, max_chars: int) -> list[str]:
-    """Cleanly split an oversized text chunk into sub-pieces without losing content."""
-    if len(text) <= max_chars:
-        return [text]
-
-    for sep in ["\n\n", "\n", ". ", " "]:
-        if sep in text:
-            parts = text.split(sep)
-            recombined: list[str] = []
-            buf: list[str] = []
-            buf_len = 0
-            for p in parts:
-                p_len = len(p) + (len(sep) if buf else 0)
-                if buf_len + p_len > max_chars and buf:
-                    recombined.append(sep.join(buf))
-                    buf = [p]
-                    buf_len = len(p)
-                else:
-                    buf.append(p)
-                    buf_len += p_len
-            if buf:
-                recombined.append(sep.join(buf))
-            if all(len(p) <= max_chars for p in recombined):
-                return recombined
-
-    # Fallback to character chunks if no delimiters found
-    return [text[i : i + max_chars] for i in range(0, len(text), max_chars)]
-
-
 @dataclass
 class RateLimitConfig:
     """Configurable rate limiting and batch token budgeting.
 
-    Defaults align with the Voyage AI free tier restrictions (3 RPM and 10K TPM).
+    Defaults align with the Jina AI limits (100 RPM and 100K TPM).
     """
 
-    requests_per_minute: int = 3
-    tokens_per_minute: int = 10000
-    max_batch_tokens: int = 8000
+    requests_per_minute: int = 100
+    tokens_per_minute: int = 100000
+    max_batch_tokens: int = 30000
     max_batch_inputs: int = 1000
-    safety_margin_tokens: int = 500  # Effective TPM = 9500
-    retry_after_fallback: float = 21.0
+    safety_margin_tokens: int = 2000  # Effective TPM = 98000
     max_retries: int = 3
     backoff_factor: float = 1.5
-    backoff_jitter: bool = True
 
 
 class RollingWindowRateLimiter:
@@ -219,7 +160,7 @@ class RollingWindowRateLimiter:
 
 
 # Module-level centralized rolling-window rate limiter ensuring all service instances
-# across the application and Streamlit reruns share the exact same 3 RPM / 10K TPM window.
+# share the configured Jina RPM / TPM window within the process.
 _GLOBAL_RATE_LIMITER: Optional[RollingWindowRateLimiter] = None
 _GLOBAL_RATE_LIMITER_LOCK = threading.Lock()
 
@@ -280,394 +221,6 @@ class EmbeddingService(ABC):
     def get_output_dimension(self) -> int:
         """Return the dimension of generated embedding vectors."""
         pass
-
-
-class VoyageEmbeddingService(EmbeddingService):
-    """Official Voyage AI client implementation using voyage-4-large.
-
-    Enforces input_type ('document' vs 'query'), default 1024-dim output,
-    token-aware batch budgeting, centralized rolling-window rate-limiting (3 RPM / 10K TPM),
-    Retry-After compliance, and strict API key security.
-    """
-
-    DEFAULT_MODEL = "voyage-4-large"
-    DEFAULT_DIMENSION = 1024
-
-    def __init__(
-        self,
-        api_key: Optional[str] = None,
-        model: str = DEFAULT_MODEL,
-        output_dimension: int = DEFAULT_DIMENSION,
-        max_retries: int = 3,
-        backoff_factor: float = 1.5,
-        timeout: float = 60.0,
-        client: Optional[Any] = None,
-        rate_limit_config: Optional[RateLimitConfig] = None,
-        rate_limiter: Optional[RollingWindowRateLimiter] = None,
-    ) -> None:
-        """Initialize the Voyage AI embedding service.
-
-        Args:
-            api_key: Optional API key. If omitted, read from VOYAGE_API_KEY environment variable.
-            model: Embedding model name (defaults to 'voyage-4-large').
-            output_dimension: Target vector dimension (defaults to 1024).
-            max_retries: Maximum attempts for transient network or rate-limit errors.
-            backoff_factor: Multiplier for exponential backoff wait times.
-            timeout: Request timeout in seconds.
-            client: Optional pre-configured voyageai.Client (useful for dependency injection in tests).
-            rate_limit_config: Rate limit and batch token budget configuration.
-            rate_limiter: Shared RollingWindowRateLimiter instance. If None, uses the centralized
-                         module-level rate limiter to ensure global 3 RPM enforcement.
-        """
-        self.model = model
-        self.output_dimension = output_dimension
-        self.max_retries = max_retries
-        self.backoff_factor = backoff_factor
-        self.timeout = timeout
-        self.rate_config = rate_limit_config or RateLimitConfig(
-            max_retries=max_retries,
-            backoff_factor=backoff_factor,
-        )
-        # Centralized rate limiter ensures all service instances share the rolling 60s limit
-        self.rate_limiter = rate_limiter or get_global_rate_limiter(self.rate_config)
-
-        resolved_key = api_key or os.environ.get("VOYAGE_API_KEY")
-        self._has_key = bool(resolved_key and resolved_key.strip())
-
-        if client is not None:
-            self._client = client
-        elif self._has_key:
-            self._client = voyageai.Client(
-                api_key=resolved_key.strip() if resolved_key else None,
-                timeout=timeout,
-            )
-        else:
-            self._client = None
-
-        logger.info(
-            "Initialized VoyageEmbeddingService (model=%s, dimension=%d, configured=%s, limits=%d RPM / %d TPM)",
-            self.model,
-            self.output_dimension,
-            self._has_key or client is not None,
-            self.rate_config.requests_per_minute,
-            self.rate_config.tokens_per_minute,
-        )
-
-    def __repr__(self) -> str:
-        # Strictly never expose API key in string representation
-        return (
-            f"VoyageEmbeddingService(model={self.model!r}, "
-            f"dimension={self.output_dimension}, configured={self.is_configured()})"
-        )
-
-    def is_configured(self) -> bool:
-        """Return True if an API client or key is configured and ready."""
-        return self._client is not None
-
-    def get_model_name(self) -> str:
-        return self.model
-
-    def get_output_dimension(self) -> int:
-        return self.output_dimension
-
-    def _ensure_client(self) -> Any:
-        """Check client readiness and return active client or raise informative error."""
-        if self._client is None:
-            # Re-check environment in case it was updated dynamically
-            env_key = os.environ.get("VOYAGE_API_KEY")
-            if env_key and env_key.strip():
-                self._client = voyageai.Client(
-                    api_key=env_key.strip(),
-                    timeout=self.timeout,
-                )
-                self._has_key = True
-                return self._client
-
-            raise ValueError(
-                "Voyage API key is not configured. Please set the VOYAGE_API_KEY "
-                "environment variable or provide it in your .env file."
-            )
-        return self._client
-
-    def count_tokens(self, texts: list[str]) -> int:
-        """Accurately count tokens using the SDK client tokenizer if supported, or safe fallback."""
-        if not texts:
-            return 0
-        if self._client is not None and hasattr(self._client, "count_tokens"):
-            try:
-                count = self._client.count_tokens(texts, model=self.model)
-                if isinstance(count, int):
-                    return count
-            except Exception as exc:
-                logger.debug("SDK count_tokens call failed (%s); using fallback estimator", exc)
-
-        return sum(estimate_token_count_safe(t) for t in texts)
-
-    def _call_embed_with_retry(
-        self,
-        texts: list[str],
-        input_type: str,
-        wait_callback: Optional[Callable[[float, str], None]] = None,
-    ) -> list[list[float]]:
-        """Call client.embed respecting rate limits, Retry-After headers, and exponential backoff."""
-        client = self._ensure_client()
-        attempt = 0
-        last_error: Optional[Exception] = None
-
-        # 1. Accurately count or estimate tokens for this request
-        tokens_for_call = self.count_tokens(texts)
-
-        while attempt <= self.max_retries:
-            # Pace request through rolling-window rate limiter
-            self.rate_limiter.acquire(tokens_for_call, wait_callback=wait_callback)
-
-            try:
-                result = client.embed(
-                    texts=texts,
-                    model=self.model,
-                    input_type=input_type,
-                    output_dimension=self.output_dimension,
-                    output_dtype="float",
-                    truncation=False,
-                )
-                return result.embeddings
-
-            except AuthenticationError:
-                logger.error("Voyage AI Authentication Error: invalid API key.")
-                raise PermissionError(
-                    "Voyage AI authentication failed: Invalid or expired API key. "
-                    "Please check your VOYAGE_API_KEY configuration."
-                ) from None
-
-            except RateLimitError as exc:
-                last_error = exc
-                headers = getattr(exc, "headers", {}) or {}
-                retry_after_header = (
-                    headers.get("retry-after")
-                    or headers.get("Retry-After")
-                    or headers.get("RETRY-AFTER")
-                )
-
-                retry_after_sec: Optional[float] = None
-                if retry_after_header:
-                    try:
-                        retry_after_sec = float(retry_after_header)
-                    except (ValueError, TypeError):
-                        pass
-
-                if retry_after_sec is not None:
-                    wait_sec = retry_after_sec
-                elif self.backoff_factor < 1.0:
-                    wait_sec = self.backoff_factor * (2**attempt)
-                else:
-                    wait_sec = self.rate_config.retry_after_fallback
-
-                if self.rate_config.backoff_jitter and self.backoff_factor >= 1.0:
-                    wait_sec += random.uniform(0.1, 1.0)
-
-                msg = (
-                    f"Voyage AI Rate limit exceeded (attempt {attempt + 1}/{self.max_retries + 1}). "
-                    f"Waiting {wait_sec:.1f}s before retrying..."
-                )
-                logger.warning(msg)
-                if wait_callback:
-                    wait_callback(wait_sec, msg)
-                time.sleep(wait_sec)
-                attempt += 1
-
-            except (Timeout, APIConnectionError, ServiceUnavailableError, ServerError) as exc:
-                last_error = exc
-                wait_sec = self.backoff_factor * (2**attempt)
-                if self.rate_config.backoff_jitter:
-                    wait_sec += random.uniform(0.1, 0.5)
-
-                msg = (
-                    f"Voyage AI transient error {type(exc).__name__} (attempt {attempt + 1}/{self.max_retries + 1}). "
-                    f"Retrying in {wait_sec:.1f}s..."
-                )
-                logger.warning(msg)
-                if wait_callback:
-                    wait_callback(wait_sec, msg)
-                time.sleep(wait_sec)
-                attempt += 1
-
-            except (InvalidRequestError, APIError, VoyageError) as exc:
-                err_msg = str(exc)
-                # Check for explicit billing/payment requirement
-                http_status = getattr(exc, "http_status", None)
-                if http_status == 402 or "payment method" in err_msg.lower() and "add a payment method" in err_msg.lower() and "reduced rate limits" not in err_msg.lower():
-                    logger.error("Voyage AI Billing Error: %s", err_msg)
-                    raise PermissionError(f"Voyage AI Billing Error: {err_msg}") from None
-
-                logger.error("Voyage AI Request Error: %s", err_msg)
-                raise RuntimeError(f"Voyage AI API request failed: {err_msg}") from None
-
-            except Exception as exc:
-                logger.error("Unexpected error during Voyage AI embedding: %s", exc)
-                raise RuntimeError(f"Unexpected error while generating embeddings: {exc}") from None
-
-        raise TimeoutError(
-            f"Failed to generate embeddings after {self.max_retries + 1} attempts. "
-            f"Last error: {last_error}"
-        )
-
-    def _batch_texts(self, texts: list[str]) -> list[list[str]]:
-        """Partition texts into batches respecting max_batch_inputs and max_batch_tokens."""
-        batches: list[list[str]] = []
-        current_batch: list[str] = []
-        current_tokens = 0
-
-        # Max characters per chunk before splitting (~3 chars per token heuristic)
-        max_chars = self.rate_config.max_batch_tokens * 3
-
-        flattened_texts: list[str] = []
-        for t in texts:
-            t_tokens = self.count_tokens([t])
-            if t_tokens > self.rate_config.max_batch_tokens:
-                # Split oversized text cleanly without silent truncation
-                sub_parts = split_oversized_text(t, max_chars)
-                flattened_texts.extend(sub_parts)
-            else:
-                flattened_texts.append(t)
-
-        for t in flattened_texts:
-            t_tokens = self.count_tokens([t])
-
-            too_many_inputs = len(current_batch) >= self.rate_config.max_batch_inputs
-            too_many_tokens = (current_tokens + t_tokens) > self.rate_config.max_batch_tokens
-
-            if (too_many_inputs or too_many_tokens) and current_batch:
-                batches.append(current_batch)
-                current_batch = [t]
-                current_tokens = t_tokens
-            else:
-                current_batch.append(t)
-                current_tokens += t_tokens
-
-        if current_batch:
-            batches.append(current_batch)
-
-        return batches
-
-    def embed_documents(
-        self,
-        texts: list[str],
-        progress_callback: Optional[Callable[[int, int, str], None]] = None,
-        wait_callback: Optional[Callable[[float, str], None]] = None,
-    ) -> list[list[float]]:
-        """Embed document chunks using input_type='document' and batch partitioning.
-
-        Args:
-            texts: List of document text passages.
-            progress_callback: Optional callback(completed_chunks, total_chunks, status_text).
-            wait_callback: Optional callback(wait_seconds, reason_text) for rate limiter pacing.
-        """
-        if not texts:
-            return []
-
-        batches = self._batch_texts(texts)
-        total_chunks = len(texts)
-        logger.info(
-            "Embedding %d document chunks across %d batch(es) using model '%s'",
-            total_chunks,
-            len(batches),
-            self.model,
-        )
-
-        all_embeddings: list[list[float]] = []
-        completed = 0
-
-        for batch_idx, batch in enumerate(batches):
-            if progress_callback:
-                progress_callback(
-                    completed,
-                    total_chunks,
-                    f"Embedding batch {batch_idx + 1}/{len(batches)} ({len(batch)} chunks)...",
-                )
-
-            batch_embeddings = self._call_embed_with_retry(
-                texts=batch,
-                input_type="document",
-                wait_callback=wait_callback,
-            )
-            all_embeddings.extend(batch_embeddings)
-            completed = min(total_chunks, completed + len(batch))
-
-            if progress_callback:
-                progress_callback(
-                    completed,
-                    total_chunks,
-                    f"Completed batch {batch_idx + 1}/{len(batches)}",
-                )
-
-        return all_embeddings
-
-    def embed_queries(
-        self,
-        queries: list[str],
-        wait_callback: Optional[Callable[[float, str], None]] = None,
-    ) -> list[list[float]]:
-        """Embed multiple queries using input_type='query', batching requests to conserve API quota.
-
-        Checks internal query cache first. For any uncached queries, batches them into the minimum
-        number of requests (subject to max_batch_tokens/max_batch_inputs) and records them into cache.
-        """
-        if not queries:
-            return []
-
-        cleaned_queries = [(q or "").strip() for q in queries]
-        for q in cleaned_queries:
-            if not q:
-                raise ValueError("Query string cannot be empty or whitespace.")
-
-        # Cache lookup
-        if not hasattr(self, "_query_cache"):
-            self._query_cache: dict[str, list[float]] = {}
-
-        results: list[Optional[list[float]]] = [self._query_cache.get(q) for q in cleaned_queries]
-
-        uncached_indices: list[int] = [i for i, r in enumerate(results) if r is None]
-        if not uncached_indices:
-            return [r for r in results if r is not None]
-
-        uncached_texts = [cleaned_queries[i] for i in uncached_indices]
-        batches = self._batch_texts(uncached_texts)
-
-        generated_embeddings: list[list[float]] = []
-        for batch in batches:
-            batch_emb = self._call_embed_with_retry(
-                texts=batch,
-                input_type="query",
-                wait_callback=wait_callback,
-            )
-            generated_embeddings.extend(batch_emb)
-
-        if len(generated_embeddings) != len(uncached_texts):
-            raise RuntimeError(
-                f"Voyage AI returned {len(generated_embeddings)} embeddings for {len(uncached_texts)} queries."
-            )
-
-        for idx, emb in zip(uncached_indices, generated_embeddings):
-            self._query_cache[cleaned_queries[idx]] = emb
-            results[idx] = emb
-
-        return [r for r in results if r is not None]
-
-    def embed_query(
-        self,
-        query: str,
-        wait_callback: Optional[Callable[[float, str], None]] = None,
-    ) -> list[float]:
-        """Embed a single query using input_type='query' and shared rate limiter."""
-        query_text = (query or "").strip()
-        if not query_text:
-            raise ValueError("Query string cannot be empty or whitespace.")
-
-        embeddings = self.embed_queries([query_text], wait_callback=wait_callback)
-        if not embeddings or len(embeddings) == 0:
-            raise RuntimeError("Voyage AI returned empty embedding for query.")
-
-        return embeddings[0]
 
 
 class JinaEmbeddingService(EmbeddingService):

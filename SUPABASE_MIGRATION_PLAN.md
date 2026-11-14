@@ -1,9 +1,10 @@
 # ResearchLens — Supabase Architecture and Migration Plan
 
-**Status:** Proposal for review; implementation is not authorized.  
+**Status:** Historical planning record from 2026-11-09. The Supabase runtime has since been implemented; current configuration and acceptance boundaries are documented in README.md, ARCHITECTURE.md, SUPABASE_SETUP.md and SUPABASE_STATUS.md.
+
 **Investigation date:** 2026-11-09.  
 **Supabase project:** `odhvvdqecmqyapmlfqmk`.  
-**Scope:** PostgreSQL, pgvector, private Storage, Supabase Auth, Google sign-in, USER/ADMIN authorization, and migration of existing functionality. Only this planning document was created. No application, environment, existing documentation, database, Storage, or Auth configuration was changed.
+**Scope:** PostgreSQL, pgvector, private Storage, Supabase Auth, Google sign-in, USER/ADMIN authorization, and migration of existing functionality. At the original investigation, only this planning document was created. The inventory and recommendations below record that historical snapshot and do not override current runtime decisions.
 
 ## 1. Executive summary
 
@@ -88,7 +89,7 @@ The domain table serializer emits string columns and record dictionaries with mi
 
 [src/chunker.py](src/chunker.py) performs section-bounded layout-aware chunking, suppresses recurring headers/publication fragments and duplicate captions, uses table Markdown/figure captions, and preserves contributing element IDs/pages. Defaults are maximum 500, minimum 40, and configured overlap 40 tokens. The current loop does not actually apply overlap; the migration must not quietly activate it. Embedding input prefixes the section heading; displayed evidence text remains unchanged.
 
-[src/embeddings.py](src/embeddings.py) uses Jina as the active FastAPI provider: `jina-embeddings-v5-text-small`, 1024 dimensions, normalized vectors, `retrieval.passage` and `retrieval.query` tasks. It has synchronous httpx calls, validation, batching/retries, a process-local rolling limiter, and an in-memory query cache keyed by query text. Voyage code exists for legacy compatibility but is not the current API provider. The limiter/cache do not coordinate across processes; the cache can retain users' question text in process memory.
+[src/embeddings.py](src/embeddings.py) uses Jina as the active FastAPI provider: `jina-embeddings-v5-text-small`, 1024 dimensions, normalized vectors, `retrieval.passage` and `retrieval.query` tasks. It has synchronous httpx calls, validation, batching/retries, a process-local rolling limiter, and an in-memory query cache keyed by query text. Jina is now the only embedding implementation; retired compatibility code has been removed. The limiter/cache do not coordinate across processes; the cache can retain users' question text in process memory.
 
 [src/storage.py](src/storage.py) supplies a `VectorStore` abstraction and `LocalVectorStore` JSON persistence under `.cache/embeddings`. The validated format is `2.0`; the identity version is `v4_validated_index`. It validates composite cache/configuration identity, checksums, counts, ordered chunk mappings, dimensions, finite vectors, and chunk provenance. Atomic saves and partial-prefix resumption are working functionality to preserve.
 
@@ -123,7 +124,7 @@ Three transport paths need special handling: native `EventSource` cannot set Bea
 
 [src/evaluation.py](src/evaluation.py) persists runs and passage/label snapshots in `data/evaluation/evaluations.json`. Signatures use document ID, lowercased question, and ordered chunk IDs; labels are 0/1/2. CSV import can add records. All routes in [src/api/routers/evaluation.py](src/api/routers/evaluation.py) are presently global/public, including label updates and import/export. These contain questions and full passage text, so they require the same ownership protection as documents. Draft question construction is local, but subsequent retrieval calls Jina for query embeddings; the whole draft workflow is not API-cost-free. Current API metrics are precision@1/3/5 and MRR; NDCG is not calculated by that endpoint.
 
-Current configuration loads `.env` through dotenv and uses `JINA_API_KEY`, `GROQ_API_KEY`, `ADMIN_API_KEY`/`RESEARCHLENS_ADMIN_KEY`, and `VITE_API_BASE_URL`. Backend storage paths are defaults in `AppState`. Legacy Voyage configuration is retained in source. A credential-like Jina value was found in `.env.example`; it is intentionally omitted from this plan. Verify whether it is real and, if so, rotate/remove it in separately approved security work before public deployment.
+Current configuration loads `.env` through dotenv and uses `JINA_API_KEY`, `GROQ_API_KEY`, `ADMIN_API_KEY`/`RESEARCHLENS_ADMIN_KEY`, and `VITE_API_BASE_URL`. Backend storage paths are defaults in `AppState`. Retired provider configuration has since been removed. A credential-like Jina value was found in `.env.example`; it is intentionally omitted from this plan. Verify whether it is real and, if so, rotate/remove it in separately approved security work before public deployment.
 
 The inspected virtual environment includes FastAPI, Docling, docling-core, PyPDFium, httpx, NumPy, and dotenv. Psycopg/asyncpg/Supabase/PyJWT/cryptography were absent. No tracked root `requirements.txt`/`pyproject.toml` was found; reproducible backend dependency locking is a migration prerequisite. The actual Groq integration uses the OpenAI client rather than a separate Groq SDK.
 
@@ -144,9 +145,9 @@ Existing [tests](tests) cover API, parser/extractor, models, chunker, embeddings
 | Shared-key admin access | Dashboard authorization | Supabase JWT + fresh ADMIN lookup. |
 | Provider limiter/query cache | Process-only optimization | Initially one bounded worker; scope/cache expiration and later distributed limits as needed. |
 | Docling/model downloads and temp files | Processing runtime | Managed worker image/cache and bounded private scratch; never authoritative document storage. |
-| Streamlit legacy prototype | Unmaintained local UI | Outside migration; do not expose it as a bypass around FastAPI authentication. |
+| Initial Python UI prototype | Historical local UI, subsequently removed | Shared processing and datasets remain; the supported API has no local UI bypass. |
 
-Observed inventory: 9 distinct PDF hashes, 9 PDFs/sidecars totaling **8,697,755 PDF bytes**; 86 PNGs totaling **1,812,572 bytes**; 14 vector-cache JSON files totaling **7,513,446 bytes**. Only one cache is version 2.0, with 67 Jina vectors; its checksum was recomputed successfully. Thirteen version-1 caches mix Jina/Voyage and are not proven compatible just because their vectors are finite and 1024-dimensional. Usage has 19 gpt-oss-20b records. `evaluations.json` has 9 runs, `evaluations_backup.json` has 1, with no shared run IDs. Backup intent and semantic duplicates remain unverified. A current parse/hash/provenance match has not yet been performed for any cache.
+Observed inventory: 9 distinct PDF hashes, 9 PDFs/sidecars totaling **8,697,755 PDF bytes**; 86 PNGs totaling **1,812,572 bytes**; 14 vector-cache JSON files totaling **7,513,446 bytes**. Only one cache is version 2.0, with 67 Jina vectors; its checksum was recomputed successfully. Thirteen version-1 caches contain current-model and retired-model vectors and are not proven compatible just because their vectors are finite and 1024-dimensional. Usage has 19 gpt-oss-20b records. `evaluations.json` has 9 runs, `evaluations_backup.json` has 1, with no shared run IDs. Backup intent and semantic duplicates remain unverified. A current parse/hash/provenance match has not yet been performed for any cache.
 
 ## 4. Proposed architecture and responsibility boundaries
 
@@ -875,7 +876,7 @@ Recommend global Groq reporting visible only to ADMIN, while capturing user/docu
 | Current chunks | Reconstruct from canonical parse and compare to cached ordered chunks | Exact text, heading-prefixed embedding input, page/element provenance, IDs/order/config. |
 | Version-2 compatible Jina embeddings | Reuse only after checksum **and** identity/provenance validation | The observed 67-vector cache passes checksum but is not yet proven to match a current parse. |
 | Version-1 Jina embeddings | Offline compatibility assessment; reuse only if model/task/normalization/input/provenance can be proven | Numeric dimensions alone are insufficient; otherwise selectively re-embed affected papers. |
-| Voyage or mismatched Jina vectors | Do not activate in Jina index | Different embedding spaces/configurations require current-model vectors. Retain originals in backup. |
+| Retired-model or mismatched Jina vectors | Do not activate in Jina index | Different embedding spaces/configurations require current-model vectors. Retain originals in backup. |
 | Figure PNGs | Direct reuse when corresponding element/provenance matches; otherwise reconstruct crop/image | Filenames alone do not establish revision identity. Validate bytes/hash and visual alignment. |
 | Structured tables | Reconstruct DataFrame/Markdown from parse; store versioned JSONB | Preserve reader/API/export and canonical hash serialization. |
 | Obsolete/orphan caches | Exclude from active import; archive initially | Cache keys may refer to prior inputs with no source PDF. Delete only in separately approved cleanup. |

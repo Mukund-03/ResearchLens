@@ -12,10 +12,10 @@ The application features:
 - **Primary Frontend**: React 19, Vite 8, TypeScript, Tailwind CSS v4, Lucide Icons, Axios (located in `frontend/`)
 - **Primary Backend**: FastAPI, Pydantic, Uvicorn, Python 3.13+ (located in `src/api/`)
 - **Document Layout & Parsing Engine**: Docling (`docling`, `docling-core`), PyPDFium2, Pillow, Pandas
-- **Dense Embeddings & Retrieval**: Jina AI (`jina-embeddings-v5-text-small`), NumPy cosine similarity, Local JSON vector caching
+- **Dense Embeddings & Retrieval**: Jina AI (`jina-embeddings-v5-text-small`, 1024 dimensions) exclusively, NumPy cosine similarity, Supabase PostgreSQL + pgvector
 - **Grounded LLM Generation**: Groq API (`openai/gpt-oss-20b`) with application-side citation validation
 - **Testing**: Python Standard Library `unittest` (avoids unnecessary third-party test dependencies)
-- **Legacy Companion Prototype**: Streamlit (`app.py`, `src/ui/`) is retained as an unmaintained legacy prototype; React + FastAPI is the sole supported primary application.
+- **Supported Application**: React + FastAPI with a durable ingestion worker, Supabase Auth/RLS and private Storage. Local storage utilities remain for offline tests and research tooling.
 
 ## 3. Core Architectural Principles & Conventions
 - **Decoupled Architecture**: Keep parser/processing logic (`src/parser.py`, `src/extractor.py`, `src/embeddings.py`, `src/retrieval.py`, `src/generation.py`) strictly isolated from the UI layer (`frontend/` and `src/api/`).

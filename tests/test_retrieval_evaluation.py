@@ -37,7 +37,7 @@ class TestRetrievalEvaluation(unittest.TestCase):
 
     def setUp(self) -> None:
         self.mock_embedding_service = MagicMock()
-        self.mock_embedding_service.get_model_name.return_value = "voyage-4-large"
+        self.mock_embedding_service.get_model_name.return_value = "jina-embeddings-v5-text-small"
         self.mock_embedding_service.get_output_dimension.return_value = 8
 
         self.retriever = SemanticRetriever(

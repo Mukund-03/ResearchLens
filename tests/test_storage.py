@@ -20,7 +20,7 @@ class TestLocalVectorStore(unittest.TestCase):
         self.doc_id = "aes_paper.pdf"
         self.doc_hash = "hash_content_v1"
         self.config_hash = "hash_cfg_500_tokens"
-        self.model = "voyage-4-large"
+        self.model = "jina-embeddings-v5-text-small"
         self.dim = 1024
 
         self.cache_key = self.store.compute_cache_key(
@@ -142,7 +142,7 @@ class TestLocalVectorStore(unittest.TestCase):
         new_key = self.store.compute_cache_key(
             doc_content_hash=self.doc_hash,
             chunk_config_hash=self.config_hash,
-            model_name="voyage-lite-02-instruct",
+            model_name="incompatible-model-fixture",
             dimension=self.dim,
         )
 

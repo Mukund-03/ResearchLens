@@ -12,12 +12,13 @@ ResearchLens is structured as a decoupled web application:
 - **Core Processing Pipeline**:
   - **Docling & PyPDFium2**: Layout-aware parsing, table detection, formula extraction, and high-resolution figure cropping (`src/parser.py`, `src/extractor.py`)
   - **Layout-Aware Chunking**: Hierarchical text chunking respecting section headings and suppressing metadata fragments (`src/chunker.py`)
-  - **Jina AI Embeddings**: Default `jina-embeddings-v5-text-small` (1024-dim) with task-specific adapters (`retrieval.passage` for documents, `retrieval.query` for search) (`src/embeddings.py`)
+  - **Jina AI Embeddings**: Sole provider `jina-embeddings-v5-text-small` (1024-dim) with task-specific adapters (`retrieval.passage` for documents, `retrieval.query` for search) (`src/embeddings.py`)
   - **Semantic Retrieval**: NumPy-based cosine similarity ranking with section-aware boosts and penalties (`src/retrieval.py`)
-  - **Supabase Persistence**: Restricted PostgreSQL/pgvector, private Storage and recoverable ingestion (`src/cloud/`), preserving exact NumPy ranking, deterministic index integrity and partial vector resumption. Local storage code remains for isolated tests/legacy prototype use.
+  - **Supabase Persistence**: Restricted PostgreSQL/pgvector, private Storage and recoverable ingestion (`src/cloud/`), preserving exact NumPy ranking, deterministic index integrity and partial vector resumption. Local storage utilities remain for isolated tests and research tooling.
   - **Grounded Research Q&A (RAG)**: Groq LLM answer generation with application-side citation validation (`src/generation.py`)
   - **Evaluation Suite**: Grounded evaluation dataset generator and relevance labeling (`src/evaluation.py`)
-- **Legacy Prototype**: Streamlit (`app.py`, `src/ui/`) is preserved as an unmaintained initial prototype. **React + FastAPI is the sole actively maintained and supported application.**
+
+React + FastAPI is the sole supported application. The initial UI prototype and retired embedding adapter have been removed.
 
 ---
 
@@ -36,7 +37,9 @@ ResearchLens is structured as a decoupled web application:
 - **Active Model**: `jina-embeddings-v5-text-small` producing 1024-dimensional normalized float vectors.
 - **Asymmetric Tasks**: `retrieval.passage` for document indexing; `retrieval.query` for search queries.
 - **High Quota & Pacing**: Configured for Jina's 100 RPM / 100,000 TPM tier with rolling-window rate-limiting, `Retry-After` parsing, and jittered backoff.
-- **Cache Isolation**: Composite SHA-256 cache keys guarantee that Jina embeddings and legacy Voyage embeddings never mix.
+- **Cache Isolation**: Composite SHA-256 cache keys include model, dimension, content, chunk configuration and version; incompatible vectors cannot satisfy current-index readiness.
+- **Visible Failure**: Missing Jina credentials or an upstream embedding failure produces a controlled error. There is no embedding provider fallback.
+- **Shared Quota Budget**: The durable worker retains 75 RPM / 75,000 TPM and API query embedding retains 25 RPM / 25,000 TPM; both use the same Jina model and 1024 dimensions.
 
 ---
 
@@ -48,7 +51,7 @@ The supported FastAPI application is transitioning to Supabase with a fresh data
 
 ### 1. Prerequisites
 - Python 3.13+ installed with virtual environment `.venv`
-- Node.js 18+ and `npm`
+- Node.js 22.12+ and `npm` (required by Vite 8)
 
 ### 2. Environment Configuration
 Create the environment file only if it does not already exist:
@@ -110,7 +113,9 @@ Configure `frontend/.env` or `frontend/.env.local` with `VITE_API_BASE_URL`, `VI
 
 Run the backend unit and integration test suite:
 ```powershell
-python -m unittest discover tests
+$env:HF_HUB_OFFLINE='1'
+$env:TRANSFORMERS_OFFLINE='1'
+.venv/Scripts/python.exe -B -X pycache_prefix=.cache/cleanup-bytecode -m unittest discover tests
 ```
 External application services are mocked in the automated tests. The real Docling conversion test uses installed model assets and may request Hugging Face revision metadata unless offline model mode is set. Tests cover:
 - Jina AI embedding service, task routing, batch budgeting, and retry handling
@@ -122,8 +127,11 @@ External application services are mocked in the automated tests. The real Doclin
 - Usage telemetry tracking, Groq prompt caching metrics, cost calculations, and admin authorization boundary
 - FastAPI REST endpoints and Server-Sent Events (SSE)
 
-Verify the frontend production build:
+Verify frontend tests, lint, TypeScript and the production build:
 ```powershell
+npm --prefix frontend test
+npm --prefix frontend run lint
+frontend/node_modules/.bin/tsc.cmd -b frontend/tsconfig.json --pretty false
 npm --prefix frontend run build
 ```
 
@@ -145,20 +153,20 @@ ResearchLens/
 │   ├── api/                    # FastAPI backend layer
 │   │   ├── main.py             # FastAPI entry point & CORS configuration
 │   │   ├── schemas.py          # Pydantic request/response schemas
-│   │   ├── state.py            # AppState singleton & background pipeline
+│   │   ├── state.py            # Isolated local test/research pipeline utilities
 │   │   └── routers/            # documents, retrieval, generation, evaluation, system
 │   ├── models.py               # Domain models (ParsedDocument, TextChunk, RetrievedPassage)
 │   ├── parser.py               # DoclingParser & PyPdfium2 backend
 │   ├── extractor.py            # Layout normalization & frontmatter ordering
 │   ├── chunker.py              # LayoutAwareChunker (section-bounded passages)
-│   ├── embeddings.py           # JinaEmbeddingService (active) & VoyageEmbeddingService (fallback)
+│   ├── cloud/                  # Supabase repository, Auth/RLS, private Storage, durable worker
+│   ├── embeddings.py           # JinaEmbeddingService (sole embedding provider)
 │   ├── storage.py              # LocalVectorStore (local disk storage and cache invalidation)
 │   ├── retrieval.py            # SemanticRetriever (cosine similarity ranking & intent adjustments)
 │   ├── generation.py           # GenerationService (Groq RAG & citation validation)
-│   ├── evaluation.py           # EvaluationStore & synthetic draft generator
-│   └── ui/                     # Legacy Streamlit UI components (unmaintained)
+│   └── evaluation.py           # EvaluationStore & synthetic draft generator
 ├── tests/                      # 100% offline automated unit test suite
-├── app.py                      # Legacy Streamlit entry point (unmaintained prototype)
+├── supabase/                   # Forward-only SQL migrations and Auth email templates
 ├── .env.example                # Environment variables template
 ├── AGENTS.md                   # Agent guidelines & project standards
 ├── ARCHITECTURE.md             # System architecture & data flow diagrams

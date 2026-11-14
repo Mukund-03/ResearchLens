@@ -1,6 +1,6 @@
 # Technical Architecture & Design Decisions
 
-This document records significant technical decisions made during the development of ResearchLens.
+This document records significant technical decisions made during the development of ResearchLens. Current runtime decisions use React/FastAPI, Docling, Jina embeddings exclusively, Groq, Supabase PostgreSQL + pgvector, native Auth/RLS and a durable ingestion worker. Earlier local UI/storage milestones below are historical and are explicitly superseded where applicable.
 
 ## RAG Guardrails Phase 2 — 2026-11-12
 
@@ -56,15 +56,12 @@ This document records significant technical decisions made during the developmen
 
 ---
 
-## Decision 2: Use of Streamlit for the User Interface
+## Decision 2: Initial Python UI Prototype (Historical, Superseded)
 
-- **Decision**: Implement the user interface in Streamlit.
-- **Reason**: Streamlit provides rapid, native Python interactive UI capabilities, built-in support for dataframes (`st.dataframe`), file uploaders, metrics, and markdown rendering without requiring a separate JavaScript frontend.
-- **Alternatives Considered**:
-  - *FastAPI + React/Next.js*: More customizable UI, but introduces dual-stack complexity, extra build pipelines, and slower development velocity during initial research paper exploration.
-  - *Gradio*: Good for machine learning demos, but less flexible for complex multi-tab document reading workflows.
-- **Trade-offs**: Streamlit re-runs scripts on widget interaction. This was mitigated by implementing `@st.cache_resource` for the parser engine and storing parsed document state in `st.session_state`.
-- **Revisit Conditions**: If ResearchLens evolves into a multi-tenant SaaS application requiring fine-grained user authentication, persistent database multi-user state, or custom canvas PDF annotations.
+- **Historical decision**: Use a Python-only interactive prototype to validate structured reading, tables, figures, outline and export workflows quickly.
+- **Reason**: Early document exploration benefited from immediate access to parsed domain models without a separate frontend build.
+- **Trade-offs**: Script reruns and UI-specific session state limited more advanced workflows.
+- **Current status**: Decisions 14 and 17 establish React + FastAPI as the sole supported application. The prototype entry point and UI package were removed during the 2026-11-13 repository cleanup; shared processing code, datasets and assets remain.
 
 ---
 
@@ -85,9 +82,9 @@ This document records significant technical decisions made during the developmen
 
 ## Decision 4: Strict Separation of Document Parsing from Presentation Logic
 
-- **Decision**: Separate the parsing and extraction pipeline into `src/parser.py` and `src/extractor.py`, isolating it entirely from `app.py` and `src/ui/`.
-- **Reason**: Allows automated testing without running Streamlit, allows headless CLI or batch processing of papers, and ensures new parsers or backends can be plugged in without modifying UI code.
-- **Alternatives Considered**: Placing parsing logic directly inside Streamlit callbacks or page functions.
+- **Decision**: Separate the parsing and extraction pipeline into `src/parser.py` and `src/extractor.py`, keeping processing independent of the React presentation and FastAPI orchestration layers.
+- **Reason**: Allows automated testing without running a UI, allows headless CLI or batch processing of papers, and ensures new parsers or backends can be plugged in without modifying UI code.
+- **Alternatives Considered**: Placing parsing logic directly inside UI callbacks or page functions.
 - **Trade-offs**: Requires maintaining clean interfaces (`DocumentParser` abstract base class and `ParseResult`).
 - **Revisit Conditions**: None. This is a foundational software engineering principle.
 
@@ -140,22 +137,18 @@ This document records significant technical decisions made during the developmen
 
 ---
 
-## Decision 8: Adoption of Voyage AI `voyage-4-large` for Dense Semantic Retrieval
+## Decision 8: Dense Semantic Retrieval Foundation (Historical, Provider Selection Superseded)
 
-- **Decision**: Adopt Voyage AI's `voyage-4-large` embedding model as the core dense semantic representation engine for ResearchLens.
-- **Reason**:
-  - Academic research papers demand high-precision semantic matching across dense domain jargon, mathematical notation, and complex multi-sentence formulations.
-  - `voyage-4-large` is Voyage AI's flagship general-purpose embedding model, natively supporting up to 32,000 tokens per input, asymmetric search (`input_type="document"` vs `input_type="query"`), and high retrieval benchmark accuracy.
-  - Default 1024-dimensional float output provides an optimal balance between retrieval accuracy and local vector memory footprints.
-- **Alternatives Considered**:
-  - *OpenAI text-embedding-3-large / text-embedding-3-small*: Widely used, but Voyage AI models demonstrate superior performance on scientific retrieval benchmarks and support specialized asymmetric document/query prompt semantics.
-  - *Local HuggingFace Transformers (e.g. BGE / E5)*: Completely offline, but introduces substantial GPU/RAM memory footprint requirements (2-4GB VRAM) and slows local execution on consumer CPUs.
-- **Trade-offs**: Requires external API connectivity and a `VOYAGE_API_KEY`. Mitigated by providing strict offline mocking for all automated unit tests and local vector caching to prevent redundant API calls.
-- **Revisit Conditions**: If deployment requirements strictly dictate an air-gapped, zero-network environment.
+- **Historical decision**: Introduce the `EmbeddingService` contract and asymmetric document/query embeddings for scientific passage retrieval.
+- **Reason**: Academic questions require semantic matching across terminology and multi-sentence evidence, with 1024-dimensional vectors balancing fidelity and memory use.
+- **Verification**: Offline provider mocks and deterministic vector-cache tests established batching, retry and credential-safety coverage.
+- **Current status**: Decision 18 is authoritative: Jina `jina-embeddings-v5-text-small` is the only embedding provider. The retired adapter, SDK integration, credentials and compatibility fields have been removed. There is no provider fallback.
 
 ---
 
 ## Decision 9: Local File-Based Vector Storage with Multi-Factor Deterministic Invalidation
+
+**Status**: Historical local baseline. Supabase PostgreSQL + pgvector now owns supported vector persistence; local cache/integrity utilities remain for offline tests and research tooling.
 
 - **Decision**: Persist document embeddings, exact text chunks, and metadata in local atomic JSON files under `.cache/embeddings/` rather than introducing a hosted or external vector database.
 - **Reason**:
@@ -164,7 +157,7 @@ This document records significant technical decisions made during the developmen
   - Local caching prevents costly re-embedding when the same document is re-opened or re-queried.
   - Deterministic 4-factor composite cache key: `sha256(content_hash :: config_hash :: model :: dimension)` guarantees automatic cache invalidation whenever the document text changes, chunking parameters change, or embedding model changes.
 - **Alternatives Considered**:
-  - *In-memory only (st.session_state)*: Lost across browser reloads or server restarts, forcing expensive re-embedding.
+  - *In-memory only*: Lost across browser reloads or server restarts, forcing expensive re-embedding.
   - *Hosted Vector DB (Pinecone, Weaviate)*: Introduces cloud latency, authentication overhead, and recurring costs.
   - *Local ChromaDB / FAISS*: Additional binary dependencies with SQLite/C++ bindings that complicate cross-platform deployment.
 - **Trade-offs**: Local JSON files are optimized for per-document retrieval rather than cross-collection searches over millions of papers.
@@ -172,20 +165,14 @@ This document records significant technical decisions made during the developmen
 
 ---
 
-## Decision 10: Rolling-Window Rate-Limit Pacing, Conservative Token Budgeting, and Partial-Batch Persistence
+## Decision 10: Rolling-Window Pacing, Token Budgeting and Partial Persistence
 
-- **Decision**: Implement a client-side rolling-window rate limiter enforcing both Requests Per Minute (3 RPM default) and Tokens Per Minute (10,000 TPM default with safety margin), paired with conservative batch token budgets (8,000 max) and partial-batch persistence in `LocalVectorStore`.
-- **Reason**:
-  - Voyage AI accounts without an active billing payment method operate under strict rate limits: 3 RPM and 10,000 TPM.
-  - Hardcoded standard-tier batch limits (120,000 tokens) and aggressive sub-second exponential backoffs caused immediate rate-limit rejections on first document indexing runs.
-  - Pacing requests over a rolling 60-second window across both document and query embeddings ensures API calls strictly stay within allowable quotas.
-  - Partial-batch persistence (`save_partial` after each completed batch) ensures that if indexing is interrupted or encounters an error, retrying resumes from the last completed batch without re-embedding earlier chunks.
-  - Automatic indexing shifts execution to immediately follow document extraction, decoupling document indexing from user query submission.
-- **Alternatives Considered**:
-  - *Immediate fail on rate-limit error*: Unacceptable UX; forces researchers to wait and manually retry multiple times without guidance.
-  - *Always require payment method*: Restricts accessibility and ignores the generous 200M free-token allowance provided by Voyage AI.
-- **Trade-offs**: Indexing multi-page documents on the 3 RPM / 10K TPM tier paces batches across several 20-second intervals; mitigated by displaying live stage progress and clear rate-limit wait notifications in the UI.
-- **Revisit Conditions**: When a user configures enterprise credentials or adds a payment method to unlock higher tiers (e.g. 300 RPM / 1M TPM).
+- **Decision**: Preserve client-side RPM/TPM pacing, token-aware batching, bounded retries and validated partial indexing checkpoints.
+- **Reason**: Quota-aware scheduling prevents avoidable rate-limit failures; checkpoints allow explicit retries to resume completed work safely.
+- **Current Jina defaults**: 100 RPM, 100,000 TPM, 30,000 batch tokens, 1,000 inputs and a 2,000-token safety margin. The durable worker retains its 75 RPM / 75,000 TPM allocation; API queries retain 25 RPM / 25,000 TPM, 20,000 batch tokens and 50 inputs.
+- **Coordination**: Existing database jobs, leases and revision fencing own durable ingestion. Limiters remain process-local; deployment requires corresponding gateway/process quotas.
+- **Failure policy**: `src/provider_policy.py` bounds transport deadlines, retry counts, jitter and Retry-After. Exhausted Jina failures remain visible and never select another embedding provider.
+- **Historical milestone**: The original local implementation introduced rolling pacing and partial-batch persistence; its retired account configuration and SDK-specific behavior are no longer supported.
 
 ---
 
@@ -203,17 +190,19 @@ This document records significant technical decisions made during the developmen
   - *Large static section boosts (e.g., +0.20 to Abstract)*: Causes irrelevant abstract passages to outrank genuinely relevant methodology or result evidence.
   - *Using an LLM to re-rank*: Violates zero-additional-latency and offline test constraints, introducing extra API cost.
 - **Trade-offs**: Uses regex and keyword heuristics for section and query intent detection. If section metadata is missing or unrecognized, the system gracefully falls back to pure raw cosine similarity.
-- **Revisit Conditions**: If cross-lingual research papers or complex non-standard academic formats require learned neural re-rankers (e.g., Cohere/Voyage reranker) in future phases.
+- **Revisit Conditions**: If cross-lingual research papers or complex non-standard academic formats require learned neural re-rankers (learned rerankers) in future phases.
 
 ---
 
 ## Decision 12: Decoupled Retrieval Evaluation Storage & Standardized CSV Export
 
+**Status**: Historical local storage design. The supported runtime persists owner-scoped evaluations in PostgreSQL; shared CSV and offline evaluation utilities remain.
+
 - **Decision**: Isolate the retrieval evaluation subsystem (`src/evaluation.py`) from the core retrieval pipeline (`src/retrieval.py`), using a standalone persistent `EvaluationStore` in `data/evaluation/evaluations.json` with duplicate-prevention hashing and RFC 4180 CSV export/import.
 - **Reason**:
   - Research evaluation is temporary tooling designed to measure and calibrate retrieval quality across diverse academic papers.
   - Keeping evaluation data models (`EvaluationRecord`, `EvaluationRun`) and persistence decoupled ensures that experimental evaluation features can be removed or modified without touching the core retrieval, chunking, or embedding infrastructure.
-  - Using deterministic query signatures (`sha256(doc_id :: query :: chunk_ids)`) prevents duplicate records when Streamlit reruns on user interaction.
+  - Using deterministic query signatures (`sha256(doc_id :: query :: chunk_ids)`) prevents duplicate records when the same evaluation is submitted repeatedly.
   - Storing complete passage text, page numbers, rank positions, raw similarities, and ranking scores provides a faithful audit trail for offline metrics computation (e.g. MRR@k, NDCG@k).
   - Explicit `relevance_label` (2 = directly relevant, 1 = partially relevant, 0 = irrelevant) allows both in-app labeling and external spreadsheet annotation via bidirectional CSV sync.
   - Evaluation files are persisted in `data/evaluation/` (gitignored), completely separate from embedding caches in `.cache/embeddings/`.
@@ -250,16 +239,14 @@ This document records significant technical decisions made during the developmen
 
 ## Decision 14: React + Vite Decoupled Frontend Foundation & Tailwind CSS v4
 
-- **Decision**: Adopt a standalone React + Vite + TypeScript frontend located in `frontend/`, styled with Tailwind CSS v4, connected to the FastAPI backend via Axios, and preserving the companion Streamlit app on port 8501.
+- **Decision**: Adopt a standalone React + Vite + TypeScript frontend located in `frontend/`, styled with Tailwind CSS v4, connected to the FastAPI backend via Axios.
 - **Reason**:
-  - Academic research workflows require granular UI controls (interactive PDF document viewer, split-pane reading, citation click-to-scroll, and responsive layout) that exceed Streamlit's script-rerun execution model.
+  - Academic research workflows require granular UI controls (interactive PDF document viewer, split-pane reading, citation click-to-scroll, and responsive layout) that require persistent frontend state and independent API orchestration.
   - Decoupling the frontend keeps the UI completely independent of the Python environment, allowing modern web development tooling, hot module replacement, and production asset bundling.
-  - Preserving Streamlit on port 8501 ensures zero downtime or disruption to ongoing research evaluations and manual data labeling while the web UI is phased in.
-  - Zero-secrets contract: all API keys (Groq, Voyage AI) remain strictly on the Python backend; the frontend communicates exclusively through `VITE_API_BASE_URL`.
+  - Zero-secrets contract: all provider API keys (Groq, Jina AI) remain strictly on the Python backend; the frontend communicates exclusively through `VITE_API_BASE_URL`.
 - **Alternatives Considered**:
   - *Next.js / SSR*: Unnecessary complexity and server requirements for a local research workbench; Vite SPA provides fast builds and minimal footprint.
-  - *Replacing Streamlit immediately*: High risk of workflow disruption for existing evaluation tasks.
-- **Trade-offs**: Requires running two processes during local development (FastAPI on 8000 and Vite on 5173).
+- **Trade-offs**: Local development runs FastAPI on 8000, Vite on 5173 and one independent ingestion worker.
 - **Revisit Conditions**: If server-side rendering or static generation becomes necessary for public paper indexing.
 
 ---
@@ -287,7 +274,7 @@ This document records significant technical decisions made during the developmen
   - Replaces the temporary roadmap placeholder with genuine, functional scientific document reading, evidence retrieval, and evaluation tooling.
   - Keeps the sidebar persistent and pinned to prevent loss of document context or route flickering.
   - Maintains domain integrity: uses existing FastAPI endpoints without inventing or mocking features that the backend doesn't support (e.g. clearly indicating layout coordinate preservation for figures rather than inventing fake OCR images).
-  - Preserves dual-mode research exploration in Ask & Answer: if Groq credentials are missing or encounter upstream API issues, the system automatically falls back to displaying retrieved Voyage AI vector evidence passages so researchers can still explore relevant passages.
+  - Preserves evidence exploration in Ask & Answer: a Groq synthesis failure shows a visible error alongside fresh Jina-retrieved passages, without reusing an old answer.
   - Provides real-time reactive updates for evaluation relevance labeling (2 / 1 / 0 / clear) with immediate backend persistence via `POST /api/evaluation/records/{id}/label`.
 - **Alternatives Considered**:
   - *Monolithic single-page workspace*: Hard to maintain and cluttered.
@@ -297,50 +284,45 @@ This document records significant technical decisions made during the developmen
 
 ---
 
-## Decision 17: Retirement of Streamlit in Favor of React + FastAPI as Sole Supported Application
+## Decision 17: React + FastAPI as the Sole Supported Application
 
-- **Decision**: Retire Streamlit as an actively maintained application. React + FastAPI is the sole primary application going forward. Existing Streamlit files (`app.py`, `src/ui/`) are preserved as an unmaintained legacy prototype, but no new features, bug fixes, or embedding integrations are ported to it.
-- **Reason**:
-  - The React frontend (`frontend/`) and FastAPI backend (`src/api/`) have achieved complete feature parity with Streamlit and surpassed it in usability, UX, desktop two-column split RAG, figure modal zooming, and asynchronous SSE processing.
-  - Maintaining two distinct user interfaces causes duplicate implementation overhead, testing fragmentation, and inconsistent state management.
-  - React + FastAPI is production-ready, performant, and suitable for professional portfolio and deployment demonstration.
-- **Alternatives Considered**:
-  - *Maintaining both interfaces indefinitely*: High overhead and risk of desynchronization.
-  - *Deleting Streamlit files immediately*: Unnecessary; keeping them as an unmaintained legacy reference preserves historical context without complicating the primary workflow.
-- **Trade-offs**: None for the primary application.
+- **Decision**: Maintain one React frontend (`frontend/`) and one FastAPI API (`src/api/`), with an independent durable ingestion worker.
+- **Reason**: The full workspace covers reading, evidence retrieval, grounded answers, evaluation, export and figure inspection. One UI avoids duplicated state, features and testing.
+- **Repository cleanup, 2026-11-13**: Removed `app.py`, `src/ui/`, their UI-only tests, and the unused frontend roadmap placeholder and companion links. Shared parsing, retrieval, generation, local research tools, datasets and assets are retained.
+- **Trade-offs**: No change to supported workflows or current cloud acceptance boundaries. Deployment readiness remains governed by the Supabase and guardrail reports.
 
 ---
 
-## Decision 18: Migration to Jina AI Embeddings (`jina-embeddings-v5-text-small`)
+## Decision 18: Jina AI as the Sole Embedding Provider
 
-- **Decision**: Adopt Jina AI's `jina-embeddings-v5-text-small` (1024 dimensions) via the synchronous `POST https://api.jina.ai/v1/embeddings` endpoint as the active embedding provider, replacing Voyage AI.
+- **Decision**: Use `jina-embeddings-v5-text-small` at 1024 dimensions exclusively through synchronous `POST https://api.jina.ai/v1/embeddings`.
 - **Reason**:
-  - Voyage AI free-tier rate limits (3 RPM / 10,000 TPM) created significant indexing bottlenecks, often requiring 1–2 minutes of rate-limit pacing per academic paper.
-  - Jina AI provides significantly higher free-tier limits (100 RPM / 100,000 TPM) and state-of-the-art multilingual performance (Qwen3 backbone, 677M parameters).
-  - Native 1024 output dimensions perfectly match the existing vector storage and NumPy cosine similarity pipeline without requiring changes to matrix mathematics or downstream retrieval scoring.
-  - Task-specific LoRA adapters (`task="retrieval.passage"` for documents and `task="retrieval.query"` for search) optimize asymmetric retrieval performance natively.
-  - Built-in composite SHA-256 cache keys include the model name (`jina-embeddings-v5-text-small`), automatically isolating new Jina vector caches from legacy Voyage caches without manual cache clearing.
-- **Alternatives Considered**:
-  - *Jina Batch API (`/v1/batch/embeddings`)*: Rejected to avoid asynchronous polling complexity; synchronous endpoint easily satisfies performance needs.
-  - *Voyage AI paid tier*: Unnecessary recurring cost when Jina provides high quotas and superior benchmark performance.
-- **Trade-offs**: None. Legacy Voyage integration is retained in `src/embeddings.py` as an inactive fallback.
+  - Native 1024-dimensional normalized vectors match pgvector persistence and the existing NumPy cosine ranking.
+  - `retrieval.passage` and `retrieval.query` tasks retain asymmetric passage/query behavior.
+  - Existing batching, pacing, response validation, query caching and bounded retries remain intact.
+  - Composite cache keys and revision configuration prevent incompatible vectors from authorizing current retrieval.
+- **Alternative considered**: Jina's asynchronous batch endpoint adds polling complexity that the current synchronous workflow does not require.
+- **Failure policy**: Missing credentials and exhausted upstream failures return controlled, visible errors. No embedding provider fallback is implemented or configured.
+- **Cleanup**: The retired embedding adapter, SDK imports, credentials, UI aliases and fixtures have been removed. Existing Jina ingestion/query quotas and retrieval/generation behavior are unchanged.
 
 ---
 
-## Decision 19: Dedicated Internal API Usage Dashboard & Groq Prompt Caching Telemetry
+## Decision 19: Internal Usage Dashboard and Groq Telemetry
 
-- **Decision**: Implement an internal-only administrative dashboard and backend telemetry store (`src/usage.py`, `src/api/auth.py`, `src/api/routers/admin.py`, `frontend/src/pages/AdminUsagePage.tsx`) to track Groq token usage, prompt caching effectiveness, generation latencies, and estimated costs.
-- **Reason**:
-  - Monitoring Groq API consumption, cache hit rates (at 50% pricing discount on cached prompt tokens), latency trends, and errors is critical for operational observability.
-  - Public users should never have access to operational telemetry or token counters; the dashboard is unlisted and secured behind admin authentication.
-  - Zero PII policy: telemetry logs must record operational statistics without saving sensitive user questions, retrieved passages, or PDF content.
-  - Failure isolation: tracking or persistence issues in `UsageStore` must never bubble up or interrupt the core RAG answer generation workflow.
-  - Relational migration readiness: `UsageRecord` schema is structured 1:1 with standard relational columns (PostgreSQL / TimescaleDB).
-- **Alternatives Considered**:
-  - *Integrating third-party SaaS observability (e.g. LangSmith, Helicone)*: Introduces external dependencies, third-party network calls, external latency, and potential data privacy leaks.
-  - *Adding SQLite or full PostgreSQL immediately*: Unnecessary dependency overhead for the current phase; local thread-safe atomic JSON file store (`data/usage/usage.json`) mirrors the existing `EvaluationStore` design pattern and avoids extra runtime services.
-- **Trade-offs**: Administrative key (`X-Admin-Key`) must be provided for API access, which is preconfigured with a local default for seamless developer ergonomics.
-- **Revisit Conditions**: When migrating the entire application persistence layer to PostgreSQL + pgvector for multi-tenant production deployments.
+- **Decision**: Preserve the four admin usage APIs and React dashboard for token counts, prompt-cache use, latency, estimated costs and safe failure metadata.
+- **Current authorization**: Native Supabase Auth verifies the session; the backend requires the current active ADMIN profile on every request. Shared admin-key authentication and its local default were removed by the cloud transition.
+- **Persistence**: Supported usage metadata lives in PostgreSQL. The historical atomic `UsageStore` remains for offline tests and local research tooling.
+- **Privacy and failure isolation**: Telemetry excludes user questions, retrieved passages, PDF content and provider credentials. Optional telemetry failure never changes the grounded answer result.
+- **Historical rationale**: The first dashboard used a local relationally shaped record store, allowing the cloud transition to preserve its UI and aggregation semantics.
 
+---
 
+## Decision 20: Canonical Checkpoint Provenance and Complete Table Serialization
 
+- **Date**: 2026-11-13.
+- **Problem**: Both reported PDFs failed strict Phase 3 checkpoint parity because JSON character-span lists were compared with reconstructed Python tuples. The separate domain table serializer used label-keyed records, omitting earlier values under duplicate labels, although cloud tables already stored ordered cells.
+- **Decision**: Serialize spans consistently as lists and keep strict parity checks. Serialize tables as positional cells with explicit axis metadata, including duplicate and multi-level headers, axis names and blanks. Retain existing captions, units, provenance and identifiers.
+- **Immutable compatibility**: New parses record `content_hash_policy=ordered-tables-v2` in the existing runtime fingerprint and hash every table cell. Unmarked revisions retain their original `legacy-v1` document hash material solely for integrity/cache compatibility. Actual table API/persistence payloads remain complete. No stored revision, key, chunk, asset reference or valid vector is upgraded in place. Asset recovery compares content using the stored revision's hash policy.
+- **Diagnostics**: Stage 3 explicitly includes recovery/validation. Worker logs carry controlled exception details and source operation plus job/revision/checkpoint context. Unknown exception bodies are withheld rather than risking PDF text in logs; end-user failures remain controlled.
+- **Validation**: Both real source PDFs reproduce the original exception offline and reach READY in worker simulations with fake Jina vectors after the correction. Full backend/frontend checks and focused table, retry, immutable-checkpoint and privacy regressions pass; hosted READY remains subject to manual verification.
+- **Scope**: No new dependencies, production migration, provider change, retrieval/generation policy change, hybrid retrieval, commit or deployment.

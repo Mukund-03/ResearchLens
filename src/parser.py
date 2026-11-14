@@ -148,7 +148,7 @@ class DoclingParser(DocumentParser):
             elif isinstance(source, bytes):
                 raw_bytes = source
             elif hasattr(source, "read"):
-                # File-like object (e.g. io.BytesIO or Streamlit UploadedFile)
+                # File-like object (e.g. io.BytesIO)
                 if hasattr(source, "seek"):
                     source.seek(0)
                 raw_bytes = source.read()

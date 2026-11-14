@@ -4,9 +4,9 @@ import hashlib
 import json
 from typing import Any
 import numpy as np
-import pandas as pd
 from PIL import Image
-from src.models import BoundingBox, DocumentElement, DocumentMetadata, ElementType, PageInfo, ParsedDocument, ProvenanceInfo, TextChunk
+from src.models import BoundingBox, DocumentElement, DocumentMetadata, ElementType, PageInfo, ParsedDocument, ProvenanceInfo, TextChunk, LEGACY_CONTENT_HASH_POLICY
+from src.table_serialization import decode_table, encode_table
 from src.validation import validate_chunks, validate_extraction, validate_vectors
 
 def digest(value: Any) -> str:
@@ -19,10 +19,7 @@ def encode_element(element: DocumentElement, position: int) -> dict[str, Any]:
     data['position'] = position
     if element.table_data is not None:
         # Store ordered cells (including duplicate headers), not record dictionaries.
-        frame = element.table_data.fillna('')
-        data['table_data'] = {'columns':frame.columns.tolist(),'index':frame.index.tolist(),
-                              'data':[list(row) for row in frame.itertuples(index=False,name=None)]}
-        data['table_data'] = json.loads(json.dumps(data['table_data'],allow_nan=False,default=lambda value: value.item()))
+        data['table_data'] = encode_table(element.table_data)
     return data
 
 def encode_chunks(chunks: list[TextChunk]) -> list[dict[str, Any]]:
@@ -36,18 +33,26 @@ def validate_chunk_positions(rows: list[dict[str, Any]]) -> None:
         if type(position) is not int or position != expected:
             raise ValueError('Chunk positions must be consecutive zero-based integers in canonical order')
 
+def content_hash_policy(revision: dict) -> str:
+    """Unmarked immutable checkpoints retain their original document hash policy."""
+    if 'content_hash_policy' in revision:
+        return revision['content_hash_policy']
+    return (revision.get('runtime_fingerprint') or {}).get('content_hash_policy', LEGACY_CONTENT_HASH_POLICY)
+
+
 def decode_document(revision: dict, rows: list[dict]) -> ParsedDocument:
     meta = revision['parse_metadata']
     allowed = DocumentMetadata.__dataclass_fields__
     document = ParsedDocument(DocumentMetadata(**{k:v for k,v in meta.items() if k in allowed}),
-        pages={int(k):PageInfo(**v) for k,v in revision['pages'].items()}, full_markdown=revision['full_markdown'])
+        pages={int(k):PageInfo(**v) for k,v in revision['pages'].items()}, full_markdown=revision['full_markdown'],
+        content_hash_policy=content_hash_policy(revision))
     for row in rows:
         table = row.get('table_data')
         provenance = [ProvenanceInfo(p['page_no'], BoundingBox(**p['bbox']) if p.get('bbox') else None,
                        tuple(p['charspan']) if p.get('charspan') else None) for p in row['provenance']]
         element = DocumentElement(id=row['element_id'], element_type=ElementType(row['element_type']), raw_label=row['raw_label'],
             text=row['text'], page_no=row.get('page_no'), level=row.get('level'), provenance=provenance,
-            table_data=pd.DataFrame(table['data'], columns=table['columns'], index=table['index']) if table else None,
+            table_data=decode_table(table) if table is not None else None,
             table_markdown=row.get('table_markdown'), caption=row.get('caption'), metadata=row.get('metadata') or {},
             image=Image.new('RGB',(1,1)) if row.get('asset_key') else None)
         document.elements.append(element)

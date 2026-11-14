@@ -24,7 +24,7 @@ from fastapi import Depends
 from src.api.auth import Principal, require_user
 
 from src.chunker import LayoutAwareChunker
-from src.embeddings import EmbeddingService, JinaEmbeddingService, VoyageEmbeddingService
+from src.embeddings import EmbeddingService, JinaEmbeddingService
 from src.evaluation import EvaluationStore
 from src.generation import GenerationService
 from src.validation import validate_extraction
@@ -132,7 +132,7 @@ class AppState:
         self._subscriber_lock = threading.Lock()
 
     def get_embedding_service(self) -> EmbeddingService:
-        """Get or lazily initialize JinaEmbeddingService (sole active provider, no Voyage fallback)."""
+        """Get or lazily initialize JinaEmbeddingService, the sole embedding provider."""
         if self._embedding_service is None:
             self._embedding_service = JinaEmbeddingService()
         return self._embedding_service

@@ -31,60 +31,26 @@ Both runtime logins, the schema/bucket configuration, an existing Google USER pr
 
 ## 1. Architectural Overview
 
-ResearchLens is built around a decoupled full-stack architecture. Ingestion, layout analysis, domain modeling, dense semantic embedding, local vector caching, retrieval, grounded generation, and presentation are completely isolated. Downstream NLP components interact exclusively with normalized domain models rather than raw parser internals or third-party SDK objects.
+ResearchLens separates presentation, authenticated API orchestration, durable ingestion and core document processing. Downstream components consume normalized domain models rather than raw parser internals or third-party SDK objects.
 
+```text
+React 19 + Vite + TypeScript + Tailwind CSS
+    | authenticated REST / SSE
+FastAPI + native Supabase Auth validation + current profile checks
+    | restricted transactions with owner identity and RLS
+Supabase PostgreSQL + pgvector + private PDF/asset Storage
+    | durable jobs, leases, immutable revisions and validated checkpoints
+Independent ingestion worker
+    | isolated Docling / PyPDFium2 -> normalized domain models
+    | layout-aware chunking -> Jina passage embeddings (1024 dimensions)
+    +-> PostgreSQL revision chunks and vectors
+
+Authorized document vectors + Jina query embedding
+    -> existing exact NumPy cosine / section-aware ranking
+    -> Groq openai/gpt-oss-20b -> citation/evidence validation -> React
 ```
-+-----------------------------------------------------------------------------------------+
-|                                  Primary Presentation Layer                             |
-|                                                                                         |
-|  [React 19 Workspace (frontend/)]                                                       |
-|   ├── Vite 8 + TypeScript + Tailwind CSS v4 + React Router v7                           |
-|   ├── Views: Ask & Answer (Split RAG), Structured Reader, Outline, Tables, Figures,     |
-|   │          Evaluation Suite, Multi-Format Export                                      |
-|   └── Axios API Client: frontend/src/api/client.ts (communicates via HTTP REST & SSE)   |
-+-----------------------------------------------------------------------------------------+
-                                             |
-                                             v (HTTP REST / SSE on Port 8000)
-+-----------------------------------------------------------------------------------------+
-|                                    Web API Layer                                        |
-|                                                                                         |
-|  [FastAPI Backend (src/api/)]                                                           |
-|   ├── main.py (FastAPI entry point, CORS, exception handlers)                           |
-|   ├── state.py (AppState singleton, task tracking, background threading)                |
-|   └── routers: documents, retrieval, generation, evaluation, system                     |
-+-----------------------------------------------------------------------------------------+
-                                             |
-                                             v
-+-----------------------------------------------------------------------------------------+
-|                                Core Processing Services                                 |
-|                                                                                         |
-|  [Parsing Layer (src/parser.py, src/extractor.py)]                                      |
-|   └── DoclingParser (Docling + PyPDFium2 layout-aware parsing, frontmatter normalization)|
-|                                                                                         |
-|  [Domain Models (src/models.py)]                                                        |
-|   └── ParsedDocument, DocumentElement, TextChunk, RetrievedPassage, GeneratedAnswer     |
-|                                                                                         |
-|  [Semantic Chunking (src/chunker.py)]                                                   |
-|   └── LayoutAwareChunker (section-bounded, header-prefixed, metadata-suppressed)       |
-|                                                                                         |
-|  [Embedding Service (src/embeddings.py)]                                                |
-|   ├── JinaEmbeddingService (ACTIVE: jina-embeddings-v5-text-small, 1024-dim, task LoRAs)|
-|   └── VoyageEmbeddingService (INACTIVE FALLBACK: voyage-4-large)                         |
-|   └── RollingWindowRateLimiter (thread-safe rolling-window RPM & TPM pacing)             |
-|                                                                                         |
-|  [Vector Storage & Cache (src/storage.py)]                                              |
-|   └── LocalVectorStore (SHA-256 composite cache, atomic disk writes, partial resumption)|
-|                                                                                         |
-|  [Semantic Retrieval (src/retrieval.py)]                                                |
-|   └── SemanticRetriever (NumPy cosine similarity, intent & section-aware ranking)       |
-|                                                                                         |
-|  [Grounded LLM Synthesis (src/generation.py)]                                           |
-|   └── GenerationService (Groq openai/gpt-oss-20b, application-side citation validation) |
-|                                                                                         |
-|  [Offline Evaluation Suite (src/evaluation.py)]                                         |
-|   └── EvaluationStore (persistent evaluation runs, synthetic dataset generation, CSV)  |
-+-----------------------------------------------------------------------------------------+
-```
+
+`src/cloud/` owns the supported repository, storage and worker lifecycle. The shared `src/api/state.py`, `LocalVectorStore` and `EvaluationStore` utilities remain available for isolated offline tests and local research tooling; the supported API never restores local prototype records.
 
 ---
 
@@ -108,21 +74,29 @@ ResearchLens is built around a decoupled full-stack architecture. Ingestion, lay
 
 ### Dense Embedding Layer (`src/embeddings.py`)
 - **`EmbeddingService` (ABC)**: Common abstract contract for embedding engines.
-- **`JinaEmbeddingService` (Active Provider)**:
+- **`JinaEmbeddingService` (Sole Provider)**:
   - Model: `jina-embeddings-v5-text-small` (677M parameters, 1024-dimensional normalized embeddings).
   - Synchronous API: `POST https://api.jina.ai/v1/embeddings`.
   - Task configuration: `task="retrieval.passage"` for document chunks; `task="retrieval.query"` for search queries.
-  - Rate limiting & budgeting: Configured for Jina's 100 RPM and 100,000 TPM tier.
-- **`VoyageEmbeddingService` (Inactive Fallback)**:
-  - Retained for backward compatibility when `VOYAGE_API_KEY` is present.
-- **`RollingWindowRateLimiter`**: Centralized thread-safe rolling 60-second window rate limiter enforcing RPM and TPM limits with `Retry-After` header extraction and backoff jitter.
+  - Rate limiting & budgeting: Default 100 RPM / 100,000 TPM, 30,000 batch tokens and 1,000 inputs. The durable worker retains 75 RPM / 75,000 TPM; API query embedding retains 25 RPM / 25,000 TPM, 20,000 batch tokens and 50 inputs.
+  - Missing credentials, rejected responses and exhausted upstream retries produce controlled, visible errors. There is no embedding provider fallback.
+- **`RollingWindowRateLimiter`**: Thread-safe rolling 60-second window RPM/TPM pacing. Worker and API limiters are process-local; `src/provider_policy.py` owns bounded retries, `Retry-After` parsing and jitter.
 
-### Vector Storage & Caching Layer (`src/storage.py`)
-- **`LocalVectorStore`**: Stores chunk text and 1024-d float vectors in `.cache/embeddings/`.
+### Vector Storage & Caching Layer (`src/cloud/`, `src/storage.py`)
+- **Supported runtime**: Supabase PostgreSQL + pgvector stores owner-scoped chunks and 1024-dimensional vectors under immutable document revisions. The durable worker alone claims ingestion jobs and checkpoints validated batches. Private Storage retains PDFs and extracted assets; existing Auth/RLS, fencing and cleanup rules remain authoritative.
+- **`LocalVectorStore`**: Shared cache-key/integrity utilities and local storage for isolated tests and research tooling. The supported cloud runtime does not restore local prototype data.
 - **Composite SHA-256 Cache Keys**:
   $$\text{Key} = \text{SHA-256}(\text{DocHash} \mathbin{\Vert} \text{ConfigHash} \mathbin{\Vert} \text{ModelName} \mathbin{\Vert} \text{Dimension} \mathbin{\Vert} \text{Version})$$
-  Ensures that embeddings generated with different models (e.g. Voyage vs. Jina) or chunking versions never collide.
+  Ensures that incompatible embedding metadata or chunking versions cannot authorize the current Jina index.
 - **Partial Batch Persistence**: Saves progress after chunk batches, allowing interrupted indexing to resume without re-embedding completed passages.
+
+### Cloud checkpoint serialization and recovery (2026-11-13)
+
+- Character spans remain tuples in domain provenance and serialize as JSON lists. Phase 3 chunk provenance uses this same serialization, so persisted chunks and reconstructed chunks compare exactly after a JSON/PostgreSQL round trip. Content, provenance and chunk parity validation remain mandatory.
+- Domain/API tables expose ordered row arrays. Cloud `ordered-v2` table payloads retain every positional cell, duplicate labels, multi-level column/index axes, axis names and blank cells. Captions, units and source element identifiers remain in their existing domain fields; table/chunk protections G08/G09 are unchanged.
+- New parses use document hash policy `ordered-tables-v2`, recorded in the existing revision runtime fingerprint. Every table cell participates in the hash. Unmarked revisions use the original `legacy-v1` hash policy; their chunks, hashes, keys, assets and valid vectors are never rewritten to upgrade serialization. New and original cloud table payloads remain readable. Missing-asset recovery validates reparsed content against the checkpoint's original hash policy before restoring matching assets.
+- Progress stages are 1 (checkpoint lookup/source download), 2 (Docling parsing and parse validation), 3 (document persistence, asset verification/recovery and chunk validation), 4 (Jina embedding checkpoints), and 5 (validated publication). An intact checkpoint resumes at stage 3 without another source download, parse or upload. Existing vectors remain reusable.
+- Internal worker events identify job/document/revision, stage name/number, operation/source function, safe exception class/message and retry/checkpoint counts. Unknown driver/SDK bodies are withheld to avoid logging extracted text. End users retain the controlled `analysis_failed` response. No embedding provider, retrieval policy, authentication/RLS or revision lifecycle changes accompany this correction.
 
 ### Semantic Retrieval & Ranking Layer (`src/retrieval.py`)
 - **`SemanticRetriever`**: Computes cosine similarity via NumPy matrix multiplication:
@@ -141,21 +115,20 @@ ResearchLens is built around a decoupled full-stack architecture. Ingestion, lay
 - **`UsageRecord`**: Analytical telemetry model matching a normalized relational schema (1:1 PostgreSQL/TimescaleDB migration ready).
   - Captures: `id`, `timestamp`, `model`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cached_tokens`, `latency_ms`, `success`, `error_type`, `cost_estimate_usd`.
   - **Zero-PII Guarantees**: Does NOT log user questions, document text, retrieved passages, or API credentials.
-- **`UsageStore`**: Atomic file-persisted analytical telemetry store (`data/usage/usage.json`) with thread-safe file locking.
+- **Persistence**: The supported application writes owner-scoped usage metadata to PostgreSQL. `UsageStore` provides atomic local telemetry storage for isolated tests and research tooling.
   - Aggregations: `get_overview()` (request counts, token sums, total costs, avg latency, failure rates), `get_cache_stats()` (cached vs uncached prompt tokens, hit rates, estimated cost savings), `get_model_stats()`, and `get_history()` (paginated, filtered by model/status/date).
 - **Failure Isolation**: Generation operations never fail if the usage tracking store encounters an I/O error or permission failure (`try...except` wrapped).
 - **Configurable Model Pricing (`ModelPricing`)**:
   - `openai/gpt-oss-20b`: \$0.075 / 1M prompt tokens, \$0.0375 / 1M cached prompt tokens (50% discount), \$0.10 / 1M completion tokens.
   - `openai/gpt-oss-120b`: \$0.15 / 1M prompt tokens, \$0.075 / 1M cached prompt tokens, \$0.60 / 1M completion tokens.
 - **Admin Authorization Boundary (`src/api/auth.py`)**:
-  - Validates `X-Admin-Key` header or `Authorization: Bearer <key>` using constant-time comparison (`hmac.compare_digest`).
-  - Configurable via `ADMIN_API_KEY` (defaults to `dev-admin-secret-key-change-in-prod` for local development).
+  - Validates native Supabase Auth access tokens and loads the current active profile through a restricted database transaction.
+  - Requires the operator-provisioned ADMIN role; there is no shared admin key. ADMIN receives no automatic access to another user's private papers.
   - Protects all `/api/admin/usage/*` endpoints.
 
 ### Presentation Layer
 - **Primary: React Workspace (`frontend/`)**: Modern responsive web application with persistent sidebar, desktop two-column split RAG, structured reader, outline navigator, interactive tables, figure zoom modals, and evaluation dashboard.
 - **Admin Usage Dashboard (`/admin/usage`)**: Dedicated, non-public administrative console for the project owner to monitor Groq token consumption, prompt cache hit rates, cost savings, latency distributions, and recent generation logs.
-- **Legacy: Streamlit Prototype (`app.py`, `src/ui/`)**: Initial prototype retained for historical reference; not maintained or used for primary development.
 
 ### Phase 1 deterministic acceptance boundaries (2026-11-08)
 

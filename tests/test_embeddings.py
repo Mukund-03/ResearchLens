@@ -1,4 +1,4 @@
-"""Unit tests for VoyageEmbeddingService with mocked Voyage AI SDK."""
+"""Offline tests for Jina embeddings and shared rate-limit/caching behavior."""
 
 from __future__ import annotations
 
@@ -6,163 +6,13 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
-import voyageai
-from voyageai.error import AuthenticationError, RateLimitError
-from src.embeddings import VoyageEmbeddingService
+from src.embeddings import (
+    JinaEmbeddingService, get_global_rate_limiter,
+)
 
 
-class TestVoyageEmbeddingService(unittest.TestCase):
-    """Test suite verifying Voyage AI embeddings, batching, retries, and credential security."""
-
-    def setUp(self) -> None:
-        from src.embeddings import reset_global_rate_limiter
-        reset_global_rate_limiter()
-        self.mock_client = MagicMock()
-        self.fake_key = "pa-secret-key-1234567890"
-
-    def test_missing_api_key_raises(self) -> None:
-        """When no API key is provided and environment variable is unset, embed must raise ValueError."""
-        with patch.dict(os.environ, {}, clear=True):
-            service = VoyageEmbeddingService(api_key=None, client=None)
-            with self.assertRaises(ValueError) as ctx:
-                service.embed_documents(["Test document text."])
-            self.assertIn("Voyage API key is not configured", str(ctx.exception))
-
-    def test_embed_documents_mocked(self) -> None:
-        """Verify model='voyage-4-large', input_type='document', dimension=1024, float dtype."""
-        mock_result = MagicMock()
-        mock_result.embeddings = [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
-        self.mock_client.embed.return_value = mock_result
-
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-            output_dimension=1024,
-        )
-
-        texts = ["Passage one on encryption.", "Passage two on database security."]
-        vectors = service.embed_documents(texts)
-
-        self.assertEqual(len(vectors), 2)
-        self.assertEqual(vectors[0], [0.1, 0.2, 0.3])
-        self.mock_client.embed.assert_called_once_with(
-            texts=texts,
-            model="voyage-4-large",
-            input_type="document",
-            output_dimension=1024,
-            output_dtype="float",
-            truncation=False,
-        )
-
-    def test_embed_query_mocked(self) -> None:
-        """Verify model='voyage-4-large', input_type='query', dimension=1024."""
-        mock_result = MagicMock()
-        mock_result.embeddings = [[0.7, 0.8, 0.9]]
-        self.mock_client.embed.return_value = mock_result
-
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-            output_dimension=1024,
-        )
-
-        query = "What is the AES key size?"
-        vec = service.embed_query(query)
-
-        self.assertEqual(vec, [0.7, 0.8, 0.9])
-        self.mock_client.embed.assert_called_once_with(
-            texts=[query],
-            model="voyage-4-large",
-            input_type="query",
-            output_dimension=1024,
-            output_dtype="float",
-            truncation=False,
-        )
-
-    def test_batch_limit_partitioning(self) -> None:
-        """A list of 1,500 inputs must be partitioned across batches (<= 1,000 each)."""
-        texts = [f"Text chunk number {i}" for i in range(1500)]
-
-        # Mock responses for 2 batches: 1000 items and 500 items
-        res1 = MagicMock()
-        res1.embeddings = [[0.1] * 10] * 1000
-        res2 = MagicMock()
-        res2.embeddings = [[0.2] * 10] * 500
-
-        self.mock_client.embed.side_effect = [res1, res2]
-
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-        )
-        vectors = service.embed_documents(texts)
-
-        self.assertEqual(len(vectors), 1500)
-        self.assertEqual(self.mock_client.embed.call_count, 2)
-        # Verify first batch had 1000 items, second batch had 500 items
-        call_args_list = self.mock_client.embed.call_args_list
-        self.assertEqual(len(call_args_list[0].kwargs["texts"]), 1000)
-        self.assertEqual(len(call_args_list[1].kwargs["texts"]), 500)
-
-    @patch("src.embeddings.time.sleep", return_value=None)
-    def test_rate_limit_and_retry(self, mock_sleep: MagicMock) -> None:
-        """RateLimitError must trigger backoff retry and succeed upon next attempt."""
-        res_success = MagicMock()
-        res_success.embeddings = [[0.5, 0.5]]
-
-        self.mock_client.embed.side_effect = [
-            RateLimitError("Rate limit exceeded"),
-            res_success,
-        ]
-
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-            backoff_factor=0.01,
-        )
-        vectors = service.embed_documents(["Retry text"])
-
-        self.assertEqual(len(vectors), 1)
-        self.assertEqual(self.mock_client.embed.call_count, 2)
-        mock_sleep.assert_called_once()
-
-    def test_authentication_error_handling(self) -> None:
-        """AuthenticationError must raise PermissionError with clean message."""
-        self.mock_client.embed.side_effect = AuthenticationError("Invalid API key")
-
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-        )
-        with self.assertRaises(PermissionError) as ctx:
-            service.embed_documents(["Test passage"])
-
-        self.assertIn("Invalid or expired API key", str(ctx.exception))
-        # Ensure secret key is NOT in error string
-        self.assertNotIn(self.fake_key, str(ctx.exception))
-
-    def test_empty_query_safe(self) -> None:
-        """Empty or whitespace query must raise ValueError before network attempt."""
-        service = VoyageEmbeddingService(api_key=self.fake_key, client=self.mock_client)
-        with self.assertRaises(ValueError):
-            service.embed_query("")
-        with self.assertRaises(ValueError):
-            service.embed_query("   ")
-        self.mock_client.embed.assert_not_called()
-
-    def test_empty_documents_safe(self) -> None:
-        """Empty documents list must return [] immediately without network call."""
-        service = VoyageEmbeddingService(api_key=self.fake_key, client=self.mock_client)
-        result = service.embed_documents([])
-        self.assertEqual(result, [])
-        self.mock_client.embed.assert_not_called()
-
-    def test_api_key_security(self) -> None:
-        """API key must never be logged or exposed in __repr__."""
-        service = VoyageEmbeddingService(api_key=self.fake_key, client=self.mock_client)
-        repr_str = repr(service)
-        self.assertNotIn(self.fake_key, repr_str)
-        self.assertIn("voyage-4-large", repr_str)
+class TestEmbeddingRateLimits(unittest.TestCase):
+    """Provider-independent pacing behavior retained by the Jina client."""
 
     def test_rate_limit_config_custom_values(self) -> None:
         """RateLimitConfig must accept custom overrides for enterprise or customized accounts."""
@@ -177,6 +27,7 @@ class TestVoyageEmbeddingService(unittest.TestCase):
         self.assertEqual(cfg.tokens_per_minute, 1000000)
         self.assertEqual(cfg.max_batch_tokens, 32000)
         self.assertEqual(cfg.safety_margin_tokens, 5000)
+
 
     def test_rate_limiter_rpm_and_tpm_pacing(self) -> None:
         """RollingWindowRateLimiter must pace requests when RPM or TPM limits are reached."""
@@ -204,140 +55,6 @@ class TestVoyageEmbeddingService(unittest.TestCase):
             self.assertGreater(slept3, 0.0)
             self.assertEqual(len(wait_calls), 1)
             self.assertIn("RPM limit", wait_calls[0][1])
-
-    def test_rate_limit_retry_after_header_handling(self) -> None:
-        """RateLimitError with Retry-After header must wait for the specified duration."""
-        from voyageai.error import RateLimitError
-
-        res_success = MagicMock()
-        res_success.embeddings = [[0.1, 0.2]]
-
-        err_with_header = RateLimitError("Rate limit exceeded")
-        err_with_header.headers = {"Retry-After": "4.5"}
-
-        self.mock_client.embed.side_effect = [err_with_header, res_success]
-
-        sleeps: list[float] = []
-        with patch("src.embeddings.time.sleep", side_effect=lambda s: sleeps.append(s)):
-            service = VoyageEmbeddingService(
-                api_key=self.fake_key,
-                client=self.mock_client,
-            )
-            vectors = service.embed_documents(["Check retry after"])
-
-        self.assertEqual(len(vectors), 1)
-        self.assertEqual(self.mock_client.embed.call_count, 2)
-        self.assertTrue(any(s >= 4.5 for s in sleeps))
-
-    def test_billing_error_not_retried(self) -> None:
-        """Billing / PaymentRequired errors must raise PermissionError immediately without retries."""
-        from voyageai.error import APIError
-
-        billing_err = APIError("Please add a payment method in your billing page to enable services.")
-        billing_err.http_status = 402
-        self.mock_client.embed.side_effect = billing_err
-
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-        )
-
-        with self.assertRaises(PermissionError) as ctx:
-            service.embed_documents(["Test payment required"])
-
-        self.assertIn("Billing Error", str(ctx.exception))
-        # Must fail immediately on attempt 1 without retries
-        self.assertEqual(self.mock_client.embed.call_count, 1)
-
-    def test_oversized_text_splitting_without_truncation(self) -> None:
-        """An oversized text chunk exceeding max_batch_tokens must be split cleanly into valid batches."""
-        from src.embeddings import RateLimitConfig
-
-        # Create a single chunk that has ~500 words
-        long_paragraph = " ".join([f"Word{i} scientific term evaluation." for i in range(500)])
-
-        mock_res = MagicMock()
-        mock_res.embeddings = [[0.1] * 10]
-        self.mock_client.embed.return_value = mock_res
-
-        # Set max_batch_tokens small (e.g. 50 tokens) to trigger splitting
-        cfg = RateLimitConfig(max_batch_tokens=50, max_batch_inputs=10)
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-            rate_limit_config=cfg,
-        )
-
-        batches = service._batch_texts([long_paragraph])
-        # Text must be split into multiple sub-batches
-        self.assertGreater(len(batches), 1)
-        # All original words must be accounted for across batches
-        combined_text = " ".join([" ".join(b) for b in batches])
-        self.assertIn("Word0", combined_text)
-        self.assertIn("Word499", combined_text)
-
-    def test_sdk_token_counter_used_when_available(self) -> None:
-        """If client exposes count_tokens, service uses it accurately."""
-        self.mock_client.count_tokens.return_value = 42
-
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-        )
-        count = service.count_tokens(["Sample scientific sentence."])
-        self.assertEqual(count, 42)
-        self.mock_client.count_tokens.assert_called_once()
-
-    def test_shared_global_rate_limiter_across_instances(self) -> None:
-        """Multiple VoyageEmbeddingService instances must share the same global rate limiter by default."""
-        from src.embeddings import get_global_rate_limiter, reset_global_rate_limiter
-        reset_global_rate_limiter()
-
-        service1 = VoyageEmbeddingService(api_key=self.fake_key, client=self.mock_client)
-        service2 = VoyageEmbeddingService(api_key=self.fake_key, client=self.mock_client)
-
-        self.assertIs(service1.rate_limiter, service2.rate_limiter)
-        self.assertIs(service1.rate_limiter, get_global_rate_limiter())
-
-    def test_embed_queries_batches_into_single_api_call(self) -> None:
-        """embed_queries must send multiple questions in a single batched API call and cache results."""
-        mock_result = MagicMock()
-        mock_result.embeddings = [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]]
-        self.mock_client.embed.return_value = mock_result
-
-        service = VoyageEmbeddingService(
-            api_key=self.fake_key,
-            client=self.mock_client,
-            output_dimension=2,
-        )
-
-        queries = [
-            "What is the system methodology?",
-            "What sensors are used?",
-            "What were the experimental results?",
-        ]
-        vectors = service.embed_queries(queries)
-
-        self.assertEqual(len(vectors), 3)
-        self.assertEqual(vectors[0], [0.1, 0.2])
-        self.assertEqual(vectors[1], [0.3, 0.4])
-        self.assertEqual(vectors[2], [0.5, 0.6])
-
-        # Exactly 1 API call made for all 3 queries
-        self.assertEqual(self.mock_client.embed.call_count, 1)
-        self.mock_client.embed.assert_called_once_with(
-            texts=queries,
-            model="voyage-4-large",
-            input_type="query",
-            output_dimension=2,
-            output_dtype="float",
-            truncation=False,
-        )
-
-        # Repeating any of the queries should hit cache and NOT issue another API call
-        cached_vec = service.embed_query("What sensors are used?")
-        self.assertEqual(cached_vec, [0.3, 0.4])
-        self.assertEqual(self.mock_client.embed.call_count, 1)
 
 
 class TestJinaEmbeddingService(unittest.TestCase):
@@ -480,34 +197,56 @@ class TestJinaEmbeddingService(unittest.TestCase):
         self.assertEqual(vectors[0], [0.1] * 1024)
         self.assertEqual(self.mock_http.post.call_count, 2)
 
-    def test_jina_cache_key_isolation_from_voyage(self) -> None:
-        """Confirm that Jina embeddings generate distinct cache keys from Voyage."""
-        from src.embeddings import JinaEmbeddingService, VoyageEmbeddingService
+    def test_cache_key_isolation_for_incompatible_configuration(self) -> None:
+        """Incompatible model metadata must never authorize current Jina vectors."""
         from src.storage import LocalVectorStore
 
         store = LocalVectorStore()
-        doc_hash = "abc123doc"
-        chunk_hash = "xyz789chunk"
-
-        jina = JinaEmbeddingService(api_key="key")
-        voyage = VoyageEmbeddingService(api_key="key", client=MagicMock())
-
-        key_jina = store.compute_cache_key(
-            doc_content_hash=doc_hash,
-            chunk_config_hash=chunk_hash,
-            model_name=jina.get_model_name(),
-            dimension=jina.get_output_dimension(),
+        service = JinaEmbeddingService(api_key=self.fake_key)
+        current_key = store.compute_cache_key(
+            doc_content_hash="abc123doc", chunk_config_hash="xyz789chunk",
+            model_name=service.get_model_name(), dimension=service.get_output_dimension(),
         )
-        key_voyage = store.compute_cache_key(
-            doc_content_hash=doc_hash,
-            chunk_config_hash=chunk_hash,
-            model_name=voyage.get_model_name(),
-            dimension=voyage.get_output_dimension(),
+        incompatible_key = store.compute_cache_key(
+            doc_content_hash="abc123doc", chunk_config_hash="xyz789chunk",
+            model_name="incompatible-model-fixture", dimension=1024,
         )
+        self.assertNotEqual(current_key, incompatible_key)
 
-        self.assertNotEqual(key_jina, key_voyage)
-        self.assertEqual(jina.get_model_name(), "jina-embeddings-v5-text-small")
-        self.assertEqual(voyage.get_model_name(), "voyage-4-large")
+    def test_shared_global_rate_limiter_across_instances(self) -> None:
+        """Jina clients share the same process-local quota window."""
+        first = JinaEmbeddingService(api_key=self.fake_key, http_client=self.mock_http)
+        second = JinaEmbeddingService(api_key=self.fake_key, http_client=self.mock_http)
+        self.assertIs(first.rate_limiter, second.rate_limiter)
+        self.assertIs(first.rate_limiter, get_global_rate_limiter())
+
+    def test_api_key_security(self) -> None:
+        """Jina credentials must stay out of the service representation."""
+        service = JinaEmbeddingService(api_key=self.fake_key, http_client=self.mock_http)
+        self.assertNotIn(self.fake_key, repr(service))
+        self.assertIn("jina-embeddings-v5-text-small", repr(service))
+
+    def test_upstream_failure_is_visible_for_documents_and_queries(self) -> None:
+        """Failed embeddings raise a controlled error and keep the Jina endpoint."""
+        from src.provider_policy import ProviderError
+
+        self.mock_http.post.return_value.status_code = 503
+        self.mock_http.post.return_value.headers = {}
+        service = JinaEmbeddingService(
+            api_key=self.fake_key, http_client=self.mock_http, max_retries=0,
+        )
+        for operation in (service.embed_documents, service.embed_queries):
+            with self.subTest(operation=operation.__name__):
+                with self.assertRaises(ProviderError) as raised:
+                    operation(["Scientific evidence"])
+                self.assertEqual(raised.exception.code, "upstream_unavailable")
+                self.assertNotIn(self.fake_key, str(raised.exception))
+                self.assertEqual(service._query_cache, {})
+        self.assertEqual(self.mock_http.post.call_count, 2)
+        self.assertTrue(all(call.args[0] == JinaEmbeddingService.DEFAULT_ENDPOINT
+                            for call in self.mock_http.post.call_args_list))
+        self.assertEqual(service.get_model_name(), "jina-embeddings-v5-text-small")
+        self.assertEqual(service.get_output_dimension(), 1024)
 
 
 if __name__ == "__main__":

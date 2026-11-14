@@ -25,15 +25,12 @@ apiClient.interceptors.request.use(async config => {
 
 export interface SystemStatus {
   status: string;
-  embedding_provider?: string;
+  embedding_provider?: 'jina';
   embedding_configured?: boolean;
   embedding_model?: string;
   embedding_rate_limit?: string;
   jina_configured?: boolean;
   jina_model?: string;
-  voyage_configured: boolean;
-  voyage_model: string;
-  voyage_rate_limit: string;
   groq_configured: boolean;
   groq_model: string;
 }

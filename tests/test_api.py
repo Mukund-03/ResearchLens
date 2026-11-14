@@ -1,6 +1,6 @@
 """Comprehensive automated integration tests for ResearchLens FastAPI backend (tests/test_api.py).
 
-All tests run completely offline with mocked external services (Voyage AI and Groq) to ensure
+All tests run completely offline with mocked external services (Jina AI and Groq) to ensure
 zero external API calls and complete reproducibility.
 """
 
@@ -244,6 +244,11 @@ class TestSystemAPI(BaseAPITestCase):
         self.assertIn("jina-embeddings-v5-text-small", data["embedding_model"])
         self.assertIn("100 RPM", data["embedding_rate_limit"])
         self.assertTrue(data["groq_configured"])
+        self.assertEqual(set(data), {
+            "status", "embedding_provider", "embedding_configured", "embedding_model",
+            "embedding_rate_limit", "jina_configured", "jina_model",
+            "groq_configured", "groq_model",
+        })
 
         # Check response body as string
         body_str = resp.text
@@ -714,15 +719,16 @@ class TestJinaIngestionPipeline(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_embedding_service_is_jina_only(self) -> None:
-        """Verify AppState strictly uses JinaEmbeddingService and never falls back to Voyage."""
-        from src.embeddings import JinaEmbeddingService, VoyageEmbeddingService
+        """Verify AppState keeps Jina as its sole provider even without credentials."""
+        from src.embeddings import JinaEmbeddingService
 
-        # Even with VOYAGE_API_KEY present, Jina must be the sole active provider
-        with patch.dict(os.environ, {"VOYAGE_API_KEY": "pa-fake-voyage-key", "JINA_API_KEY": ""}):
+        with patch.dict(os.environ, {"JINA_API_KEY": ""}):
             emb_service = self.state.get_embedding_service()
             self.assertIsInstance(emb_service, JinaEmbeddingService)
-            self.assertNotIsInstance(emb_service, VoyageEmbeddingService)
+            self.assertFalse(emb_service.is_configured())
+            self.assertIs(self.state.get_embedding_service(), emb_service)
             self.assertEqual(emb_service.get_model_name(), "jina-embeddings-v5-text-small")
+            self.assertEqual(emb_service.get_output_dimension(), 1024)
 
     def test_unconfigured_jina_fails_pipeline_loudly(self) -> None:
         """When JINA_API_KEY is not configured and cache is missing, pipeline must fail loudly."""

@@ -68,7 +68,7 @@ class TestEvaluationStore(unittest.TestCase):
             document_filename="paper.pdf",
             query_text="what is this paper about?",
             passages=self.passages,
-            retrieval_config="voyage-4-large, 1024-dim",
+            retrieval_config="jina-embeddings-v5-text-small, 1024-dim",
         )
 
         self.assertTrue(is_new)

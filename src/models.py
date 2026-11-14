@@ -1,6 +1,6 @@
 """Domain data models for structured research paper representations.
 
-These models decouple downstream consumers (Streamlit UI, future NLP components,
+These models decouple downstream consumers (the API, NLP components,
 and citation tools) from the raw parser implementations (Docling).
 """
 
@@ -14,6 +14,10 @@ import math
 from typing import Any, Optional
 import pandas as pd
 from PIL import Image
+from src.table_serialization import display_table_column, encode_table, legacy_table_hash_data
+
+CURRENT_CONTENT_HASH_POLICY = "ordered-tables-v2"
+LEGACY_CONTENT_HASH_POLICY = "legacy-v1"
 
 
 class ElementType(str, Enum):
@@ -99,7 +103,7 @@ class ProvenanceInfo:
         return {
             "page_no": self.page_no,
             "bbox": self.bbox.to_dict() if self.bbox else None,
-            "charspan": self.charspan,
+            "charspan": list(self.charspan) if self.charspan is not None else None,
         }
 
 
@@ -146,11 +150,11 @@ class DocumentElement:
     def to_dict(self) -> dict[str, Any]:
         """Serialize document element to JSON-compatible dictionary."""
         table_dict: Optional[dict[str, Any]] = None
-        if self.table_data is not None and not self.table_data.empty:
-            table_dict = {
-                "columns": [str(c) for c in self.table_data.columns],
-                "rows": self.table_data.fillna("").to_dict(orient="records"),
-            }
+        if self.table_data is not None:
+            table_dict = encode_table(self.table_data)
+            table_dict["column_labels"] = table_dict["columns"]
+            table_dict["columns"] = [display_table_column(c) for c in table_dict["column_labels"]]
+            table_dict["rows"] = table_dict.pop("data")
 
         return {
             "id": self.id,
@@ -236,6 +240,7 @@ class ParsedDocument:
     elements: list[DocumentElement] = field(default_factory=list)
     pages: dict[int, PageInfo] = field(default_factory=dict)
     full_markdown: str = ""
+    content_hash_policy: str = field(default=CURRENT_CONTENT_HASH_POLICY, repr=False)
 
     def get_elements_by_page(self, page_no: int) -> list[DocumentElement]:
         """Return all elements originating on the given page number."""
@@ -282,14 +287,19 @@ class ParsedDocument:
             "status": self.metadata.status,
         }
 
-    def compute_content_hash(self) -> str:
+    def compute_content_hash(self, policy: Optional[str] = None) -> str:
         """Compute a deterministic SHA-256 hash representing the document's content and structure.
 
         Used for cache validation and vector store invalidation.
         """
+        selected_policy = self.content_hash_policy if policy is None else policy
+        if selected_policy not in (LEGACY_CONTENT_HASH_POLICY, CURRENT_CONTENT_HASH_POLICY):
+            raise ValueError("Unsupported document content hash policy")
         elements = []
         for el in self.elements:
             record = el.to_dict()
+            if selected_policy == LEGACY_CONTENT_HASH_POLICY:
+                record["table_data"] = legacy_table_hash_data(el.table_data)
             # Image availability and parse timing do not determine embedding identity.
             record.pop("has_image", None)
             elements.append(record)
@@ -305,6 +315,7 @@ class ParsedDocument:
             "summary": self.to_summary_dict(),
             "pages": {str(k): v.to_dict() for k, v in self.pages.items()},
             "content_hash": self.compute_content_hash(),
+            "content_hash_policy": self.content_hash_policy,
         }
         if include_elements:
             data["elements"] = [el.to_dict() for el in self.elements]

@@ -99,6 +99,7 @@ def main() -> None:
         elements.append(row)
     payload={'parse_metadata':doc.metadata.to_dict(),'pages':{str(k):v.to_dict() for k,v in doc.pages.items()},
              'full_markdown':doc.full_markdown,'content_hash':doc.compute_content_hash(),
+             'content_hash_policy':doc.content_hash_policy,
              'elements':elements,'chunks':encode_chunks(chunks), 'chunking_diagnostics':chunker.diagnostics}
     encoded=json.dumps(payload,ensure_ascii=False,allow_nan=False).encode()
     if len(encoded)>spec.get('max_output_bytes',64_000_000): raise ParseBoundaryError('parser_output_limit')

@@ -22,7 +22,7 @@ class TestSemanticRetriever(unittest.TestCase):
 
     def setUp(self) -> None:
         self.mock_embedding_service = MagicMock()
-        self.mock_embedding_service.get_model_name.return_value = "voyage-4-large"
+        self.mock_embedding_service.get_model_name.return_value = "jina-embeddings-v5-text-small"
         self.mock_embedding_service.get_output_dimension.return_value = 4
 
         self.retriever = SemanticRetriever(
@@ -198,7 +198,7 @@ class TestSemanticRetrievalService(unittest.TestCase):
         self.store = LocalVectorStore(cache_dir=self.temp_dir.name)
 
         self.mock_embedding_service = MagicMock()
-        self.mock_embedding_service.get_model_name.return_value = "voyage-4-large"
+        self.mock_embedding_service.get_model_name.return_value = "jina-embeddings-v5-text-small"
         self.mock_embedding_service.get_output_dimension.return_value = 2
 
         self.service = SemanticRetrievalService(
