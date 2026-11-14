@@ -106,15 +106,7 @@ def generate_draft_dataset(
             detail=f"Document '{doc.metadata.filename}' is not indexed yet.",
         )
 
-    cached_data = retrieval_service.vector_store.load(
-        doc_record.document_id,
-        retrieval_service.get_cache_key(doc),
-    )
-    if not cached_data:
-        cached_data = retrieval_service.vector_store.load(
-            doc.metadata.filename or "document.pdf",
-            retrieval_service.get_cache_key(doc),
-        )
+    cached_data = retrieval_service.load_validated_index(doc)
 
     if not cached_data:
         raise HTTPException(
@@ -122,7 +114,7 @@ def generate_draft_dataset(
             detail="Could not load indexed vectors from storage.",
         )
 
-    chunks, vectors, _ = cached_data
+    chunks, vectors = cached_data
     draft_cases = generate_draft_evaluation_dataset(
         chunks=chunks,
         document_id=document_id,
@@ -153,7 +145,7 @@ def generate_draft_dataset(
     created_count = 0
     if pending_cases:
         queries_to_embed = [c.query_text for c in pending_cases]
-        batch_results = retrieval_service.retriever.retrieve_batch(
+        batch_results = retrieval_service.retrieve_batch_with_diagnostics(
             queries=queries_to_embed,
             chunks=chunks,
             vectors=vectors,
@@ -161,7 +153,8 @@ def generate_draft_dataset(
             source_identifier=doc.metadata.filename or document_id,
         )
 
-        for case, passages in zip(pending_cases, batch_results):
+        for case, retrieval in zip(pending_cases, batch_results):
+            passages = retrieval.passages
             if passages:
                 state.eval_store.add_run(
                     document_id=document_id,
@@ -178,6 +171,7 @@ def generate_draft_dataset(
         "document_id": document_id,
         "created_count": created_count,
         "skipped_count": skipped_count,
+        "retrieval_diagnostics": [r.diagnostics for r in batch_results] if pending_cases else [],
         "cases": [
             {
                 "query_text": c.query_text,

@@ -1,0 +1,6 @@
+# Private read-only exports for local validation; do not include them in a public commit.
+assets/
+sample_*.png
+corpus.json
+storage_measurements.json
+corpus_download_measurements.json

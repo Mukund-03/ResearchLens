@@ -432,6 +432,10 @@ class RetrievedPassage:
     section_heading: Optional[str] = None
     source_identifier: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
+    revision_id: Optional[str] = None
+    dense_ranking_score: Optional[float] = None
+    bm25_score: Optional[float] = None
+    rrf_score: Optional[float] = None
 
     def __post_init__(self) -> None:
         """Ensure raw_similarity and ranking_score default to similarity_score if not explicitly provided."""
@@ -442,7 +446,7 @@ class RetrievedPassage:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize passage to dictionary."""
-        return {
+        data = {
             "chunk_id": self.chunk_id,
             "document_id": self.document_id,
             "text": self.text,
@@ -459,6 +463,11 @@ class RetrievedPassage:
             "source_identifier": self.source_identifier,
             "metadata": self.metadata,
         }
+        for key in ("revision_id", "dense_ranking_score", "bm25_score", "rrf_score"):
+            value = getattr(self, key)
+            if value is not None:
+                data[key] = value
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RetrievedPassage:
@@ -480,7 +489,18 @@ class RetrievedPassage:
             section_heading=data.get("section_heading"),
             source_identifier=data.get("source_identifier", ""),
             metadata=data.get("metadata", {}),
+            revision_id=data.get("revision_id"),
+            dense_ranking_score=data.get("dense_ranking_score"),
+            bm25_score=data.get("bm25_score"),
+            rrf_score=data.get("rrf_score"),
         )
+
+
+@dataclass
+class RetrievalResult:
+    """Passages plus metadata-only diagnostics for one query against one revision."""
+    passages: list[RetrievedPassage]
+    diagnostics: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

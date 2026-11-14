@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from functools import wraps
 import inspect
 import logging
@@ -16,10 +17,28 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from fastapi import HTTPException
+from starlette.types import ASGIApp, Receive, Scope, Send
 from src.provider_policy import operation_budget
 from src.observability import safe_event
 
 logger = logging.getLogger(__name__)
+figure_read_context: ContextVar[bool] = ContextVar('figure_read_admission', default=False)
+
+
+class FigureReadAdmission:
+    """Scope admission for the unchanged fresh-profile authorization dependency."""
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get('path', '')
+        figure = (scope['type'] == 'http' and scope.get('method') == 'GET'
+                  and path.startswith('/api/documents/') and '/figures/' in path and path.endswith('/image'))
+        token = figure_read_context.set(figure)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            figure_read_context.reset(token)
 
 
 class Capacity:
@@ -35,6 +54,9 @@ class Capacity:
         key = operation, user
         with self.lock:
             if self.users.get(key, 0) >= user_limit:
+                if operation == 'figure':
+                    raise HTTPException(429, {'message': 'Image capacity exceeded. Retry shortly.', 'code': 'figure_capacity_exceeded'},
+                                        headers={'Retry-After': '5'})
                 raise HTTPException(429, 'Operation capacity exceeded. Retry shortly.', headers={'Retry-After': '5'})
             if self.active >= self.total or self.operations.get(operation, 0) >= global_limit:
                 raise HTTPException(503, 'Operation capacity unavailable. Retry shortly.', headers={'Retry-After': '5'})
@@ -58,8 +80,8 @@ class Capacity:
 
 
 capacity = Capacity({'generation': (2, 1), 'retrieval': (2, 1), 'draft': (1, 1),
-                     'upload': (2, 1), 'read': (6, 3), 'evaluation': (2, 1), 'profile': (2, 1)}, 8)
-status_capacity = Capacity({'status': (4, 2)}, 4)
+                     'upload': (2, 1), 'read': (6, 3), 'figure': (3, 3), 'evaluation': (2, 1), 'profile': (2, 1)}, 8)
+status_capacity = Capacity({'status': (4, 2), 'figure_auth': (3, 3)}, 4)
 sse_capacity = Capacity({'sse': (16, 2)}, 16)
 executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix='researchlens-api')
 status_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='researchlens-status')
@@ -67,7 +89,10 @@ status_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='research
 
 async def run_work(operation: str, user: str, call: Callable[[], Any], state: Any = None,
                    timeout: float = 120.0) -> Any:
-    slots = status_capacity if operation == 'status' else capacity
+    if operation == 'status' and figure_read_context.get():
+        operation = 'figure_auth'
+    is_status = operation in ('status', 'figure_auth')
+    slots = status_capacity if is_status else capacity
     release = slots.acquire(operation, user)
     cancelled = threading.Event()
     if state is not None and hasattr(type(state), 'begin_work'):
@@ -91,7 +116,7 @@ async def run_work(operation: str, user: str, call: Callable[[], Any], state: An
                        outcome=outcome,code=code,duration=time.monotonic()-started)
 
     try:
-        future = (status_executor if operation == 'status' else executor).submit(work)
+        future = (status_executor if is_status else executor).submit(work)
     except BaseException:
         release()
         if state is not None and hasattr(type(state), 'end_work'):

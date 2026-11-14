@@ -143,10 +143,14 @@ class EvidencePlan:
     parts: list[dict] = field(default_factory=list)
     excluded_ids: list[str] = field(default_factory=list)
     diagnostic_passages: list[RetrievedPassage] = field(default_factory=list)
+    retrieval_diagnostics: dict = field(default_factory=dict)
 
     def diagnostics(self) -> dict:
-        return {"parts": self.parts, "excluded_chunk_ids": self.excluded_ids,
+        result = {"parts": self.parts, "excluded_chunk_ids": self.excluded_ids,
                 "sufficiency": "uncalibrated", "possible_conflicts": possible_conflicts(self.passages)}
+        if self.retrieval_diagnostics:
+            result["retrieval"] = self.retrieval_diagnostics
+        return result
 
 
 def plan_evidence(question: str, results: Sequence[Sequence[RetrievedPassage]], limit: int) -> EvidencePlan:
@@ -221,7 +225,8 @@ def budget_evidence(question: str, plan: EvidencePlan, system: str, output_token
         prompt = serialized_prompt(question, kept, statuses)
         estimate = len(system.encode("utf-8")) + len(prompt.encode("utf-8")) + 256
         if estimate + output_tokens <= context_tokens:
-            return EvidencePlan(kept, statuses, plan.excluded_ids + removed, plan.diagnostic_passages), prompt, estimate
+            return EvidencePlan(kept, statuses, plan.excluded_ids + removed, plan.diagnostic_passages,
+                                plan.retrieval_diagnostics), prompt, estimate
         if not kept:
             raise ValueError("Question and instructions exceed prompt budget")
         # Prefer redundant coverage. Competing measurements are one budget unit:

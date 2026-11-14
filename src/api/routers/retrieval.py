@@ -10,8 +10,9 @@ from src.api.state import AppState, get_app_state
 from src.api.execution import bounded
 from src.provider_policy import ProviderError
 from src.observability import safe_event
+from src.models import RetrievalResult
 import logging
-from src.retrieval import RankingConfig, classify_query_intent
+from src.retrieval import RankingConfig, SemanticRetrievalService, classify_query_intent
 
 router = APIRouter(prefix="/retrieval", tags=["Retrieval"])
 
@@ -38,7 +39,6 @@ def get_retrieval_status(
     retrieval_service = doc_record.retrieval_service
     if not retrieval_service:
         emb_service = state.get_embedding_service()
-        from src.retrieval import SemanticRetrievalService
         retrieval_service = SemanticRetrievalService(
             embedding_service=emb_service,
             vector_store=state.vector_store,
@@ -89,7 +89,6 @@ def search_evidence(
     retrieval_service = doc_record.retrieval_service
     if not retrieval_service:
         emb_service = state.get_embedding_service()
-        from src.retrieval import SemanticRetrievalService
         retrieval_service = SemanticRetrievalService(
             embedding_service=emb_service,
             vector_store=state.vector_store,
@@ -121,13 +120,16 @@ def search_evidence(
             )
 
     try:
-        passages = retrieval_service.find_evidence(
-            query=clean_query,
-            doc=doc,
-            top_k=request.top_k,
-            require_ready=True,
-            ranking_config=ranking_cfg,
-        )
+        if isinstance(retrieval_service, SemanticRetrievalService):
+            retrieval = retrieval_service.find_evidence_with_diagnostics(
+                query=clean_query, doc=doc, top_k=request.top_k,
+                require_ready=True, ranking_config=ranking_cfg)
+        else:
+            # Preserve the historical adapter interface, as synthesis already does.
+            retrieval = RetrievalResult(retrieval_service.find_evidence(
+                query=clean_query, doc=doc, top_k=request.top_k,
+                require_ready=True, ranking_config=ranking_cfg))
+        passages = retrieval.passages
     except ProviderError:
         raise
     except Exception as exc:
@@ -160,4 +162,5 @@ def search_evidence(
         query_intent=query_intent,
         total_results=len(passages),
         results=[p.to_dict() for p in passages],
+        retrieval_diagnostics=retrieval.diagnostics,
     )

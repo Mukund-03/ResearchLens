@@ -1,30 +1,11 @@
+import { loadTs } from './loadTs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import React from 'react';
 import ReactDOMServer from 'react-dom/server';
 
-const require = createRequire(new URL('../package.json', import.meta.url));
-const ts = require('typescript');
 
-function loadModule(path, mocks = {}) {
-  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX,
-      target: ts.ScriptTarget.ES2022,
-    },
-  });
-  const module = { exports: {} };
-  new Function('require', 'module', 'exports', outputText)(
-    (name) => (name in mocks ? mocks[name] : require(name)),
-    module,
-    module.exports
-  );
-  return module.exports;
-}
+const loadModule = loadTs;
 
 test('Diagnose StructuredReaderView with tables and figures', () => {
   const mockDocWithTables = {

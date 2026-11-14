@@ -46,6 +46,8 @@ async def lifespan(app: FastAPI):
     init_auth_client()
     yield
     await close_auth_client()
+    if get_runtime.cache_info().currsize:
+        get_runtime().figure_storage.close()
 
 
 def create_app() -> FastAPI:
@@ -65,6 +67,8 @@ def create_app() -> FastAPI:
 
     # 1. CORS Middleware configuration
     # Supports both local Vite React dev server (port 5173) and production hosts
+    from src.api.execution import FigureReadAdmission
+    app.add_middleware(FigureReadAdmission)
     app.add_middleware(InputLimits)
     app.add_middleware(
         CORSMiddleware,
@@ -72,6 +76,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Retry-After", "Server-Timing"],
     )
 
     # 2. Defensive Exception Handlers (Never expose secrets or internal keys)

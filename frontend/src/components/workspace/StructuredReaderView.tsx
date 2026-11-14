@@ -465,6 +465,7 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
                                 src={getFigureImageUrl(doc.document_id, el.id)}
                                 alt={el.caption || el.text || 'Figure'}
                                 documentId={doc.document_id}
+                                revisionId={doc.active_revision_id || 'active'}
                                 elementId={el.id}
                                 className="max-h-80 w-auto object-contain cursor-pointer transition-transform hover:scale-[1.01]"
                                 onClick={() => setEnlargedFigure({ id: el.id, caption: el.caption || el.text })}
@@ -519,7 +520,10 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
                 src={getFigureImageUrl(doc.document_id, enlargedFigure.id)}
                 alt={enlargedFigure.caption || 'Enlarged figure'}
                 documentId={doc.document_id}
+                                revisionId={doc.active_revision_id || 'active'}
                 elementId={enlargedFigure.id}
+                expanded
+                loading="eager"
                 className="max-h-[70vh] w-auto object-contain shadow-xs"
               />
             </div>

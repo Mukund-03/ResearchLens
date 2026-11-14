@@ -165,10 +165,33 @@ export interface RetrievedPassage {
   raw_similarity?: number;
   cosine_similarity?: number;
   ranking_score?: number;
+  revision_id?: string;
+  dense_ranking_score?: number;
+  bm25_score?: number;
+  rrf_score?: number;
   rank?: number;
   page_no: number | null;
   section_heading: string | null;
   element_id?: string;
+}
+
+export interface RetrievalDiagnostics {
+  mode: 'hybrid' | 'dense_fallback';
+  tokenizer_version: string;
+  bm25_k1: number;
+  bm25_b: number;
+  rrf_k: number;
+  dense_candidate_count: number;
+  bm25_candidate_count: number;
+  fused_candidate_count: number;
+  final_candidate_count: number;
+  bm25_build_ms: number;
+  bm25_scoring_ms: number;
+  dense_ranking_ms: number;
+  fusion_ms: number;
+  degraded: boolean;
+  failure_category: 'index_unavailable' | 'resource_unavailable' | null;
+  parts?: (RetrievalDiagnostics & { part_id: number })[];
 }
 
 export interface SearchResponse {
@@ -177,6 +200,7 @@ export interface SearchResponse {
   query_intent: string;
   total_results: number;
   results: RetrievedPassage[];
+  retrieval_diagnostics?: RetrievalDiagnostics;
 }
 
 export interface GroundedCitation {
@@ -202,6 +226,7 @@ export interface SynthesisResponse {
     sufficiency: string;
     parts: { part_id: number; question: string; status: 'unassessed' | 'no_evidence' | 'budget_excluded'; support: string; chunk_ids: string[] }[];
     excluded_chunk_ids: string[];
+    retrieval?: RetrievalDiagnostics;
   };
 }
 

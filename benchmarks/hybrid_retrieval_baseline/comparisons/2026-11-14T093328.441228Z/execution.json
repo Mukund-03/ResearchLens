@@ -1,0 +1,96 @@
+{
+  "started_at": "2026-11-14T09:33:28.441228+00:00",
+  "finished_at": "2026-11-14T09:33:31.328977+00:00",
+  "dataset_version": "researchlens-dense-v1",
+  "dataset_sha256": "4825e65f66147f6010af4feb905a9a969f3490e9b53050c2e8ca725bc7780fb2",
+  "corpus_manifest_sha256": "1e94c202be10485820bc8094ae18dfbf6d739c48d99af804450fae465fdfbab3",
+  "query_embeddings_sha256": "95d30e12927647c748520f3824a50bf03c1f017865e97584da3c823242599e3b",
+  "embedding_model": "jina-embeddings-v5-text-small",
+  "query_embedding_origin": "actual_Jina_API_response",
+  "query_task": "retrieval.query",
+  "dimensions": 1024,
+  "tokenizer_version": "technical_nfkc_casefold_v1",
+  "bm25_k1": 1.2,
+  "bm25_b": 0.75,
+  "rrf_k_values": [
+    10,
+    20,
+    60
+  ],
+  "candidate_limits": {
+    "dense": 40,
+    "bm25": 40,
+    "union": 80,
+    "final": 20
+  },
+  "section_ranking": {
+    "enabled": true,
+    "reference_penalty": 0.05,
+    "reference_citation_boost": 0.04,
+    "abstract_boost": 0.03,
+    "intro_boost": 0.015,
+    "conclusion_boost": 0.01,
+    "methodology_boost": 0.03,
+    "results_boost": 0.03,
+    "limitations_boost": 0.03
+  },
+  "document_revisions": [
+    {
+      "document_id": "63b38e90-3b89-4903-98d8-67b2eb74d9bf",
+      "revision_id": "2ed7ef71-b359-46e6-ab74-721b714b0702",
+      "index_key": "c2b094a3dc083c76e014bdb49b460d1c87a28a7ac83e49178c04975676c92fae",
+      "chunk_manifest_hash": "16b91309bea1e26f31ee3d0dcb071d6043739de4ba3461652c59e7feaeecf14f",
+      "vector_checksum": "ac1b9486fcf7194ee05c2ad8b4f9fc37a50a1d9cbca72a27716bc802ee95dd08"
+    },
+    {
+      "document_id": "d3c56a63-b1bb-400b-954f-2fbb83bebc53",
+      "revision_id": "03ce980f-950e-428d-8d83-7f5cbebba2d1",
+      "index_key": "e2fc8fff83048eb6c376262a11197d85b0caed8f6ec84d105456683bdcef1c02",
+      "chunk_manifest_hash": "47b0978fe0e8742dd9724cdb1359fb2b55a693f9d328b2d7e8ff5c6d0b132040",
+      "vector_checksum": "23c69a574d137e76429acb490dc99e3b54a0207be6e394eb6dc570cd6cba03c8"
+    },
+    {
+      "document_id": "7ba4d8e8-24a8-47cd-be43-550961077dc8",
+      "revision_id": "8e30095c-6e17-4a06-81fd-a15af2a2ec3b",
+      "index_key": "992b799c35bdc5791e17e30b45f82e518c6f80cef7c0ff46b090657dc959c9ce",
+      "chunk_manifest_hash": "7f0c0695f2e83f4cdb6efecdc6a1b96ce14f6a152a64a18fd5f7ca2bbe17ca68",
+      "vector_checksum": "f68d42ce12b21fefb96921064ec38967cb4c21b3a4a840dcd8d7f0bf22db1310"
+    },
+    {
+      "document_id": "e6d2fcb1-af7d-43c3-bdf7-09d83e12bf09",
+      "revision_id": "90dea90b-e55e-49c8-b8cc-9cf3c5700c19",
+      "index_key": "1541382f1b74a71a834a6393b4ec31564c75a6495c16b5fa985f84af8897b33c",
+      "chunk_manifest_hash": "7d424155e1eb7cf3c54f75543ee02fc9cc129dd6ac794f183c46b696100944be",
+      "vector_checksum": "060732419c76bf6617af4dee7752618c5e5c86afb46514fec3cc06495ed12b30"
+    },
+    {
+      "document_id": "ae1144a2-b6cb-4993-b444-2998ae0cc33a",
+      "revision_id": "b436e99c-6b85-44d4-8d59-ba766a60f804",
+      "index_key": "cbf657782ee27b9cfd806ca707e8e257046de9e952b4f8ef3ef83273f301662c",
+      "chunk_manifest_hash": "f2399d3425148527e4fb6c2127a21755f456906c081e8157d3f816ef1d029e3a",
+      "vector_checksum": "78ca455cefde7a3cc1f51ee06141fde9ab12060895536fae8012abfa1f4333b8"
+    },
+    {
+      "document_id": "1522b9af-73e1-4e80-b1bb-b54d3a861af5",
+      "revision_id": "fddcb5c3-e24f-48c3-9f70-dcf797115dc8",
+      "index_key": "e9168859af36b50b1904705d32335bf5121fa5270c3022062dfa622608395e15",
+      "chunk_manifest_hash": "96dc721100781efbdf07cda6ba6c7fc4fd4b6779c6385e978e737a288fcdd8cd",
+      "vector_checksum": "0861b820883d95cd16ea2322f36395c2adef76196bf7928c9c9a7edb347788be"
+    }
+  ],
+  "jina_calls": 0,
+  "groq_calls": 0,
+  "database_calls": 0,
+  "production_writes": 0,
+  "original_baseline_unchanged": true,
+  "dense_rankings_and_scores_reproduced": true,
+  "timing": "Sequential one-pass in-memory requests, excluding DB/endpoint/embedding; BM25-only dense annotation untimed",
+  "source_sha256": {
+    "src/bm25.py": "1744cb9a9635c18d0b08b856074d53a70249cf4d5a2185f4ae8eab2b421295d4",
+    "src/hybrid_retrieval.py": "bd2cbe858cc8f9ebc72294a38beb58bb7ede878d029507edfee37c77bba2e079",
+    "src/retrieval.py": "efde022e68fe65e0638c7a266b4083de9e6fd1d19d171f92dbe4179555b5a414",
+    "src/evidence.py": "8ed7e3898f98da564e9d37ef6cae95bb55656dbfab5de73ee46a91d8313a0de0",
+    "src/models.py": "b390fdf743a182f88f4ff5903d1d6da03c5343e3cb55901a4c9b20ae09ff503e"
+  },
+  "runner_sha256": "c2e91fafd0e0225ce853b6ca97c68e1a8d881675743de6984e4f573bf1dfd9b2"
+}

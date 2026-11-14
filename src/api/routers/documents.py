@@ -8,6 +8,8 @@ import io
 import asyncio
 import json
 import re
+import time
+from uuid import UUID
 from pathlib import Path
 from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -365,11 +367,12 @@ FIGURE_ID_REGEX = re.compile(r"^[a-zA-Z0-9_\-]+$")
     "/{document_id}/figures/{element_id}/image",
     summary="Get rendered image for a figure element",
 )
-@bounded("read")
+@bounded("figure")
 def get_figure_image(
     document_id: str,
     element_id: str,
     state: AppState = Depends(get_app_state),
+    revision_id: Optional[str] = Query(default=None, max_length=36),
 ) -> Response:
     """Return image bytes (PNG) for an extracted figure, using disk cache if available."""
     if not FIGURE_ID_REGEX.match(document_id) or not FIGURE_ID_REGEX.match(element_id):
@@ -378,9 +381,17 @@ def get_figure_image(
             detail="Invalid document or element identifier.",
         )
 
+    if revision_id is not None:
+        try:
+            revision_id = str(UUID(revision_id))
+        except (ValueError, TypeError):
+            raise HTTPException(400, 'Invalid image revision identifier.') from None
     if hasattr(state, "read_asset"):
-        return Response(state.read_asset(document_id, element_id),
-                        media_type="image/png", headers={"Cache-Control":"private, no-store"})
+        started = time.monotonic()
+        content = (state.read_asset(document_id, element_id, revision_id) if revision_id else
+                   state.read_asset(document_id, element_id))
+        return Response(content, media_type="image/png",
+                        headers={"Cache-Control":"private, no-store", "Server-Timing":f"figure;dur={(time.monotonic()-started)*1000:.2f}"})
     doc_record = state.get_document(document_id)
     if not doc_record or not doc_record.parsed_doc:
         raise HTTPException(404, "Document unavailable")

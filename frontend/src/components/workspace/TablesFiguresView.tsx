@@ -7,7 +7,6 @@ import {
   Check,
   AlertCircle,
   FileSpreadsheet,
-  Maximize2,
   X,
   ExternalLink,
 } from 'lucide-react';
@@ -20,11 +19,13 @@ import { fetchFigureMetadata, getCachedFigureMetadata } from '../../cache/figure
 
 interface TablesFiguresViewProps {
   documentId: string;
+  revisionId?: string;
   defaultSubTab?: 'tables' | 'figures';
 }
 
 export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
   documentId,
+  revisionId = 'active',
   defaultSubTab = 'tables',
 }) => {
   const { account } = useAuth();
@@ -32,21 +33,23 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
   const [subTab, setSubTab] = useState<'tables' | 'figures'>(defaultSubTab);
   const [tables, setTables] = useState<TableItem[]>([]);
   const [figures, setFigures] = useState<FigureItem[]>(() => {
-    return getCachedFigureMetadata(userId, documentId) || [];
+    return getCachedFigureMetadata(userId, documentId, revisionId) || [];
   });
   const [isLoading, setIsLoading] = useState<boolean>(() => {
-    const cachedFigs = getCachedFigureMetadata(userId, documentId);
+    const cachedFigs = getCachedFigureMetadata(userId, documentId, revisionId);
     return !cachedFigs;
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [enlargedFigure, setEnlargedFigure] = useState<FigureItem | null>(null);
-  const [failedImageIds, setFailedImageIds] = useState<Set<string>>(new Set());
-  const [loadedImageIds, setLoadedImageIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let isMounted = true;
-    const cachedFigs = getCachedFigureMetadata(userId, documentId);
+    const cachedFigs = getCachedFigureMetadata(userId, documentId, revisionId);
+    setFigures(cachedFigs || []);
+    setEnlargedFigure(null);
+    setError(null);
+    setIsLoading(!cachedFigs);
     if (cachedFigs) {
       setFigures(cachedFigs);
       setIsLoading(false);
@@ -54,7 +57,7 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
 
     Promise.all([
       getDocumentTables(documentId),
-      fetchFigureMetadata(userId, documentId),
+      fetchFigureMetadata(userId, documentId, revisionId),
     ])
       .then(([tablesResp, figuresList]) => {
         if (isMounted) {
@@ -65,7 +68,7 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
       })
       .catch((err) => {
         if (isMounted) {
-          console.error('Failed to load visual assets:', err);
+          console.warn('Visual asset metadata could not be loaded');
           if (!cachedFigs) {
             setError(err.response?.data?.detail || err.message || 'Failed to load visual assets.');
           }
@@ -76,7 +79,7 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [documentId, userId]);
+  }, [documentId, userId, revisionId]);
 
   const handleCopyMarkdown = (markdown: string, id: string) => {
     navigator.clipboard.writeText(markdown);
@@ -104,9 +107,6 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
     document.body.removeChild(link);
   };
 
-  const handleImageError = (elementId: string) => {
-    setFailedImageIds((prev) => new Set(prev).add(elementId));
-  };
 
   return (
     <div className="flex-1 min-h-0 h-full overflow-y-auto w-full">
@@ -296,8 +296,6 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
           ) : (
             figures.map((fig, idx) => {
               const imageUrl = getFigureImageUrl(documentId, fig.element_id);
-              const isFailed = failedImageIds.has(fig.element_id);
-              const isLoaded = loadedImageIds.has(fig.element_id);
 
               return (
                 <div
@@ -315,55 +313,16 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
 
                   {/* Figure Image Container */}
                   <div className="relative group bg-[#FDFCF8] rounded border border-[#EAE8E0] overflow-hidden flex items-center justify-center min-h-[180px] max-h-[300px]">
-                    {!isFailed ? (
-                      <>
-                        {!isLoaded && (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#FDFCF8] space-y-2">
-                            <div className="w-5 h-5 border-2 border-[#626B45] border-t-transparent rounded-full animate-spin"></div>
-                            <span className="text-[10px] text-[#73766F]">Loading image...</span>
-                          </div>
-                        )}
-                        <PrivateImage
+                    <PrivateImage
                           src={imageUrl}
                           alt={fig.caption || `Figure ${idx + 1}`}
                           documentId={documentId}
+                          revisionId={revisionId}
                           elementId={fig.element_id}
-                          onLoad={() => setLoadedImageIds((prev) => new Set(prev).add(fig.element_id))}
-                          onError={() => handleImageError(fig.element_id)}
-                          onFetchError={() => handleImageError(fig.element_id)}
-                          className={`max-h-[290px] w-auto object-contain p-2 cursor-pointer transition-transform duration-200 group-hover:scale-[1.01] ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+                          className="max-h-[290px] w-auto object-contain p-2 cursor-pointer transition-transform duration-200 group-hover:scale-[1.01]"
                           onClick={() => setEnlargedFigure(fig)}
                           loading="lazy"
-                        />
-                        {isLoaded && (
-                          <button
-                            onClick={() => setEnlargedFigure(fig)}
-                            className="absolute bottom-2 right-2 p-1.5 rounded bg-[#FFFFFF]/90 hover:bg-[#FFFFFF] border border-[#EAE8E0] text-[#252821] shadow-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                            title="Enlarge figure"
-                          >
-                            <Maximize2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center p-6 text-center space-y-1.5 text-[#73766F]">
-                        <ImageIcon className="w-8 h-8 text-[#73766F]/40" />
-                        <span className="text-xs font-semibold text-[#252821]">Preview unavailable</span>
-                        <span className="text-[10px]">Failed to render image from PDF</span>
-                        <button
-                          onClick={() => {
-                            setFailedImageIds((prev) => {
-                              const next = new Set(prev);
-                              next.delete(fig.element_id);
-                              return next;
-                            });
-                          }}
-                          className="text-[10px] text-[#626B45] hover:underline cursor-pointer font-medium mt-1"
-                        >
-                          Retry preview
-                        </button>
-                      </div>
-                    )}
+                    />
                   </div>
 
                   {/* Caption */}
@@ -423,7 +382,10 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
                 src={getFigureImageUrl(documentId, enlargedFigure.element_id)}
                 alt={enlargedFigure.caption || 'Enlarged figure'}
                 documentId={documentId}
+                          revisionId={revisionId}
                 elementId={enlargedFigure.element_id}
+                expanded
+                loading="eager"
                 className="max-h-[70vh] w-auto object-contain shadow-xs"
               />
             </div>

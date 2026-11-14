@@ -4,7 +4,7 @@
  * Provides:
  * - Scoped query keys: [userId, category, documentId, revisionId]
  * - Multi-tier caching for:
- *     1. Extracted Figures (metadata + binary asset blobs in IndexedDB/memory)
+ *     1. Extracted Figures (metadata + bounded session-only binary asset cache)
  *     2. Extracted Tables (metadata + structured rows/columns, including valid empty results)
  *     3. Document Outline (hierarchical TOC items, including valid empty results)
  * - Automatic background prefetching on document ready
@@ -27,6 +27,26 @@ import type {
   OutlineItem,
   DocumentOutlineResponse,
 } from '../api/client';
+
+import { ImageLoader, imageKey } from './imageLoader';
+
+export const figureImageLoader = new ImageLoader(async (src, signal) => {
+  const response = await apiClient.get<Blob>(src, { responseType: 'blob', signal, timeout: 35_000 });
+  return response.data instanceof Blob ? response.data : new Blob([response.data], { type: 'image/png' });
+});
+
+function clearAssets(userId?: string, documentId?: string): void {
+  figureImageLoader.clear(key => {
+    const [user, document] = JSON.parse(key) as string[];
+    return (!userId || user === userId) && (!documentId || document === documentId);
+  });
+  // Retire the old unbounded, revision-less disk cache; new images stay session-only.
+  try {
+    if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('researchlens_assets');
+  } catch {
+    // Restricted browser storage must not prevent logout or document invalidation.
+  }
+}
 
 export interface CacheOptions {
   staleTime?: number; // ms, default 5 mins
@@ -52,10 +72,6 @@ interface CachedFigureMetadata {
 
 const figureMetadataCache = new Map<string, CachedFigureMetadata>();
 const inflightFigures = new Map<string, Promise<FiguresResponse>>();
-
-// In-memory Blob cache: key is `${userId}:${documentId}:${elementId}`
-const blobMemoryCache = new Map<string, { blob: Blob; timestamp: number }>();
-const inflightBlobs = new Map<string, Promise<Blob>>();
 
 // ---------------------------------------------------------------------------
 // 2. Tables Cache Structures (includes legitimate empty results)
@@ -83,125 +99,6 @@ const outlineDataCache = new Map<string, CachedOutlineData>();
 const inflightOutline = new Map<string, Promise<DocumentOutlineResponse>>();
 
 // ---------------------------------------------------------------------------
-// IndexedDB Persistence for Binary Assets
-// ---------------------------------------------------------------------------
-const DB_NAME = 'researchlens_assets';
-const STORE_NAME = 'figure_blobs';
-const DB_VERSION = 1;
-
-let dbPromise: Promise<IDBDatabase | null> | null = null;
-
-function getDb(): Promise<IDBDatabase | null> {
-  if (typeof window === 'undefined' || !window.indexedDB) {
-    return Promise.resolve(null);
-  }
-  if (!dbPromise) {
-    dbPromise = new Promise((resolve) => {
-      try {
-        const req = window.indexedDB.open(DB_NAME, DB_VERSION);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME);
-          }
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => {
-          console.warn('IndexedDB unavailable or blocked, falling back to memory cache');
-          resolve(null);
-        };
-      } catch {
-        resolve(null);
-      }
-    });
-  }
-  return dbPromise;
-}
-
-async function idbGet(key: string): Promise<Blob | null> {
-  const db = await getDb();
-  if (!db) return null;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(key);
-      req.onsuccess = () => {
-        const res = req.result;
-        if (!res) return resolve(null);
-        if (res instanceof Blob) return resolve(res);
-        try {
-          resolve(new Blob([res], { type: 'image/png' }));
-        } catch {
-          resolve(null);
-        }
-      };
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-async function idbSet(key: string, value: Blob): Promise<void> {
-  const db = await getDb();
-  if (!db) return;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      store.put(value, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
-}
-
-async function idbDeletePrefix(prefix: string): Promise<void> {
-  const db = await getDb();
-  if (!db) return;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.openCursor();
-      req.onsuccess = (e) => {
-        const cursor = (e.target as IDBRequest<IDBCursorWithValue>).result;
-        if (cursor) {
-          if (typeof cursor.key === 'string' && cursor.key.startsWith(prefix)) {
-            cursor.delete();
-          }
-          cursor.continue();
-        } else {
-          resolve();
-        }
-      };
-      req.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
-}
-
-async function idbClear(): Promise<void> {
-  const db = await getDb();
-  if (!db) return;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      store.clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Cache Key Helpers
 // ---------------------------------------------------------------------------
 export function figureQueryKey(userId: string, documentId: string, revisionId: string = 'v1') {
@@ -216,8 +113,8 @@ export function outlineQueryKey(userId: string, documentId: string, revisionId: 
   return [userId, 'outline', documentId, revisionId] as const;
 }
 
-export function figureAssetKey(userId: string, documentId: string, elementId: string) {
-  return `${userId}:${documentId}:${elementId}`;
+export function figureAssetKey(userId: string, documentId: string, elementId: string, revisionId = 'active') {
+  return imageKey(userId, documentId, revisionId, elementId);
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +126,7 @@ export async function fetchFigureMetadata(
   revisionId: string = 'v1',
   opts?: CacheOptions
 ): Promise<FigureItem[]> {
-  const cacheKey = `${userId}:${documentId}`;
+  const cacheKey = `${userId}:${documentId}:${revisionId}`;
   const staleTime = opts?.staleTime ?? DEFAULT_STALE_TIME;
   const now = Date.now();
 
@@ -265,7 +162,7 @@ export function getCachedFigureMetadata(
   documentId: string,
   revisionId: string = 'v1'
 ): FigureItem[] | null {
-  const cacheKey = `${userId}:${documentId}`;
+  const cacheKey = `${userId}:${documentId}:${revisionId}`;
   const cached = figureMetadataCache.get(cacheKey);
   if (cached && cached.revisionId === revisionId) {
     return cached.figures;
@@ -273,62 +170,15 @@ export function getCachedFigureMetadata(
   return null;
 }
 
-export async function fetchFigureAssetBlob(
-  userId: string,
-  documentId: string,
-  elementId: string,
-  srcUrl: string,
-  signal?: AbortSignal
+export function fetchFigureAssetBlob(
+  userId: string, documentId: string, elementId: string, srcUrl: string,
+  signal?: AbortSignal, revisionId = 'active'
 ): Promise<Blob> {
-  const assetKey = figureAssetKey(userId, documentId, elementId);
-
-  // 1. Check in-memory blob cache
-  const memoryHit = blobMemoryCache.get(assetKey);
-  if (memoryHit) {
-    return memoryHit.blob;
-  }
-
-  // 2. Check IndexedDB
-  const idbHit = await idbGet(assetKey);
-  if (idbHit) {
-    blobMemoryCache.set(assetKey, { blob: idbHit, timestamp: Date.now() });
-    return idbHit;
-  }
-
-  // 3. Deduplicate in-flight fetch
-  let inflight = inflightBlobs.get(assetKey);
-  if (!inflight) {
-    inflight = apiClient
-      .get<Blob>(srcUrl, { responseType: 'blob', signal })
-      .then((resp) => {
-        let blob = resp.data;
-        if (!(blob instanceof Blob)) {
-          try {
-            blob = new Blob([blob], { type: 'image/png' });
-          } catch {
-            // Keep as is
-          }
-        }
-        blobMemoryCache.set(assetKey, { blob, timestamp: Date.now() });
-        void idbSet(assetKey, blob);
-        return blob;
-      })
-      .finally(() => {
-        inflightBlobs.delete(assetKey);
-      });
-    inflightBlobs.set(assetKey, inflight);
-  }
-
-  return inflight;
+  return figureImageLoader.load(figureAssetKey(userId, documentId, elementId, revisionId), srcUrl, signal);
 }
 
-export function getCachedFigureBlob(
-  userId: string,
-  documentId: string,
-  elementId: string
-): Blob | null {
-  const assetKey = figureAssetKey(userId, documentId, elementId);
-  return blobMemoryCache.get(assetKey)?.blob ?? null;
+export function getCachedFigureBlob(userId: string, documentId: string, elementId: string, revisionId = 'active'): Blob | null {
+  return figureImageLoader.cached(figureAssetKey(userId, documentId, elementId, revisionId));
 }
 
 // ---------------------------------------------------------------------------
@@ -340,7 +190,7 @@ export async function fetchTableData(
   revisionId: string = 'v1',
   opts?: CacheOptions
 ): Promise<TableItem[]> {
-  const cacheKey = `${userId}:${documentId}`;
+  const cacheKey = `${userId}:${documentId}:${revisionId}`;
   const staleTime = opts?.staleTime ?? DEFAULT_STALE_TIME;
   const now = Date.now();
 
@@ -377,7 +227,7 @@ export function getCachedTableData(
   documentId: string,
   revisionId: string = 'v1'
 ): { tables: TableItem[]; count: number } | null {
-  const cacheKey = `${userId}:${documentId}`;
+  const cacheKey = `${userId}:${documentId}:${revisionId}`;
   const cached = tableDataCache.get(cacheKey);
   if (cached && cached.revisionId === revisionId) {
     return { tables: cached.tables, count: cached.count };
@@ -394,7 +244,7 @@ export async function fetchOutlineData(
   revisionId: string = 'v1',
   opts?: CacheOptions
 ): Promise<OutlineItem[]> {
-  const cacheKey = `${userId}:${documentId}`;
+  const cacheKey = `${userId}:${documentId}:${revisionId}`;
   const staleTime = opts?.staleTime ?? DEFAULT_STALE_TIME;
   const now = Date.now();
 
@@ -430,7 +280,7 @@ export function getCachedOutlineData(
   documentId: string,
   revisionId: string = 'v1'
 ): { outline: OutlineItem[] } | null {
-  const cacheKey = `${userId}:${documentId}`;
+  const cacheKey = `${userId}:${documentId}:${revisionId}`;
   const cached = outlineDataCache.get(cacheKey);
   if (cached && cached.revisionId === revisionId) {
     return { outline: cached.outline };
@@ -454,30 +304,11 @@ export function prefetchDocumentAssets(
 
   setTimeout(async () => {
     try {
-      // 1. Prefetch tables and outline in parallel
-      const tablesPromise = fetchTableData(userId, documentId, revisionId).catch(() => null);
-      const outlinePromise = fetchOutlineData(userId, documentId, revisionId).catch(() => null);
+      // Leave the other profile/status slots available for visible image requests.
+      await fetchFigureMetadata(userId, documentId, revisionId).catch(() => null);
+      await fetchOutlineData(userId, documentId, revisionId).catch(() => null);
+      await fetchTableData(userId, documentId, revisionId).catch(() => null);
 
-      // 2. Prefetch figure metadata and image assets
-      const figuresPromise = fetchFigureMetadata(userId, documentId, revisionId)
-        .then(async (figures) => {
-          for (const fig of figures) {
-            if (fig.has_image && fig.image_url) {
-              const assetKey = figureAssetKey(userId, documentId, fig.element_id);
-              if (!blobMemoryCache.has(assetKey)) {
-                const idbBlob = await idbGet(assetKey);
-                if (idbBlob) {
-                  blobMemoryCache.set(assetKey, { blob: idbBlob, timestamp: Date.now() });
-                } else {
-                  await fetchFigureAssetBlob(userId, documentId, fig.element_id, fig.image_url).catch(() => null);
-                }
-              }
-            }
-          }
-        })
-        .catch(() => null);
-
-      await Promise.all([tablesPromise, outlinePromise, figuresPromise]);
     } catch {
       // Background prefetch errors are non-critical
     }
@@ -494,18 +325,11 @@ export const prefetchFigureAssets = prefetchDocumentAssets;
  * Invalidate all cached data for a specific document (figures, tables, outline, blobs).
  */
 export function invalidateDocumentCache(userId: string, documentId: string): void {
-  const cacheKey = `${userId}:${documentId}`;
-  figureMetadataCache.delete(cacheKey);
-  tableDataCache.delete(cacheKey);
-  outlineDataCache.delete(cacheKey);
-
   const prefix = `${userId}:${documentId}:`;
-  for (const k of Array.from(blobMemoryCache.keys())) {
-    if (k.startsWith(prefix)) {
-      blobMemoryCache.delete(k);
-    }
+  for (const cache of [figureMetadataCache, tableDataCache, outlineDataCache]) {
+    for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
   }
-  void idbDeletePrefix(prefix);
+  clearAssets(userId, documentId);
 }
 
 // Backwards compatibility alias
@@ -526,16 +350,12 @@ export function clearUserDocumentCache(userId?: string): void {
     for (const k of Array.from(outlineDataCache.keys())) {
       if (k.startsWith(userPrefix)) outlineDataCache.delete(k);
     }
-    for (const k of Array.from(blobMemoryCache.keys())) {
-      if (k.startsWith(userPrefix)) blobMemoryCache.delete(k);
-    }
-    void idbDeletePrefix(userPrefix);
+    clearAssets(userId);
   } else {
     figureMetadataCache.clear();
     tableDataCache.clear();
     outlineDataCache.clear();
-    blobMemoryCache.clear();
-    void idbClear();
+    clearAssets();
   }
 }
 

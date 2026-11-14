@@ -141,7 +141,9 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
         update({ error: `Synthesis error: ${errMsg}` });
         try {
           const fallbackResp = await searchEvidence(documentId, q, topK);
-          update({ synthesis: null, evidencePassages: fallbackResp.results, notice: 'Displaying retrieved evidence passages from vector index.' });
+          update({ synthesis: null, evidencePassages: fallbackResp.results, notice: fallbackResp.retrieval_diagnostics?.degraded
+            ? 'Displaying retrieved evidence. Keyword search was unavailable; results use semantic retrieval only.'
+            : 'Displaying retrieved evidence passages.' });
         } catch (searchErr: any) {
           console.error('Evidence search failed:', searchErr);
         }
@@ -152,7 +154,9 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
       update({ notice: 'Groq API is not configured on the backend. Displaying retrieved evidence passages from the vector index.' });
       try {
         const searchResp = await searchEvidence(documentId, q, topK);
-        update({ synthesis: null, evidencePassages: searchResp.results });
+        update({ synthesis: null, evidencePassages: searchResp.results, notice: searchResp.retrieval_diagnostics?.degraded
+          ? 'Groq API is not configured. Displaying retrieved evidence. Keyword search was unavailable; results use semantic retrieval only.'
+          : 'Groq API is not configured on the backend. Displaying retrieved evidence passages.' });
       } catch (err: any) {
         console.error('Evidence search failed:', err);
         update({ error: err.response?.data?.detail || err.message || 'Evidence retrieval failed.' });

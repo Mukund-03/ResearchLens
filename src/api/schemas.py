@@ -140,6 +140,7 @@ class SearchResponse(BaseModel):
     query_intent: str
     total_results: int
     results: List[dict[str, Any]]
+    retrieval_diagnostics: dict[str, Any] = Field(default_factory=dict)
 
 
 # -------------------------------------------------------------------------

@@ -43,6 +43,30 @@ test('empty evidence refusal is valid', () => {
   assert.equal(validateSynthesisResponse(response, 'Accuracy?'), response);
 });
 
+const retrieval = () => ({ mode: 'dense_fallback', tokenizer_version: 'technical_nfkc_casefold_v1',
+  bm25_k1: 1.2, bm25_b: .75, rrf_k: 20, dense_candidate_count: 1, bm25_candidate_count: 0,
+  fused_candidate_count: 0, final_candidate_count: 1, bm25_build_ms: 1, bm25_scoring_ms: 0,
+  dense_ranking_ms: 1, fusion_ms: 0, degraded: true, failure_category: 'index_unavailable' });
+
+test('degraded retrieval is validated and shown even for an answered synthesis', () => {
+  const a = { ...answer(), outcome: 'answered', evidence_diagnostics: {
+    sufficiency: 'uncalibrated', parts: [], excluded_chunk_ids: [], retrieval: retrieval(),
+  } };
+  validateSynthesisResponse(a, 'Accuracy?');
+  const markup = renderToStaticMarkup(AnswerOutcomeNotice({ answer: a }));
+  assert.match(markup, /Keyword search was unavailable/);
+  assert.match(markup, /semantic retrieval only/);
+});
+
+test('invalid or contradictory retrieval diagnostics fail validation', () => {
+  for (const changes of [{ mode: 'hybrid' }, { failure_category: 'private exception' },
+    { bm25_build_ms: NaN }, { fused_candidate_count: 1000 }, { rrf_k: 0 }]) {
+    const response = { document_id: 'doc', query: 'q', query_intent: 'general', total_results: 1,
+      results: [passage], retrieval_diagnostics: { ...retrieval(), ...changes } };
+    assert.throws(() => validateSearchResponse(response, 'doc', 'q'));
+  }
+});
+
 test('malformed, incomplete and truncated API responses are rejected', () => {
   for (const value of [null, {}, [], { ...answer(), finish_reason: 'length' }, { ...answer(), answer_text: '' }, { ...answer(), retrieved_passages: null }, { ...answer(), citations: null }, { ...answer(), invalid_citations: ['[9]'] }, { ...answer(), question: 'Old question' }, { ...answer(), finish_reason: null }]) {
     assert.throws(() => validateSynthesisResponse(value, 'Accuracy?'));

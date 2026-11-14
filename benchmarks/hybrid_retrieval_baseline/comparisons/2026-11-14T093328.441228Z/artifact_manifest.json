@@ -1,0 +1,17 @@
+{
+  "files": {
+    "bm25_metrics.json": "1655fdc7dae05c3e13f011c7b4e0be5fbc4ca2d384ced937b793d36eceed6f56",
+    "bm25_ranked_results.json": "f1a2ca716dc73d80d48e1f72d0aefc3d4808b7c7297502e36a392f11f8023b0b",
+    "comparison.json": "dd13d267427df5fc8ddc27518d1cb21aa40ca26ef93a8c80fe2ad4ed43c998a8",
+    "dense_metrics.json": "f97ecde5365b1d7b459a7e529785a0104ca4f42465ca28a1bd95b0a51a5e057b",
+    "dense_ranked_results.json": "edbd009cdab619bee1bbab265882b0a2156feb40cd91efd72102ad99117c61a3",
+    "execution.json": "fbb5b93bdbeaaea1121406afcd3c0940223f904945ac8483cdf98e2e97d70e5e",
+    "hybrid_k10_metrics.json": "1893481f7d1d92e27ed9280a5cf30cbcc1e74b6a991ad2cfb89b34a3646dd12b",
+    "hybrid_k10_ranked_results.json": "4aa72167b67ba2a22fbfdc51e88b0ce8fc9c3f8eafff5da12622e580288b3187",
+    "hybrid_k20_metrics.json": "60eea05639d8e0692a164045bf7ee5bbb1180354db1644e275f956431315264f",
+    "hybrid_k20_ranked_results.json": "4e543cebeee2a132cc94c55b2dfa660025fdb4c313d7c0c78ec03736ad7ad423",
+    "hybrid_k60_metrics.json": "469092a016eda287bcf8e432247e040b36355cee3b15c479927525a987f958f3",
+    "hybrid_k60_ranked_results.json": "2c3a9798d3befb71ce98960c6c76e310d813cbefddac8b4af4692328d9d85680",
+    "report.md": "cb69b72393ea3b17689e2ae9c65e8fbc0cabb83accca8d13145498306cbe0dce"
+  }
+}

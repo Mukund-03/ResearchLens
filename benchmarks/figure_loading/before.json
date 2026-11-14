@@ -1,0 +1,807 @@
+{
+  "fixture": true,
+  "requests": 100,
+  "client_concurrency": 100,
+  "max_backend_image_work": 3,
+  "elapsed_ms": 347.9533999998239,
+  "responses": [
+    {
+      "status": 200,
+      "retry_after": null,
+      "detail": null,
+      "latency_ms": 346.04160000162665
+    },
+    {
+      "status": 200,
+      "retry_after": null,
+      "detail": null,
+      "latency_ms": 314.08960000044317
+    },
+    {
+      "status": 200,
+      "retry_after": null,
+      "detail": null,
+      "latency_ms": 314.31240000165417
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 156.43809999892255
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 156.41210000103456
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 156.51259999867762
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 156.6389999970852
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 156.75669999836828
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 156.88799999770708
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.01379999882192
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.1354000006977
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.28110000054585
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.4134000002232
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 158.66400000231806
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 159.14540000085253
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 155.12190000299597
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 163.3311000005051
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.474399999046
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.63899999728892
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.78020000288961
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 162.85359999892535
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.7413000013621
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.8814999993483
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 158.01070000088657
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 162.46510000200942
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 157.9700000002049
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 48.35589999856893
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.610199998511234
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.42529999848921
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.5187999982154
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.23569999905885
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.32879999856232
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.438000000605825
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.54400000011083
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.65669999970123
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.764400001236936
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.84109999955399
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.68930000055116
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.675500000972534
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 43.78980000183219
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 52.0689000004495
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 45.56459999730578
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.16889999670093
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 45.606299998325994
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 51.688899999135174
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.04479999761679
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.210600001359126
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.356200000445824
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.38379999960307
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.48260000249138
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.66489999726764
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.80759999973816
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 46.943500001361826
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.06599999917671
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.207600000547245
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.33200000191573
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.47050000150921
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.60320000059437
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.795700000278885
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 49.29899999842746
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.65589999806252
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.76789999959874
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 49.08079999950132
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Operation capacity exceeded. Retry shortly."
+      },
+      "latency_ms": 47.70450000069104
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 1.5039000027172733
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.5894999994779937
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.46239999937824905
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.45680000039283186
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.4659000005631242
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.4623000022547785
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.4321000014897436
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.4059999992023222
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.40409999928670004
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.411000000895001
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.38979999953880906
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.40549999903305434
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3885000005539041
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.45060000047669746
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.4299000029277522
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3735999998752959
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.38560000029974617
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.39760000072419643
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3924000011465978
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.38869999843882397
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3969999997934792
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.41570000030333176
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3904000004695263
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.37630000224453397
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.39620000097784214
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.5058000024291687
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.43199999709031545
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3995000006398186
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.39029999970807694
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.38330000097630545
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3944000018236693
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3802999999606982
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.40169999920181
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.380000001314329
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.4073999989486765
+    },
+    {
+      "status": 429,
+      "retry_after": "5",
+      "detail": {
+        "detail": "Server busy. Retry shortly."
+      },
+      "latency_ms": 0.3681999987747986
+    }
+  ],
+  "status_counts": {
+    "200": 3,
+    "429": 97
+  }
+}

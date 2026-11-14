@@ -25,16 +25,16 @@ export const WorkspacePage: React.FC = () => {
   const userId = account?.user_id;
   const { documentId } = useParams<{ documentId: string }>();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('ask');
-  const [doc, setDoc] = useState<DocumentDetail | null>(() => (documentId ? documentCache.get(documentId) ?? null : null));
+  const [doc, setDoc] = useState<DocumentDetail | null>(() => (documentId ? documentCache.get(`${userId}:${documentId}`) ?? null : null));
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(() => (documentId ? !documentCache.has(documentId) : true));
+  const [isLoading, setIsLoading] = useState<boolean>(() => (documentId ? !documentCache.has(`${userId}:${documentId}`) : true));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!documentId) return;
+    if (!documentId || !userId) return;
 
     let isMounted = true;
-    const cached = documentCache.get(documentId);
+    const cached = documentCache.get(`${userId}:${documentId}`);
     if (cached) {
       setDoc(cached);
       setIsLoading(false);
@@ -50,13 +50,13 @@ export const WorkspacePage: React.FC = () => {
     ])
       .then(([docResp, statusResp]) => {
         if (isMounted) {
-          documentCache.set(documentId, docResp);
+          documentCache.set(`${userId}:${documentId}`, docResp);
           setDoc(docResp);
           if (statusResp) setSystemStatus(statusResp);
           setIsLoading(false);
           // Prefetch document assets (figures, tables, outline) in background once ready
           if (userId) {
-            prefetchDocumentAssets(userId, documentId);
+            prefetchDocumentAssets(userId, documentId, docResp.active_revision_id || 'active');
           }
         }
       })
@@ -78,7 +78,7 @@ export const WorkspacePage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [documentId]);
+  }, [documentId, userId]);
 
   const handleNavigateToSection = (elementId: string) => {
     setActiveTab('reader');
@@ -214,7 +214,9 @@ export const WorkspacePage: React.FC = () => {
 
             {activeTab === 'figures' && (
               <FiguresView
+                key={`${userId}:${doc.document_id}:${doc.active_revision_id}`}
                 documentId={doc.document_id}
+                revisionId={doc.active_revision_id || 'active'}
                 onNavigateToSection={handleNavigateToSection}
               />
             )}

@@ -15,7 +15,7 @@ import numpy as np
 
 from src.chunker import DocumentChunker, LayoutAwareChunker
 from src.embeddings import EmbeddingService
-from src.models import ChunkingConfig, ParsedDocument, RetrievedPassage, TextChunk
+from src.models import ChunkingConfig, ParsedDocument, RetrievedPassage, RetrievalResult, TextChunk
 from src.validation import validate_chunks, validate_vectors
 from src.storage import LocalVectorStore, VectorStore
 from src.evidence import diverse_passages, plan_evidence, question_parts, EvidencePlan
@@ -284,6 +284,24 @@ class SemanticRetriever(Retriever):
 
         # Batch embed all queries in a single API call (subject to rate limiting & batch tokens)
         query_vectors = self.embedding_service.embed_queries(queries)
+        return self.rank_vectors(queries, query_vectors, chunks, vectors, top_k,
+                                 source_identifier, ranking_config)
+
+    def rank_vectors(
+        self, queries: list[str], query_vectors: list[list[float]],
+        chunks: list[TextChunk], vectors: list[list[float]], top_k: int = 5,
+        source_identifier: str = "", ranking_config: Optional[RankingConfig] = None,
+        *, deduplicate: bool = True,
+    ) -> list[list[RetrievedPassage]]:
+        """Existing batch cosine/section scoring, also usable with validated query vectors.
+
+        Hybrid needs every chunk's real cosine, including sparse-only candidates.
+        Ordinary dense retrieval retains the existing exact-content deduplication.
+        """
+        if not queries:
+            return []
+        if not chunks or not vectors or len(chunks) != len(vectors):
+            raise ValueError("Chunk/vector mapping mismatch")
         validate_vectors(vectors, len(chunks), len(vectors[0]))
         validate_vectors(query_vectors, len(queries), len(vectors[0]))
 
@@ -353,7 +371,7 @@ class SemanticRetriever(Retriever):
                         metadata=c.metadata,
                     )
                 )
-            results.append(diverse_passages(passages, k))
+            results.append(diverse_passages(passages, k) if deduplicate else passages[:k])
 
         return results
 
@@ -477,7 +495,10 @@ class SemanticRetrievalService:
         self.embedding_service = embedding_service
         self.vector_store = vector_store or LocalVectorStore()
         self.chunker = chunker or LayoutAwareChunker()
-        self.retriever = retriever or SemanticRetriever(embedding_service)
+        # Imported lazily to keep the dense primitive independently usable.
+        from src.hybrid_retrieval import HybridRetriever
+        self.retriever = retriever or HybridRetriever(
+            embedding_service, revision_id=getattr(self.vector_store, "revision_id", None))
 
     def get_cache_key(
         self,
@@ -666,6 +687,15 @@ class SemanticRetrievalService:
         require_ready: bool = False,
         ranking_config: Optional[RankingConfig] = None,
     ) -> list[RetrievedPassage]:
+        """Historical list interface over the shared diagnostic retrieval path."""
+        return self.find_evidence_with_diagnostics(query, doc, top_k, config,
+                                                  require_ready, ranking_config).passages
+
+    def find_evidence_with_diagnostics(
+        self, query: str, doc: ParsedDocument, top_k: int = 5,
+        config: Optional[ChunkingConfig] = None, require_ready: bool = False,
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> RetrievalResult:
         """Find the top-k most relevant evidence passages for a query within a document.
 
         When the document is ready, loads chunks and vectors from local cache without
@@ -673,10 +703,10 @@ class SemanticRetrievalService:
         """
         query_text = (query or "").strip()
         if not query_text:
-            return []
+            return RetrievalResult([])
 
         if not doc.elements:
-            return []
+            return RetrievalResult([])
 
         if require_ready:
             cached = self.load_validated_index(doc, config)
@@ -686,16 +716,20 @@ class SemanticRetrievalService:
         else:
             chunks, vectors = self.get_or_index_document(doc, config=config)
         if not chunks or not vectors:
-            return []
+            return RetrievalResult([])
 
-        return self.retriever.retrieve(
+        from src.hybrid_retrieval import HybridRetriever
+        if isinstance(self.retriever, HybridRetriever):
+            return self.retriever.retrieve_with_diagnostics(query_text, chunks, vectors, top_k,
+                doc.metadata.filename, ranking_config)
+        return RetrievalResult(self.retriever.retrieve(
             query=query_text,
             chunks=chunks,
             vectors=vectors,
             top_k=top_k,
             source_identifier=doc.metadata.filename,
             ranking_config=ranking_config,
-        )
+        ))
 
     def retrieve(
         self,
@@ -720,14 +754,30 @@ class SemanticRetrievalService:
         """Fresh bounded retrieval for explicit parts, sharing one validated revision."""
         parts = question_parts(query)
         if len(parts) == 1:
-            results = [self.find_evidence(query, doc, top_k=top_k, require_ready=True)]
+            results = [self.find_evidence_with_diagnostics(query, doc, top_k=top_k, require_ready=True)]
         else:
             index = self.load_validated_index(doc)
             if index is None:
                 raise RuntimeError("Document index unavailable")
-            results = self.retriever.retrieve_batch(parts, *index, top_k=top_k,
+            results = self.retrieve_batch_with_diagnostics(parts, *index, top_k=top_k,
                 source_identifier=doc.metadata.filename)
-        return plan_evidence(query, results, top_k)
+        plan = plan_evidence(query, [r.passages for r in results], top_k)
+        if all(r.diagnostics for r in results):
+            from src.hybrid_retrieval import combine_diagnostics
+            plan.retrieval_diagnostics = combine_diagnostics(results, len(plan.passages))
+        return plan
+
+    def retrieve_batch_with_diagnostics(
+        self, queries: list[str], chunks: list[TextChunk], vectors: list[list[float]],
+        top_k: int = 5, source_identifier: str = "",
+        ranking_config: Optional[RankingConfig] = None,
+    ) -> list[RetrievalResult]:
+        from src.hybrid_retrieval import HybridRetriever
+        if isinstance(self.retriever, HybridRetriever):
+            return self.retriever.retrieve_batch_with_diagnostics(queries, chunks, vectors, top_k,
+                                                                 source_identifier, ranking_config)
+        return [RetrievalResult(p) for p in self.retriever.retrieve_batch(queries, chunks, vectors,
+            top_k, source_identifier, ranking_config)]
 
     def retrieve_batch(
         self,

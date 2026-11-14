@@ -14,36 +14,40 @@ import { fetchFigureMetadata, getCachedFigureMetadata } from '../../cache/figure
 
 interface FiguresViewProps {
   documentId: string;
+  revisionId?: string;
   onNavigateToSection?: (elementId: string) => void;
 }
 
 export const FiguresView: React.FC<FiguresViewProps> = ({
   documentId,
+  revisionId = 'active',
   onNavigateToSection,
 }) => {
   const { account } = useAuth();
   const userId = account?.user_id || 'anonymous';
   const [figures, setFigures] = useState<FigureItem[]>(() => {
-    return getCachedFigureMetadata(userId, documentId) || [];
+    return getCachedFigureMetadata(userId, documentId, revisionId) || [];
   });
   const [isLoading, setIsLoading] = useState<boolean>(() => {
-    const cachedFigs = getCachedFigureMetadata(userId, documentId);
+    const cachedFigs = getCachedFigureMetadata(userId, documentId, revisionId);
     return !cachedFigs;
   });
   const [error, setError] = useState<string | null>(null);
   const [enlargedFigure, setEnlargedFigure] = useState<FigureItem | null>(null);
-  const [failedImageIds, setFailedImageIds] = useState<Set<string>>(new Set());
-  const [loadedImageIds, setLoadedImageIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let isMounted = true;
-    const cachedFigs = getCachedFigureMetadata(userId, documentId);
+    const cachedFigs = getCachedFigureMetadata(userId, documentId, revisionId);
+    setFigures(cachedFigs || []);
+    setEnlargedFigure(null);
+    setError(null);
+    setIsLoading(!cachedFigs);
     if (cachedFigs) {
       setFigures(cachedFigs);
       setIsLoading(false);
     }
 
-    fetchFigureMetadata(userId, documentId)
+    fetchFigureMetadata(userId, documentId, revisionId)
       .then((figuresList) => {
         if (isMounted) {
           setFigures(figuresList || []);
@@ -52,7 +56,7 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
       })
       .catch((err) => {
         if (isMounted) {
-          console.error('Failed to load figures:', err);
+          console.warn('Figure metadata could not be loaded');
           if (!cachedFigs) {
             setError(err.response?.data?.detail || err.message || 'Failed to load figures.');
           }
@@ -63,11 +67,8 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [documentId, userId]);
+  }, [documentId, userId, revisionId]);
 
-  const handleImageError = (id: string) => {
-    setFailedImageIds((prev) => new Set(prev).add(id));
-  };
 
   return (
     <div className="flex-1 min-h-0 h-full overflow-y-auto w-full bg-[#FDFCF8]">
@@ -125,8 +126,6 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {figures.map((fig, idx) => {
               const imageUrl = fig.image_url || getFigureImageUrl(documentId, fig.element_id);
-              const isLoaded = loadedImageIds.has(fig.element_id);
-              const isFailed = failedImageIds.has(fig.element_id);
 
               return (
                 <div
@@ -169,36 +168,16 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
 
                   {/* Figure Image Container */}
                   <div className="relative group bg-[#FDFCF8] flex items-center justify-center min-h-[220px] max-h-[340px] p-3 overflow-hidden">
-                    {!isFailed ? (
-                      <>
-                        {!isLoaded && (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#FDFCF8] space-y-2">
-                            <div className="w-6 h-6 border-2 border-[#626B45] border-t-transparent rounded-full animate-spin"></div>
-                            <span className="text-[10px] text-[#73766F] font-mono">Loading asset…</span>
-                          </div>
-                        )}
-                        <PrivateImage
+                    <PrivateImage
                           src={imageUrl}
                           alt={fig.caption || `Figure ${idx + 1}`}
                           documentId={documentId}
+                          revisionId={revisionId}
                           elementId={fig.element_id}
-                          onLoad={() => setLoadedImageIds((prev) => new Set(prev).add(fig.element_id))}
-                          onError={() => handleImageError(fig.element_id)}
-                          onFetchError={() => handleImageError(fig.element_id)}
-                          className={`max-h-[320px] w-auto max-w-full object-contain cursor-pointer transition-transform duration-200 group-hover:scale-[1.01] ${
-                            isLoaded ? 'opacity-100' : 'opacity-0'
-                          }`}
+                          className="max-h-[320px] w-auto max-w-full object-contain cursor-pointer transition-transform duration-200 group-hover:scale-[1.01]"
                           onClick={() => setEnlargedFigure(fig)}
                           loading="lazy"
-                        />
-                      </>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center p-6 text-center text-[#73766F] space-y-1">
-                        <AlertCircle className="w-6 h-6 text-[#A8A29E]" />
-                        <span className="text-xs font-medium">Image asset unavailable</span>
-                        <span className="text-[10px] font-mono">Page {fig.page_no || 'unknown'}</span>
-                      </div>
-                    )}
+                    />
                   </div>
 
                   {/* Caption Section: Only show if caption exists */}
@@ -263,7 +242,10 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
                 src={enlargedFigure.image_url || getFigureImageUrl(documentId, enlargedFigure.element_id)}
                 alt={enlargedFigure.caption || 'Enlarged figure'}
                 documentId={documentId}
+                          revisionId={revisionId}
                 elementId={enlargedFigure.element_id}
+                expanded
+                loading="eager"
                 className="max-h-[70vh] w-auto object-contain shadow-xs"
               />
             </div>

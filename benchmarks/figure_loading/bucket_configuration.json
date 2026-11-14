@@ -1,0 +1,7 @@
+{
+  "public": false,
+  "file_size_limit": 10000000,
+  "allowed_mime_types": [
+    "image/png"
+  ]
+}

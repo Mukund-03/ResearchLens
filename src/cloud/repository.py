@@ -4,6 +4,7 @@ import asyncio
 import csv
 import hashlib
 import io
+import re
 import threading
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator
@@ -303,14 +304,36 @@ class CloudState:
         if row['ingestion_status']!='failed': raise HTTPException(409,'Only failed analyses can be retried')
         self.db.rpc('retry_document',(document_id,),self.user.user_id)
 
-    def read_asset(self,document_id: str,element_id: str) -> bytes:
+    def read_asset(self,document_id: str,element_id: str,revision_id: str | None = None) -> bytes:
         uid=uuid_or_none(document_id)
         if not uid or not self.row(document_id): raise HTTPException(404,'Document unavailable')
         with self.db.transaction(self.user.user_id) as conn:
             Database.call(conn,'lock_document_storage',(uid,None))
-            row=conn.execute('select e.asset_key,e.asset_bucket from researchlens.document_elements e join researchlens.documents d on d.active_revision_id=e.revision_id where d.id=%s and e.element_id=%s and d.delete_requested_at is null and d.ingestion_status!=\'deleting\'',(uid,element_id)).fetchone()
+            row=conn.execute('select e.revision_id,e.asset_key,e.asset_bucket,e.asset_sha256,e.asset_size_bytes,e.asset_mime_type '
+                'from researchlens.document_elements e join researchlens.documents d on d.active_revision_id=e.revision_id '
+                'where d.id=%s and e.element_id=%s and e.element_type=\'picture\' '
+                'and d.delete_requested_at is null and d.ingestion_status=\'ready\'',(uid,element_id)).fetchone()
             if not row or not row['asset_key']: raise HTTPException(404,'Image unavailable')
-            return Storage(self.runtime.settings).get(row['asset_bucket'],row['asset_key'],self.user.token)
+            if revision_id is not None and str(row['revision_id']) != revision_id:
+                raise HTTPException(409, 'Image revision changed. Reopen the document.')
+            expected_key = f"{self.user.user_id}/{uid}/{row['revision_id']}/{element_id}.png"
+            if row['asset_bucket'] != 'research-assets' or row['asset_key'] != expected_key or row['asset_mime_type'] != 'image/png':
+                raise HTTPException(503, 'Image metadata unavailable')
+            if (type(row['asset_size_bytes']) is not int or not 0 < row['asset_size_bytes'] <= self.runtime.settings.max_asset_bytes
+                    or not isinstance(row['asset_sha256'], str) or not re.fullmatch(r'[0-9a-f]{64}', row['asset_sha256'])):
+                raise HTTPException(503, 'Image metadata unavailable')
+            key = (self.user.user_id,uid,str(row['revision_id']),element_id,row['asset_sha256'])
+            # The ownership/deletion lock is retained even on cache hits.
+            cached = self.runtime.figure_cache.get(key)
+            if cached is not None:
+                if len(cached) != row['asset_size_bytes']:
+                    raise HTTPException(503, 'Image integrity validation failed')
+                return cached
+            content = self.runtime.figure_storage.get(row['asset_bucket'],row['asset_key'],self.user.token)
+            if len(content) != row['asset_size_bytes'] or hashlib.sha256(content).hexdigest() != row['asset_sha256']:
+                raise HTTPException(503, 'Image integrity validation failed')
+            self.runtime.figure_cache.put(key, content)
+            return content
 
     def read_pdf(self,document_id: str) -> bytes:
         if not self.row(document_id): raise HTTPException(404,'Document unavailable')
