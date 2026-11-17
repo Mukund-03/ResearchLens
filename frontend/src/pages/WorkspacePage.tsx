@@ -1,242 +1,90 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { AlertCircle, FileUp } from 'lucide-react';
-import { getDocumentDetail, getSystemStatus } from '../api/client';
-import type { DocumentDetail, SystemStatus } from '../api/client';
-import { WorkspaceSidebar } from '../components/workspace/WorkspaceSidebar';
+import { useCallback, useEffect, useState } from 'react';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertCircle, Menu } from 'lucide-react';
+import { getDocumentDetail, getDocumentStatus, getLibraryDocuments } from '../api/client';
+import type { DocumentDetail } from '../api/client';
+import { WorkspaceSidebar, workspaceTabs } from '../components/workspace/WorkspaceSidebar';
 import type { WorkspaceTab } from '../components/workspace/WorkspaceSidebar';
 import { AskAnswerView } from '../components/workspace/AskAnswerView';
 import { StructuredReaderView } from '../components/workspace/StructuredReaderView';
 import { OutlineView } from '../components/workspace/OutlineView';
 import { TablesView } from '../components/workspace/TablesView';
 import { FiguresView } from '../components/workspace/FiguresView';
-import { EvaluationView } from '../components/workspace/EvaluationView';
 import { ExportView } from '../components/workspace/ExportView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { ProcessingModal } from '../components/ProcessingModal';
 import { useAuth } from '../auth/AuthProvider';
 import { prefetchDocumentAssets } from '../cache/documentCache';
-
-// Module-level document cache to avoid losing document state and showing loading spinners
-// during tab switches, background re-validations, or route revisits.
+import { userError } from '../api/errors';
+import { useDialog } from '../components/useDialog';
 const documentCache = new Map<string, DocumentDetail>();
-
-export const WorkspacePage: React.FC = () => {
-  const { account } = useAuth();
-  const userId = account?.user_id;
-  const { documentId } = useParams<{ documentId: string }>();
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('ask');
-  const [doc, setDoc] = useState<DocumentDetail | null>(() => (documentId ? documentCache.get(`${userId}:${documentId}`) ?? null : null));
-  const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(() => (documentId ? !documentCache.has(`${userId}:${documentId}`) : true));
-  const [error, setError] = useState<string | null>(null);
-
+function MobileNavigation(props: React.ComponentProps<typeof WorkspaceSidebar> & { onClose: () => void }) {
+  const dialog = useDialog(props.onClose);
+  return <div className="fixed inset-0 z-50 bg-academic-primary/40 lg:hidden" onClick={props.onClose}><section ref={dialog} role="dialog" aria-modal="true" aria-label="Document navigation" className="h-full w-64" onClick={event => event.stopPropagation()}><WorkspaceSidebar {...props}/></section></div>;
+}
+export function WorkspacePage() {
+  const { account } = useAuth(); const userId = account?.user_id;
+  const { documentId } = useParams(); const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('view') || params.get('tab') || 'ask';
+  const activeTab: WorkspaceTab = workspaceTabs.some(tab => tab.id === requested) ? requested as WorkspaceTab : 'ask';
+  const [doc, setDoc] = useState<DocumentDetail | null>(null);
+  const [pending, setPending] = useState(false); const [filename, setFilename] = useState('Your research paper');
+  const [loading, setLoading] = useState(true); const [error, setError] = useState('');
+  const [drawer, setDrawer] = useState(false); const [revision, setRevision] = useState(0);
+  const complete = useCallback(() => { setPending(false); setRevision(value => value + 1); }, []);
+  const onTabChange = (tab: WorkspaceTab) => { setParams({ view: tab }); setDrawer(false); };
+  useEffect(() => {
+    if (requested === 'evaluation') setParams({}, { replace: true });
+  }, [requested, setParams]);
   useEffect(() => {
     if (!documentId || !userId) return;
-
-    let isMounted = true;
-    const cached = documentCache.get(`${userId}:${documentId}`);
-    if (cached) {
-      setDoc(cached);
-      setIsLoading(false);
-    } else {
-      setDoc(null);
-      setIsLoading(true);
-    }
-    setError(null);
-
-    Promise.all([
-      getDocumentDetail(documentId),
-      getSystemStatus().catch(() => null),
-    ])
-      .then(([docResp, statusResp]) => {
-        if (isMounted) {
-          documentCache.set(`${userId}:${documentId}`, docResp);
-          setDoc(docResp);
-          if (statusResp) setSystemStatus(statusResp);
-          setIsLoading(false);
-          // Prefetch document assets (figures, tables, outline) in background once ready
-          if (userId) {
-            prefetchDocumentAssets(userId, documentId, docResp.active_revision_id || 'active');
-          }
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          console.error('Failed to load document workspace:', err);
-          // Only show fatal error page if we don't already have cached doc
-          if (!cached) {
-            setError(
-              err.response?.data?.detail ||
-                err.message ||
-                `Could not load document with ID '${documentId}'.`
-            );
-          }
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [documentId, userId]);
-
-  const handleNavigateToSection = (elementId: string) => {
-    setActiveTab('reader');
-    setTimeout(() => {
+    let alive = true; const key = userId + ':' + documentId; const cached = documentCache.get(key);
+    setDoc(cached || null); setLoading(!cached); setError(''); setPending(false);
+    void (async () => {
       try {
-        const el = document.getElementById(elementId);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          el.classList.add('bg-[#E9DFC0]/40', 'transition-all');
-          setTimeout(() => {
-            try {
-              el.classList.remove('bg-[#E9DFC0]/40');
-            } catch {
-              // ignore
-            }
-          }, 2000);
+        const status = await getDocumentStatus(documentId);
+        if (!alive) return;
+        if (status.status !== 'ready') {
+          const papers = await getLibraryDocuments(); if (!alive) return;
+          setFilename(papers.find(paper => paper.id === documentId)?.original_filename || 'Your research paper');
+          setPending(true); setLoading(false); return;
         }
-      } catch {
-        // ignore navigation scroll errors
-      }
-    }, 150);
+        const detail = await getDocumentDetail(documentId);
+        if (!alive) return;
+        if (documentCache.size >= 12) documentCache.delete(documentCache.keys().next().value!);
+        documentCache.set(key, detail); setDoc(detail); setLoading(false);
+        void prefetchDocumentAssets(userId, documentId, detail.active_revision_id || 'active');
+      } catch (failure) { if (alive) { setError(userError(failure, "We couldn't open this paper. Please try again.")); setLoading(false); } }
+    })();
+    return () => { alive = false; };
+  }, [documentId, userId, revision]);
+  const navigateToSection = (id: string) => {
+    onTabChange('reader'); setTimeout(() => { const element = document.getElementById(id); element?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
   };
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-[#FDFCF8] text-[#252821] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="w-8 h-8 border-2 border-[#626B45] border-t-transparent rounded-full animate-spin"></div>
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-[#252821]">Loading Research Workspace</h2>
-            <p className="text-xs text-[#73766F] font-mono">Document ID: {documentId}</p>
-          </div>
-        </div>
+  if (pending && documentId) return <ProcessingModal documentId={documentId} filename={filename} onComplete={complete} onCancel={() => navigate('/library')}/>;
+  if (loading) return <div className="min-h-screen bg-academic-bg flex items-center justify-center"><p role="status">Opening your paper…</p></div>;
+  if (error || !doc) return <div className="min-h-screen flex items-center justify-center bg-academic-bg p-6"><section className="product-card p-6 max-w-md space-y-4" role="alert"><AlertCircle className="text-academic-olive"/><h1 className="font-semibold">Unable to open this paper</h1><p className="text-sm text-academic-secondary">{error}</p><button className="primary-button" onClick={() => setRevision(value => value + 1)}>Try again</button><Link className="product-link ml-2" to="/library">Library</Link></section></div>;
+  const sidebar = { activeTab, onTabChange, doc };
+  return <div className="flex h-dvh bg-academic-bg text-academic-primary overflow-hidden">
+    <div className="hidden lg:flex h-full"><WorkspaceSidebar {...sidebar}/></div>
+    {drawer && <MobileNavigation {...sidebar} onClose={() => setDrawer(false)}/>}
+    <main className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+      <header className="min-h-16 border-b border-academic-border bg-white px-3 sm:px-6 flex items-center gap-3 shrink-0">
+        <button aria-label="Open navigation" className="lg:hidden shrink-0" onClick={() => setDrawer(true)}><Menu size={22}/></button>
+        <div className="flex-1 min-w-0"><h1 className="text-sm font-semibold truncate" title={doc.metadata.title || doc.metadata.filename}>{doc.metadata.title || doc.metadata.filename}</h1><p className="text-xs text-academic-secondary">{workspaceTabs.find(tab => tab.id === activeTab)?.label}</p></div>
+        <Link to="/library" className="product-link text-xs shrink-0">Library</Link>
+      </header>
+      <div className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+        <ErrorBoundary key={activeTab} fallbackTitle="Unable to display this view">
+          {activeTab === 'ask' && <AskAnswerView documentId={doc.document_id} documentFilename={doc.metadata.filename} revisionId={doc.active_revision_id || 'active'}/>}
+          {activeTab === 'reader' && <StructuredReaderView doc={doc}/>}
+          {activeTab === 'outline' && <OutlineView documentId={doc.document_id} onNavigateToSection={navigateToSection}/>}
+          {activeTab === 'tables' && <TablesView documentId={doc.document_id}/>}
+          {activeTab === 'figures' && <FiguresView key={`${userId}:${doc.document_id}:${doc.active_revision_id}`} documentId={doc.document_id} revisionId={doc.active_revision_id || 'active'} onNavigateToSection={navigateToSection}/>}
+          {activeTab === 'export' && <ExportView documentId={doc.document_id} documentFilename={doc.metadata.filename}/>}
+        </ErrorBoundary>
       </div>
-    );
-  }
-
-  if (error || !doc) {
-    return (
-      <div className="min-h-screen bg-[#FDFCF8] text-[#252821] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-[#FFFFFF] border border-[#EAE8E0] rounded-lg p-6 text-center space-y-4 shadow-sm">
-          <div className="w-10 h-10 rounded-full bg-[#FEF2F2] border border-[#FCA5A5] flex items-center justify-center text-[#DC2626] mx-auto">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-sm font-bold text-[#252821]">Document Not Found or Inaccessible</h2>
-            <p className="text-xs text-[#73766F] leading-relaxed">
-              {error || `Document with identifier '${documentId}' could not be located on the server.`}
-            </p>
-          </div>
-          <div className="pt-2">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md bg-[#626B45] hover:bg-[#505738] text-white text-xs font-semibold shadow-2xs transition-all"
-            >
-              <FileUp className="w-3.5 h-3.5" />
-              <span>Analyze Another Paper</span>
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex h-screen bg-[#FDFCF8] text-[#252821] overflow-hidden font-sans">
-      {/* Persistent Left Sidebar */}
-      <WorkspaceSidebar
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        doc={doc}
-        systemStatus={systemStatus}
-      />
-
-      {/* Main Active Tab Content Area */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden bg-[#FDFCF8]">
-        {/* Top Mini Header */}
-        <header className="h-12 border-b border-[#EAE8E0] bg-[#FFFFFF] px-6 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 text-xs text-[#73766F] min-w-0">
-            <span className="font-semibold text-[#252821] truncate max-w-md" title={doc.metadata.title || doc.metadata.filename}>
-              {doc.metadata.title || doc.metadata.filename}
-            </span>
-            {doc.metadata.title && doc.metadata.title !== doc.metadata.filename && (
-              <span className="text-[#73766F] text-[11px] font-mono truncate hidden md:inline" title={doc.metadata.filename}>
-                ({doc.metadata.filename})
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            <span className="px-2.5 py-0.5 rounded-md bg-[#F5F4EE] text-[#626B45] border border-[#EAE8E0] text-[11px] font-mono font-medium">
-              {activeTab === 'ask'
-                ? 'Ask & Answer'
-                : activeTab === 'reader'
-                ? 'Structured Reader'
-                : activeTab === 'outline'
-                ? 'Paper Outline'
-                : activeTab === 'tables'
-                ? 'Extracted Tables'
-                : activeTab === 'figures'
-                ? 'Extracted Figures'
-                : activeTab === 'evaluation'
-                ? 'Retrieval Evaluation'
-                : 'Document Export'}
-            </span>
-          </div>
-        </header>
-
-        {/* Tab View Container */}
-        <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-          <ErrorBoundary key={activeTab} fallbackTitle={`Failed to display ${activeTab} section`}>
-            {activeTab === 'ask' && (
-              <AskAnswerView
-                documentId={doc.document_id}
-                documentFilename={doc.metadata.filename}
-                systemStatus={systemStatus}
-                revisionId={doc.active_revision_id || 'active'}
-              />
-            )}
-
-            {activeTab === 'reader' && <StructuredReaderView doc={doc} />}
-
-            {activeTab === 'outline' && (
-              <OutlineView
-                documentId={doc.document_id}
-                onNavigateToSection={handleNavigateToSection}
-              />
-            )}
-
-            {activeTab === 'tables' && (
-              <TablesView documentId={doc.document_id} />
-            )}
-
-            {activeTab === 'figures' && (
-              <FiguresView
-                key={`${userId}:${doc.document_id}:${doc.active_revision_id}`}
-                documentId={doc.document_id}
-                revisionId={doc.active_revision_id || 'active'}
-                onNavigateToSection={handleNavigateToSection}
-              />
-            )}
-
-            {activeTab === 'evaluation' && (
-              <EvaluationView
-                documentId={doc.document_id}
-                documentFilename={doc.metadata.filename}
-              />
-            )}
-
-            {activeTab === 'export' && (
-              <ExportView
-                documentId={doc.document_id}
-                documentFilename={doc.metadata.filename}
-              />
-            )}
-          </ErrorBoundary>
-        </div>
-      </main>
-    </div>
-  );
-};
+    </main>
+  </div>;
+}

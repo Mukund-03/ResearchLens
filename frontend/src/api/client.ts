@@ -6,6 +6,8 @@ import { validateSearchResponse, validateSynthesisResponse } from './responseVal
 
 import axios from 'axios';
 import { supabase } from '../auth/supabase';
+import { loadSession } from '../auth/session';
+import { bearerSubject } from '../auth/requestSession';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
@@ -18,9 +20,36 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use(async config => {
   if (config.headers.Authorization) return config;
-  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  const session = await loadSession(supabase);
   if (session) config.headers.Authorization = 'Bearer '+session.access_token;
   return config;
+});
+
+apiClient.interceptors.response.use(response => response, async error => {
+  const request = error.config;
+  if (error.response?.status !== 401 || !request || !supabase) throw error;
+  const subject = bearerSubject(request.headers?.Authorization);
+  const current = await loadSession(supabase);
+  if (!subject || current?.user.id !== subject) throw error;
+  const expire = async () => {
+    const latest = await loadSession(supabase);
+    if (!latest || latest.user.id === subject) window.dispatchEvent(new Event('researchlens:session-expired'));
+  };
+  if (request._sessionRetried) { await expire(); throw error; }
+  request._sessionRetried = true;
+  try {
+    const next = request.headers.Authorization !== 'Bearer ' + current.access_token
+      ? current : await loadSession(supabase, { forceRefresh: true });
+    if (!next) { await expire(); throw error; }
+    const latest = await loadSession(supabase);
+    if (next.user.id !== subject || latest?.user.id !== subject) throw error;
+    request.headers.Authorization = 'Bearer ' + next.access_token;
+    return await apiClient.request(request);
+  } catch (failure) {
+    const status = (failure as { status?: number; response?: { status?: number } })?.status ?? (failure as { response?: { status?: number } })?.response?.status;
+    if (status === 400 || status === 401 || status === 403) await expire();
+    throw failure;
+  }
 });
 
 export interface SystemStatus {
@@ -355,7 +384,7 @@ export function createProgressEventSource(documentId: string): ProgressSource {
   const source: ProgressSource={onmessage:null,onerror:null,close:()=>controller.abort()};
   void (async()=>{
     try {
-      const session=supabase ? (await supabase.auth.getSession()).data.session : null;
+      const session=await loadSession(supabase);
       if(!session) throw new Error('Sign in required');
       const response=await fetch(BASE_URL+'/api/documents/'+encodeURIComponent(documentId)+'/progress', {headers:{Authorization:'Bearer '+session.access_token},signal:controller.signal});
       if(!response.ok || !response.body) throw new Error('Progress unavailable');

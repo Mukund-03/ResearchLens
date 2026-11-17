@@ -162,7 +162,7 @@ class DoclingParser(DocumentParser):
                     error_message=f"Unsupported input type: {type(source).__name__}",
                 )
         except Exception as exc:
-            logger.exception("Failed to read input document data: %s", exc)
+            logger.error('Document read failed error_type=%s', type(exc).__name__)
             return ParseResult(
                 success=False,
                 error_message=f"Could not read document data: {exc}",
@@ -227,7 +227,7 @@ class DoclingParser(DocumentParser):
             )
 
         except ConversionError as exc:
-            logger.exception("Docling ConversionError while parsing '%s': %s", filename, exc)
+            logger.error('Docling conversion failed error_type=%s', type(exc).__name__)
             return ParseResult(
                 success=False,
                 error_message=(
@@ -237,7 +237,7 @@ class DoclingParser(DocumentParser):
                 error_details=str(exc),
             )
         except Exception as exc:
-            logger.exception("Unexpected error while parsing '%s': %s", filename, exc)
+            logger.error('Document parsing failed error_type=%s', type(exc).__name__)
             return ParseResult(
                 success=False,
                 error_message=f"An unexpected error occurred while parsing '{filename}': {exc}",

@@ -16,7 +16,7 @@ export const Footer: React.FC = () => {
                 Research<span className="text-[#626B45]">Lens</span>
               </p>
               <p className="text-[11px] text-[#73766F]">
-                Academic Document Reader & Grounded RAG Platform
+                A focused workspace for research
               </p>
             </div>
           </div>
@@ -24,23 +24,23 @@ export const Footer: React.FC = () => {
           {/* Architecture badges */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded bg-[#FFFFFF] px-2.5 py-1 border border-[#EAE8E0] text-[#252821] font-mono text-[11px]">
-              Docling Layout Analysis
+              Structured reading
             </span>
             <span className="rounded bg-[#FFFFFF] px-2.5 py-1 border border-[#EAE8E0] text-[#252821] font-mono text-[11px]">
-              Jina AI (1024-dim)
+              Tables & figures
             </span>
             <span className="rounded bg-[#FFFFFF] px-2.5 py-1 border border-[#EAE8E0] text-[#252821] font-mono text-[11px]">
-              Groq Synthesis
+              Answers with sources
             </span>
             <span className="rounded bg-[#FFFFFF] px-2.5 py-1 border border-[#EAE8E0] text-[#252821] font-mono text-[11px]">
-              FastAPI + React
+              Private paper library
             </span>
           </div>
 
         </div>
 
         <div className="mt-8 border-t border-[#EAE8E0] pt-6 text-center text-[#73766F] text-[11px]">
-          ResearchLens — Grounded academic paper analysis with verified citation provenance. All rights reserved.
+          ResearchLens — Research understanding, supported by original sources. All rights reserved.
         </div>
       </div>
     </footer>

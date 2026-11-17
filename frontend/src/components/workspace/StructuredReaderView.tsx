@@ -195,7 +195,7 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
     <div className="flex h-full overflow-hidden bg-[#FDFCF8] font-sans">
       {/* Mini Outline Navigation on Left */}
       {showOutlineSidebar && headings.length > 0 && (
-        <aside className="w-64 shrink-0 border-r border-[#EAE8E0] bg-[#FFFFFF] flex flex-col h-full overflow-hidden hidden md:flex">
+        <aside className="w-64 shrink-0 border-r border-[#EAE8E0] bg-[#FFFFFF] flex flex-col h-full overflow-hidden hidden xl:flex">
           <div className="p-3 border-b border-[#EAE8E0] flex items-center justify-between text-xs font-semibold text-[#252821]">
             <div className="flex items-center gap-1.5">
               <ListTree className="w-4 h-4 text-[#626B45]" />
@@ -239,7 +239,7 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
       )}
 
       {/* Main Reader View */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Controls Bar */}
         <div className="p-3 border-b border-[#EAE8E0] bg-[#FFFFFF] shrink-0 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 flex-1 max-w-lg">
@@ -292,11 +292,12 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
           <div className="flex items-center gap-2">
             {/* Type Filter */}
             <select
+              aria-label="Content type"
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
               className="bg-[#FDFCF8] border border-[#EAE8E0] rounded-md px-2 py-1 text-xs text-[#252821] focus:outline-none focus:border-[#626B45]"
             >
-              <option value="all">All Elements</option>
+              <option value="all">All content</option>
               <option value="heading">Headings Only</option>
               <option value="paragraph">Prose Only</option>
               <option value="table">Tables</option>
@@ -306,6 +307,7 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
 
             {/* Page Filter */}
             <select
+              aria-label="Page"
               value={selectedPage}
               onChange={(e) => setSelectedPage(e.target.value)}
               className="bg-[#FDFCF8] border border-[#EAE8E0] rounded-md px-2 py-1 text-xs text-[#252821] focus:outline-none focus:border-[#626B45]"
@@ -322,7 +324,7 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
 
         {/* Academic Article Flow */}
         <div ref={readerScrollContainerRef} className="flex-1 overflow-y-auto px-4 py-8 sm:px-12 lg:px-16">
-          <div className="max-w-3xl mx-auto bg-[#FFFFFF] p-6 sm:p-10 border border-[#EAE8E0] rounded-xl shadow-2xs">
+          <div className="max-w-3xl mx-auto bg-[#FFFFFF] p-6 sm:p-10 border border-[#EAE8E0] rounded-xl shadow-2xs [overflow-wrap:anywhere]">
             {/* Document Title Header */}
             <div className="border-b border-[#EAE8E0] pb-6 mb-8 text-center space-y-2">
               <h1 className="text-xl sm:text-2xl font-bold text-[#252821] tracking-tight font-sans">
@@ -333,13 +335,11 @@ export const StructuredReaderView: React.FC<StructuredReaderViewProps> = ({ doc 
                   {doc.metadata.authors.join(', ')}
                 </p>
               )}
-              <div className="flex items-center justify-center gap-3 text-[11px] text-[#73766F] font-mono pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-[#73766F] pt-2">
                 <span>{doc.page_count} Pages</span>
-                <span>•</span>
-                <span>{doc.element_count} Elements</span>
-                <span>•</span>
+                <span>·</span>
                 <span>{doc.table_count} Tables</span>
-                <span>•</span>
+                <span>·</span>
                 <span>{doc.figure_count} Figures</span>
               </div>
             </div>

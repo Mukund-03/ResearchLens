@@ -7,6 +7,7 @@ import { FeatureSections } from '../components/FeatureSections';
 import { Footer } from '../components/Footer';
 import { ProcessingModal } from '../components/ProcessingModal';
 import { uploadDocument } from '../api/client';
+import { userError } from '../api/errors';
 import { CheckCircle2 } from 'lucide-react';
 
 export const LandingPage: React.FC = () => {
@@ -31,7 +32,7 @@ export const LandingPage: React.FC = () => {
       });
       setActiveDocumentId(response.document_id);
     } catch (err: any) {
-      const detail = err.response?.data?.detail || err.message || 'Failed to upload document.';
+      const detail = userError(err, "We couldn't upload this paper. Check your connection and try again.");
       setUploadError(detail);
       setIsUploading(false);
     }
@@ -43,15 +44,10 @@ export const LandingPage: React.FC = () => {
     navigate(`/workspace/${documentId}`);
   };
 
-  const handleProcessingRetry = () => {
-    if (currentFile) {
-      handleAnalyze(currentFile);
-    }
-  };
-
   const handleProcessingCancel = () => {
     setActiveDocumentId(null);
     setIsUploading(false);
+    navigate('/library');
   };
 
   return (
@@ -65,7 +61,7 @@ export const LandingPage: React.FC = () => {
           {/* Scientific Badge */}
           <div className="inline-flex items-center gap-2 rounded-full border border-[#EAE8E0] bg-[#F5F4EE] px-3.5 py-1 text-xs font-medium text-[#626B45]">
             <span className="flex h-1.5 w-1.5 rounded-full bg-[#626B45]" />
-            <span>Layout-Aware Scientific RAG Architecture</span>
+            <span>Your private research workspace</span>
           </div>
 
           {/* Headline & Value Proposition */}
@@ -73,13 +69,12 @@ export const LandingPage: React.FC = () => {
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#252821] leading-[1.2]">
               Understand Complex Research Papers with{' '}
               <span className="text-[#626B45]">
-                Grounded Provenance
+                Clearer Answers
               </span>
             </h1>
 
             <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#73766F] leading-relaxed">
-              Extract multi-column reading order, tables, and typography with Docling.
-              Retrieve section-aware evidence passages with Jina AI, and synthesize strictly grounded answers with verified citations.
+              Read with purpose. Explore sections, tables, and figures, then ask questions and check the supporting passages in your paper.
             </p>
           </div>
 
@@ -103,19 +98,19 @@ export const LandingPage: React.FC = () => {
           <div className="pt-4 flex flex-wrap items-center justify-center gap-6 text-xs text-[#73766F]">
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-[#626B45]" />
-              <span>Two-Column Reading Order</span>
+              <span>Explore structured papers</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-[#626B45]" />
-              <span>Section-Hierarchy Embeddings</span>
+              <span>Find methods and results</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-[#626B45]" />
-              <span>Verified Bracket Citations</span>
+              <span>Follow sources to the page</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-[#626B45]" />
-              <span>Local Embedding Caching</span>
+              <span>Keep a private paper library</span>
             </div>
           </div>
 
@@ -134,7 +129,6 @@ export const LandingPage: React.FC = () => {
           documentId={activeDocumentId}
           filename={currentFile.name}
           onComplete={handleProcessingComplete}
-          onRetry={handleProcessingRetry}
           onCancel={handleProcessingCancel}
         />
       )}

@@ -18,11 +18,8 @@ import time
 from abc import ABC, abstractmethod
 from typing import Callable, Optional
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass
+from src.cloud.settings import load_environment
+load_environment()
 
 import httpx
 import numpy as np

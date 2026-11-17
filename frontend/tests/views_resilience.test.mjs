@@ -147,7 +147,7 @@ test('Diagnose FiguresView with PrivateImage and safe blob handling', () => {
     React.createElement(FiguresView, { documentId: 'doc-123' })
   );
   assert.ok(html.length > 0);
-  assert.ok(html.includes('Extracted Document Figures'));
+  assert.ok(html.includes('Figures'));
   console.log('FiguresView with PrivateImage successfully passed rendering test!');
 });
 
@@ -209,9 +209,9 @@ test('Diagnose AskAnswerView rendering and resilience with cached and uncached s
       revisionId: 'rev-1',
     })
   );
-  assert.ok(htmlWithCache.includes('Retrieved Evidence'));
+  assert.ok(htmlWithCache.includes('Sources &amp; Passages'));
   assert.ok(htmlWithCache.includes('The paper uses transformer architectures.'));
-  assert.ok(htmlWithCache.includes('Referenced Citations'));
+  assert.ok(htmlWithCache.includes('Select a citation to open its passage'));
 
   // Render without cache (clean initial state)
   const docCacheEmptyMock = {
@@ -234,7 +234,7 @@ test('Diagnose AskAnswerView rendering and resilience with cached and uncached s
       revisionId: 'rev-1',
     })
   );
-  assert.ok(htmlEmpty.includes('Retrieved Evidence'));
-  assert.ok(htmlEmpty.includes('Ready to Synthesize Research Answers'));
+  assert.ok(htmlEmpty.includes('Sources &amp; Passages'));
+  assert.ok(htmlEmpty.includes('What would you like to understand?'));
   console.log('AskAnswerView successfully passed rendering test with and without cache!');
 });

@@ -18,7 +18,15 @@ class ConfigurationError(RuntimeError):
 
 def load_environment() -> None:
     """Load the project .env, preserving values supplied by the process/host."""
-    load_dotenv(PROJECT_ROOT / '.env', override=False, encoding='utf-8-sig')
+    if application_environment() != 'production':
+        load_dotenv(PROJECT_ROOT / '.env', override=False, encoding='utf-8-sig')
+
+
+def application_environment() -> str:
+    value = os.getenv('APP_ENV', 'development').strip().lower()
+    if value not in ('development', 'production'):
+        raise ConfigurationError('APP_ENV must be development or production.')
+    return value
 
 
 @dataclass(frozen=True)
@@ -44,6 +52,7 @@ class Settings:
     parser_model_cache: str = ''
     record_search_evaluations: bool = False
     ingestion_timeout: int = 1200
+    environment: str = 'development'
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -60,7 +69,8 @@ class Settings:
                    parser_staging_root=os.getenv('PARSER_STAGING_ROOT','').strip(),
                    parser_model_cache=os.getenv('PARSER_MODEL_CACHE','').strip(),
                    record_search_evaluations=env_boolean('RECORD_SEARCH_EVALUATIONS',False),
-                   ingestion_timeout=env_integer('INGESTION_TIMEOUT_SECONDS',1200,60,1800))
+                   ingestion_timeout=env_integer('INGESTION_TIMEOUT_SECONDS',1200,60,1800),
+                   environment=application_environment())
 
     def _require(self, component: str, values: dict[str, str], database_name: str, role: str) -> None:
         missing = [name for name, value in values.items() if not value]
@@ -92,17 +102,31 @@ class Settings:
             raise ConfigurationError(f'{database_name} must be a PostgreSQL connection URL with host and database.')
         if username not in (role, role + '.' + (project.hostname or '').split('.')[0]):
             raise ConfigurationError(f'{database_name} must use the restricted {role} login (with project suffix for the pooler).')
+        if self.environment == 'production':
+            from urllib.parse import parse_qs
+            mode = parse_qs(database.query).get('sslmode', [os.getenv('PGSSLMODE', '')])[-1]
+            if mode != 'verify-full':
+                raise ConfigurationError(f'{database_name} must use sslmode=verify-full in production.')
 
     def require_api(self) -> None:
         self._require('backend', {'SUPABASE_URL': self.supabase_url,
                       'SUPABASE_PUBLISHABLE_KEY': self.publishable_key,
                       'DATABASE_URL': self.database_url, 'SUPABASE_SECRET_KEY': self.secret_key},
                       'DATABASE_URL', 'researchlens_api')
+        if self.environment == 'production':
+            frontend_origins()
+            require_provider_keys('JINA_API_KEY', 'GROQ_API_KEY')
 
     def require_worker(self) -> None:
         self._require('worker', {'SUPABASE_URL': self.supabase_url,
                       'WORKER_DATABASE_URL': self.worker_database_url,
                       'SUPABASE_SECRET_KEY': self.secret_key}, 'WORKER_DATABASE_URL', 'researchlens_worker')
+        if self.environment == 'production':
+            require_provider_keys('JINA_API_KEY')
+            if not self.parser_model_cache or not Path(self.parser_model_cache).is_absolute():
+                raise ConfigurationError('PARSER_MODEL_CACHE must be an absolute offline model directory in production.')
+            if not self.parser_staging_root or not Path(self.parser_staging_root).is_absolute():
+                raise ConfigurationError('PARSER_STAGING_ROOT must be an absolute bounded temporary directory in production.')
 
     def require_database(self, worker: bool = False) -> None:
         """Read-only connection probes do not require a Storage/Auth admin key."""
@@ -145,5 +169,15 @@ def frontend_origins() -> list[str]:
             valid = False
         if not valid:
             raise ConfigurationError('FRONTEND_ORIGINS must contain exact HTTP(S) origins without paths or wildcards.')
+        if application_environment() == 'production' and (parsed.scheme != 'https' or parsed.hostname in ('localhost', '127.0.0.1', '::1')):
+            raise ConfigurationError('FRONTEND_ORIGINS must contain deployed HTTPS origins in production.')
         origins.append(value)
+    if application_environment() == 'production' and not origins:
+        raise ConfigurationError('FRONTEND_ORIGINS is required in production.')
     return origins
+
+
+def require_provider_keys(*names: str) -> None:
+    missing = [name for name in names if not os.getenv(name, '').strip() or os.getenv(name, '').strip().startswith('YOUR_')]
+    if missing:
+        raise ConfigurationError('Production provider configuration is incomplete. Set: ' + ', '.join(missing))

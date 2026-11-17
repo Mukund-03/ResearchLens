@@ -10,7 +10,7 @@ import logging
 import os
 from typing import Any, Dict
 
-from src.cloud.settings import load_environment, frontend_origins
+from src.cloud.settings import load_environment, frontend_origins, application_environment, Settings
 
 load_environment()
 
@@ -43,11 +43,18 @@ logger = logging.getLogger("researchlens.api")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if application_environment() == 'production':
+        Settings.from_env().require_api()
     init_auth_client()
-    yield
-    await close_auth_client()
-    if get_runtime.cache_info().currsize:
-        get_runtime().figure_storage.close()
+    try:
+        yield
+    finally:
+        await close_auth_client()
+        if get_runtime.cache_info().currsize:
+            runtime = get_runtime()
+            runtime.figure_storage.close()
+            runtime.db.close()
+            get_runtime.cache_clear()
 
 
 def create_app() -> FastAPI:
@@ -60,8 +67,9 @@ def create_app() -> FastAPI:
             "semantic evidence retrieval, grounded RAG synthesis with verified citations, "
             "and durable evaluation persistence."
         ),
-        docs_url="/docs",
-        redoc_url="/redoc",
+        docs_url=None if application_environment() == 'production' else '/docs',
+        redoc_url=None if application_environment() == 'production' else '/redoc',
+        openapi_url=None if application_environment() == 'production' else '/openapi.json',
         lifespan=lifespan,
     )
 
@@ -125,6 +133,8 @@ def create_app() -> FastAPI:
     app.include_router(generation_router, prefix="/api", dependencies=[Depends(require_user)])
     app.include_router(evaluation_router, prefix="/api", dependencies=[Depends(require_user)])
     app.include_router(admin_router, prefix="/api", dependencies=[Depends(require_user)])
+    from src.api.routers.operations import router as operations_router
+    app.include_router(operations_router, prefix="/api")
 
     # 4. Top-level health probe
     @app.get("/api/health", tags=["System"])

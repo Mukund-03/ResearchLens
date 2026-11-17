@@ -11,7 +11,7 @@ from uuid import uuid4
 import httpx
 from psycopg.types.json import Jsonb
 from src.cloud.codec import content_hash_policy,decode_chunks,decode_document,digest,float32_vectors,validate_chunk_positions
-from src.cloud.database import Database
+from src.cloud.database import Database, DatabaseFailure, database_error_metadata
 from src.cloud.isolation import parse_isolated
 from src.cloud.settings import ConfigurationError, Settings
 from src.cloud.storage import Storage
@@ -24,6 +24,10 @@ from src.provider_policy import operation_budget, current_budget
 from src.observability import safe_event, configure_logging, ingestion_checkpoint_context, ingestion_error_message, exception_operation
 
 logger=logging.getLogger(__name__)
+
+class VectorCheckpointError(ValueError):
+    code = 'database_checkpoint_mismatch'
+
 
 class Worker:
     def __init__(self,settings: Settings) -> None:
@@ -162,7 +166,7 @@ class Worker:
                     payload=[{'chunk_id':c.chunk_id,'vector':json.dumps(vector,allow_nan=False)} for (_,c),vector in zip(selected,batch)]
                     if len(batch)!=len(selected):raise ValueError('Embedding batch count mismatch')
                     operation='database.job_vectors'
-                    self.db.rpc('job_vectors',(job['id'],job['lease_token'],str(revision['id']),Jsonb(payload)))
+                    self.persist_vectors(job,snapshot,payload,cancelled)
                 # Reload validates checkpoint mappings and pgvector round trips.
             operation='database.job_snapshot'
             snapshot=self.db.rpc('job_snapshot',(job['id'],job['lease_token']))
@@ -178,15 +182,89 @@ class Worker:
                        stage=5,stage_name='Ready',outcome='ready',checkpoint=checkpoint,count=len(chunks),duration=time.monotonic()-started)
         except Exception as error:
             safe_event(logger,'ingestion_failed',level=logging.ERROR,job_id=str(job.get('ingestion_task_id',job['id'])),document_id=str(job['id']),stage=stage[0],
-                       revision_id=revision_id,stage_name=stage[2],operation=operation,source_operation=exception_operation(error),
+                       revision_id=revision_id,stage_name=stage[2],operation=getattr(error,'database_operation',operation),source_operation=exception_operation(error),
                        code=getattr(error,'code','ingestion_validation_failed'),error_type=type(error).__name__,error_message=ingestion_error_message(error),
                        retry_count=max(0,job.get('attempt_count',1)-1),checkpoint=checkpoint,
-                       duration=time.monotonic()-started,**ingestion_checkpoint_context(snapshot))
+                       duration=time.monotonic()-started,**ingestion_checkpoint_context(snapshot),**database_error_metadata(error))
             try:self.db.rpc('job_fail',(job['id'],job['lease_token']))
             except Exception:safe_event(logger,'job_checkpoint_failed',level=logging.ERROR,document_id=str(job['id']),code='lease_or_database_unavailable')
         finally:
             cancelled.set()
             if thread.ident is not None:thread.join(timeout=30)
+
+    def persist_vectors(self,job: dict,snapshot: dict,payload: list[dict],cancelled: threading.Event) -> None:
+        """Keep one validated Jina batch alive through at most two database retries.
+
+        job_snapshot and job_vectors both assert the current lease under SQL locks.
+        Every retry reconciles committed vectors first, including lost commit ACKs.
+        Asset checks belong to this ingestion attempt; unchanged checkpoint metadata
+        permits retrying persistence without repeating Storage reads.
+        """
+        def manifest(checkpoint: dict) -> str:
+            return digest({'revision':checkpoint['revision'],'elements':checkpoint['elements'],
+                           'chunks':[{k:v for k,v in row.items() if k!='embedding'} for row in checkpoint['chunks']]})
+
+        revision_id=str(snapshot['revision']['id'])
+        expected_manifest=manifest(snapshot)
+        expected_vectors={item['chunk_id']:json.loads(item['vector']) for item in payload}
+        if len(expected_vectors)!=len(payload):raise VectorCheckpointError('Duplicate vector batch identifiers')
+        for row in snapshot['chunks']:
+            if row['chunk_id'] in expected_vectors:
+                chunk=TextChunk.from_dict({**row,'document_id':row['domain_document_id']})
+                if hashlib.sha256(chunk.get_embedding_text().encode()).hexdigest()!=row['embedding_input_hash']:
+                    raise VectorCheckpointError('Embedding input mismatch')
+        pending=payload
+        reconcile=False
+        def reconcile_checkpoint() -> list[dict]:
+            recovered=self.db.rpc('job_snapshot',(job['id'],job['lease_token']))
+            budget.remaining()
+            if (recovered is None or str(recovered['revision']['id'])!=revision_id
+                or recovered['revision']['state']!='building' or manifest(recovered)!=expected_manifest):
+                raise VectorCheckpointError('Vector retry checkpoint changed')
+            rows={row['chunk_id']:row for row in recovered['chunks']}
+            missing=[]
+            for item in payload:
+                stored=rows[item['chunk_id']]['embedding']
+                if stored is None:
+                    missing.append(item)
+                else:
+                    value=json.loads(stored) if isinstance(stored,str) else stored
+                    if float32_vectors([value])[0]!=expected_vectors[item['chunk_id']]:
+                        raise VectorCheckpointError('Persisted vector differs from generated batch')
+            return missing
+
+        with operation_budget(90,cancelled) as budget:
+            for attempt in range(3):
+                if self.stop.is_set() or cancelled.is_set():raise RuntimeError('Job cancelled')
+                budget.remaining()
+                try:
+                    if reconcile:
+                        # A failed reconciliation consumes the same bounded retry
+                        # allowance; never write using a stale/unverified snapshot.
+                        pending=reconcile_checkpoint()
+                        if not pending:return
+                    if self.stop.is_set() or cancelled.is_set():raise RuntimeError('Job cancelled')
+                    budget.remaining()
+                    self.db.rpc('job_vectors',(job['id'],job['lease_token'],revision_id,Jsonb(pending)))
+                    budget.remaining()
+                    return
+                except DatabaseFailure as error:
+                    if not error.retryable:raise
+                    if attempt==2:
+                        # One final read can resolve a lost commit ACK without a
+                        # fourth write or an unnecessary durable-job restart.
+                        if error.phase=='commit':
+                            if self.stop.is_set() or cancelled.is_set():raise RuntimeError('Job cancelled')
+                            budget.remaining()
+                            if not reconcile_checkpoint():return
+                        raise
+                    reconcile=True
+                    safe_event(logger,'vector_persistence_retry',level=logging.WARNING,
+                               document_id=str(job['id']),revision_id=revision_id,
+                               operation=getattr(error,'database_operation','database.job_vectors'),
+                               code=error.code,persistence_retry_count=attempt+1,count=len(pending),
+                               **database_error_metadata(error))
+                    budget.sleep(0.5*2**attempt)
 
     def ensure_assets(self,job: dict,snapshot: dict,cancelled: threading.Event) -> None:
         missing=[]
@@ -249,18 +327,21 @@ class Worker:
                 self.storage.remove('profile-avatars', [key for key in objects if key != profile.get('avatar_path')])
 
     def run(self) -> None:
-        cleanup_staging(self.settings.parser_staging_root)
-        while not self.stop.is_set():
-            try:
-                try:self.cleanup()
-                except Exception:safe_event(logger,'cleanup_pending',level=logging.ERROR,code='cleanup_failed')
-                job=self.db.rpc('claim_job')
-                if job:self.ingest(job)
-                else:self.stop.wait(5)
-            except Exception:
-                safe_event(logger,'worker_cycle_failed',level=logging.ERROR,code='database_or_worker_unavailable');self.stop.wait(10)
-        self.db.close()
-        if getattr(self.embeddings,'_client',None) is not None:self.embeddings._client.close()
+        try:
+            cleanup_staging(self.settings.parser_staging_root)
+            while not self.stop.is_set():
+                try:
+                    try:self.cleanup()
+                    except Exception:safe_event(logger,'cleanup_pending',level=logging.ERROR,code='cleanup_failed')
+                    job=self.db.rpc('claim_job')
+                    if job:self.ingest(job)
+                    else:self.stop.wait(5)
+                except Exception:
+                    safe_event(logger,'worker_cycle_failed',level=logging.ERROR,code='database_or_worker_unavailable');self.stop.wait(10)
+        finally:
+            self.db.close()
+            self.storage.close()
+            if getattr(self.embeddings,'_client',None) is not None:self.embeddings._client.close()
 
 def main() -> None:
     import signal

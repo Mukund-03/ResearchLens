@@ -275,12 +275,13 @@ export function AuthPage() {
                 {/* Full Name for Registration */}
                 {mode === '/register' && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#252821]">
+                    <label htmlFor="auth-full-name" className="block text-xs font-semibold text-[#252821]">
                       Full Name <span className="text-[#DC2626]">*</span>
                     </label>
                     <div className="relative flex items-center">
                       <User className="w-4 h-4 text-[#73766F] absolute left-3 pointer-events-none" />
                       <input
+                        id="auth-full-name"
                         type="text"
                         autoComplete="name"
                         required
@@ -299,12 +300,13 @@ export function AuthPage() {
                 {/* Email Address */}
                 {mode !== '/reset-password' && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#252821]">
+                    <label htmlFor="auth-email" className="block text-xs font-semibold text-[#252821]">
                       Email Address
                     </label>
                     <div className="relative flex items-center">
                       <Mail className="w-4 h-4 text-[#73766F] absolute left-3 pointer-events-none" />
                       <input
+                        id="auth-email"
                         type="email"
                         autoComplete="email"
                         required
@@ -322,7 +324,7 @@ export function AuthPage() {
                 {mode !== '/forgot-password' && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="block text-xs font-semibold text-[#252821]">
+                      <label htmlFor="auth-password" className="block text-xs font-semibold text-[#252821]">
                         {mode === '/reset-password' ? 'New Password' : 'Password'}
                       </label>
                       {mode === '/login' && (
@@ -335,6 +337,7 @@ export function AuthPage() {
                       )}
                     </div>
                     <PasswordInput
+                      id="auth-password"
                       autoComplete={mode === '/login' ? 'current-password' : 'new-password'}
                       minLength={8}
                       required
@@ -349,10 +352,11 @@ export function AuthPage() {
                 {/* Confirm Password (for Registration and Reset Password) */}
                 {(mode === '/register' || mode === '/reset-password') && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#252821]">
+                    <label htmlFor="auth-confirm-password" className="block text-xs font-semibold text-[#252821]">
                       Confirm {mode === '/reset-password' ? 'New Password' : 'Password'}
                     </label>
                     <PasswordInput
+                      id="auth-confirm-password"
                       autoComplete="new-password"
                       minLength={8}
                       required

@@ -1,6 +1,6 @@
 /** Only known same-origin workspace routes can be used as login destinations. */
 export function safeReturn(value: string | null): string {
-  return value && /^\/($|library|profile|workspace\/[^/?#]+|admin\/usage)(\?[^#]*)?$/.test(value)
+  return value && /^\/($|library|profile|workspace\/[^/?#]+|admin(?:\/usage)?)(\?[^#]*)?$/.test(value)
     && !/[\\\r\n]/.test(value) ? value : '/';
 }
 

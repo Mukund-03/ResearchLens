@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   FileText,
   FileUp,
@@ -15,9 +15,12 @@ import { Navbar } from '../components/Navbar';
 import { getLibraryDocuments, deleteDocument, retryDocument } from '../api/client';
 import type { LibraryDocument } from '../api/client';
 import { invalidateDocumentCache } from '../cache/documentCache';
+import { userError } from '../api/errors';
+import { processingLabel } from '../components/processingStatus';
 import { useAuth } from '../auth/AuthProvider';
 
 export function LibraryPage() {
+  const navigate = useNavigate();
   const { account } = useAuth();
   const userId = account?.user_id;
   const [documents, setDocuments] = useState<LibraryDocument[]>([]);
@@ -40,7 +43,7 @@ export function LibraryPage() {
       return docs;
     } catch (e: unknown) {
       if (isMountedRef.current) {
-        setError(e instanceof Error ? e.message : 'Library unavailable');
+        setError(userError(e, 'Your library is unavailable. Check your connection and try again.'));
       }
       return [];
     } finally {
@@ -114,7 +117,7 @@ export function LibraryPage() {
       }, 4000);
       void load(true);
     } catch (e: unknown) {
-      setActionError(e instanceof Error ? e.message : 'Deletion failed');
+      setActionError(userError(e, 'Unable to delete this paper. Please try again.'));
     } finally {
       setActionInProgress((prev) => {
         const next = { ...prev };
@@ -130,8 +133,9 @@ export function LibraryPage() {
     try {
       await retryDocument(docId);
       await load(true);
+      navigate(`/workspace/${docId}`);
     } catch (e: unknown) {
-      setActionError(e instanceof Error ? e.message : 'Retry failed');
+      setActionError(userError(e, 'Unable to restart processing. Please try again.'));
     } finally {
       setActionInProgress((prev) => {
         const next = { ...prev };
@@ -146,14 +150,14 @@ export function LibraryPage() {
     switch (status) {
       case 'ready':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#E9DFC0]/60 text-[#41472D] border border-[#626B45]/20 font-mono">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#E9DFC0]/60 text-[#41472D] border border-[#626B45]/20 ">
             <CheckCircle2 className="w-3.5 h-3.5 text-[#626B45]" />
             Ready
           </span>
         );
       case 'failed':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FEE2E2] text-[#991B1B] border border-[#FCA5A5] font-mono">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FEE2E2] text-[#991B1B] border border-[#FCA5A5] ">
             <AlertCircle className="w-3.5 h-3.5 text-[#DC2626]" />
             Failed
           </span>
@@ -161,16 +165,16 @@ export function LibraryPage() {
       case 'queued':
       case 'pending_upload':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#F5F4EE] text-[#73766F] border border-[#EAE8E0] font-mono">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#F5F4EE] text-[#73766F] border border-[#EAE8E0] ">
             <Clock className="w-3.5 h-3.5 text-[#73766F]" />
             Queued
           </span>
         );
       case 'processing': {
-        const stageName = doc.progress_stage_name || 'Processing';
-        const percent = doc.progress_value ? Math.round(doc.progress_value * 100) : null;
+        const stageName = processingLabel(doc.progress_stage || 0);
+        const percent = null;
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#E9DFC0]/40 text-[#41472D] border border-[#626B45]/30 font-mono">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#E9DFC0]/40 text-[#41472D] border border-[#626B45]/30 ">
             <div className="w-2.5 h-2.5 border-2 border-[#626B45] border-t-transparent rounded-full animate-spin shrink-0"></div>
             <span>{stageName}</span>
             {percent !== null && <span className="text-[10px] text-[#626B45] font-bold">{percent}%</span>}
@@ -179,13 +183,13 @@ export function LibraryPage() {
       }
       case 'deleting':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#F5F4EE] text-[#73766F] border border-[#EAE8E0] font-mono">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#F5F4EE] text-[#73766F] border border-[#EAE8E0] ">
             Deleting...
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-[#F5F4EE] text-[#73766F] font-mono">
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-[#F5F4EE] text-[#73766F] ">
             {status}
           </span>
         );
@@ -209,7 +213,7 @@ export function LibraryPage() {
               </h1>
             </div>
             <p className="text-xs sm:text-sm text-[#73766F]">
-              Manage ingested scientific papers, track real-time layout analysis, and open structured workspaces.
+              Keep your papers in one place, follow their progress, and pick up where you left off.
             </p>
           </div>
 
@@ -263,7 +267,7 @@ export function LibraryPage() {
         {loading && documents.length === 0 ? (
           <div className="py-16 text-center space-y-3">
             <div className="w-8 h-8 border-2 border-[#626B45] border-t-transparent rounded-full animate-spin mx-auto"></div>
-            <p className="text-xs text-[#73766F] font-mono">Loading library papers…</p>
+            <p className="text-xs text-[#73766F] ">Loading library papers…</p>
           </div>
         ) : documents.length === 0 ? (
           <div className="py-16 px-6 text-center bg-[#FFFFFF] rounded-xl border border-[#EAE8E0] shadow-xs space-y-4 max-w-md mx-auto">
@@ -273,7 +277,7 @@ export function LibraryPage() {
             <div className="space-y-1">
               <h3 className="text-sm font-semibold text-[#252821]">Your library is empty</h3>
               <p className="text-xs text-[#73766F] leading-relaxed">
-                Upload your first scientific PDF to parse structured elements, extract tables & figures, and generate dense vector embeddings.
+                Upload a research paper to explore its sections, tables, figures, and answers supported by sources.
               </p>
             </div>
             <Link
@@ -314,10 +318,6 @@ export function LibraryPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 text-xs text-[#73766F]">
-                      <span className="font-mono text-[11px]">
-                        ID: <span className="text-[#252821]">{d.id.slice(0, 8)}…</span>
-                      </span>
-                      <span>•</span>
                       <span className="text-[11px]">
                         Uploaded {new Date(d.created_at).toLocaleDateString(undefined, {
                           month: 'short',
@@ -329,29 +329,29 @@ export function LibraryPage() {
 
                     {/* Processing Details / Error Message */}
                     {isProcessing && d.progress_stage_name && (
-                      <div className="pt-1 text-xs text-[#626B45] flex items-center gap-2 font-mono">
+                      <div className="pt-1 text-xs text-[#626B45] flex items-center gap-2 ">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#626B45] animate-ping"></span>
-                        <span>Stage: {d.progress_stage_name}</span>
+                        <span>{processingLabel(d.progress_stage || 0)}</span>
                       </div>
                     )}
                     {isFailed && d.last_error && (
                       <p className="pt-1 text-xs text-red-600 leading-snug line-clamp-2">
-                        {d.last_error}
+                        We couldn't process this paper. Try again or choose another PDF.
                       </p>
                     )}
                   </div>
 
                   {/* Right: Status Badge & Actions */}
-                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#EAE8E0]">
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#EAE8E0]">
                     {renderStatusBadge(d)}
 
                     <div className="flex items-center gap-2">
-                      {isReady && (
+                      {(isReady || isProcessing) && (
                         <Link
                           to={`/workspace/${d.id}`}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-[#626B45] text-white hover:bg-[#41472D] transition-colors shadow-2xs"
                         >
-                          <span>Open Workspace</span>
+                          <span>{isReady ? 'Open paper' : 'View progress'}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </Link>
                       )}

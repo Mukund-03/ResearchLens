@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   User,
   Mail,
@@ -19,9 +19,12 @@ import { useAuth } from '../auth/AuthProvider';
 import { supabase } from '../auth/supabase';
 import { apiClient } from '../api/client';
 import { PrivateImage } from '../components/PrivateImage';
+import { authErrorMessage } from '../auth/errors';
 import { authCallbackUrl } from '../auth/navigation';
 
 export function ProfilePage() {
+  const { hash } = useLocation();
+  useEffect(() => { if (hash === '#security') document.getElementById('security')?.scrollIntoView({block:'start'}); }, [hash]);
   const { session, account, refresh } = useAuth();
   const [name, setName] = useState(account?.profile.display_name || '');
   const [email, setEmail] = useState('');
@@ -62,7 +65,7 @@ export function ProfilePage() {
       } catch (err: unknown) {
         if (!silent) {
           setIsSuccess(false);
-          setMessage(err instanceof Error ? err.message : 'Unable to check verification status.');
+          setMessage(authErrorMessage(err, 'Unable to check verification status. Please try again.'));
         }
       } finally {
         setCheckingEmailStatus(false);
@@ -87,13 +90,13 @@ export function ProfilePage() {
     setIsSuccess(false);
     try {
       await action();
-      await refresh({ background: false });
+      await refresh({ background: true });
       setAvatarKey(Date.now());
       setIsSuccess(true);
       setMessage(successMsg);
     } catch (e) {
       setIsSuccess(false);
-      setMessage(e instanceof Error ? e.message : 'Action failed. Please try again.');
+      setMessage(authErrorMessage(e, 'Unable to save your changes. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -103,7 +106,7 @@ export function ProfilePage() {
     <div className="min-h-screen bg-[#FDFCF8] text-[#252821] flex flex-col font-sans">
       <Navbar />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-8 space-y-6">
+      <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-8 space-y-6 [overflow-wrap:anywhere]">
         {/* Top Header & Breadcrumb */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#EAE8E0] pb-5">
           <div className="space-y-1">
@@ -111,7 +114,7 @@ export function ProfilePage() {
               Account & Profile Settings
             </h1>
             <p className="text-xs text-[#73766F]">
-              Manage your personal researcher identity, security credentials, and preferences.
+              Manage your profile, email, and account security.
             </p>
           </div>
 
@@ -142,28 +145,26 @@ export function ProfilePage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="flex flex-col gap-6">
           {/* Left Column: Avatar & Account Metadata Card */}
-          <div className="md:col-span-1 space-y-6">
+          <div className=" space-y-6">
             <div className="bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl p-5 shadow-2xs space-y-5 text-center">
               {/* Avatar Preview */}
               <div className="relative inline-block mx-auto">
-                {account?.avatar_url ? (
-                  account.profile.avatar_path ? (
+                {account?.profile.avatar_path ? (
                     <PrivateImage
                       key={avatarKey}
                       src="/api/me/avatar"
                       alt="Your profile picture"
                       className="h-24 w-24 rounded-full object-cover border-2 border-[#626B45]/30 shadow-xs"
                     />
-                  ) : (
+                  ) : account?.avatar_url ? (
                     <img
                       src={account.avatar_url}
                       referrerPolicy="no-referrer"
                       alt="Google profile"
                       className="h-24 w-24 rounded-full object-cover border-2 border-[#626B45]/30 shadow-xs"
                     />
-                  )
                 ) : (
                   <div className="h-24 w-24 rounded-full bg-[#F5F4EE] border-2 border-[#EAE8E0] flex items-center justify-center text-[#626B45] shadow-xs">
                     <User className="h-10 w-10 text-[#626B45]" />
@@ -178,7 +179,7 @@ export function ProfilePage() {
                 </h3>
                 <div className="flex items-center justify-center gap-2 flex-wrap">
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#F5F4EE] text-[#626B45] border border-[#EAE8E0]">
-                    {account?.profile.role || 'USER'}
+                    {account?.profile.role === 'ADMIN' ? 'Administrator' : 'Researcher'}
                   </span>
                   {account?.email_verified && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#ECFDF5] text-emerald-800 border border-emerald-200">
@@ -232,7 +233,7 @@ export function ProfilePage() {
           </div>
 
           {/* Right Column: Settings Forms */}
-          <div className="md:col-span-2 space-y-6">
+          <div className=" space-y-6">
             {/* Display Name Form */}
             <div className="bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl p-5 shadow-2xs space-y-4">
               <div className="flex items-center gap-2 border-b border-[#EAE8E0] pb-3">
@@ -250,10 +251,11 @@ export function ProfilePage() {
                 className="space-y-4"
               >
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#252821]">
+                  <label htmlFor="profile-display-name" className="block text-xs font-semibold text-[#252821]">
                     Display Name
                   </label>
                   <input
+                    id="profile-display-name"
                     type="text"
                     maxLength={120}
                     value={name}
@@ -263,7 +265,7 @@ export function ProfilePage() {
                     disabled={busy}
                   />
                   <p className="text-[10px] text-[#73766F]">
-                    This name is displayed on your research evaluations and notes.
+                    Choose the name shown in your ResearchLens account.
                   </p>
                 </div>
 
@@ -302,7 +304,7 @@ export function ProfilePage() {
                       <span>Email Change Pending Verification</span>
                     </div>
                     <p className="leading-relaxed text-[11px]">
-                      A change to <strong className="font-mono">{pendingEmail}</strong> is in progress. Under Supabase Secure Email Change, your registered email does NOT update until you confirm <strong>both</strong> links (sent to your current email and your new email) in the same browser.
+                      A change to <strong>{pendingEmail}</strong> is in progress. For your security, confirm the links sent to your current email and your new email in the same browser before checking your updated address.
                     </p>
                     <div>
                       <button
@@ -353,7 +355,7 @@ export function ProfilePage() {
                         await refresh({ background: true });
                       } catch (err: any) {
                         setIsSuccess(false);
-                        setMessage(err instanceof Error ? err.message : 'Email change request failed.');
+                        setMessage(authErrorMessage(err, 'Unable to request an email change. Please try again.'));
                       } finally {
                         setBusy(false);
                       }
@@ -361,10 +363,11 @@ export function ProfilePage() {
                     className="space-y-3"
                   >
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#252821]">
+                      <label htmlFor="profile-new-email" className="block text-xs font-semibold text-[#252821]">
                         Request New Email Address
                       </label>
                       <input
+                        id="profile-new-email"
                         type="email"
                         required
                         value={email}
@@ -391,11 +394,11 @@ export function ProfilePage() {
             </div>
 
             {/* Password & Security Card */}
-            <div className="bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl p-5 shadow-2xs space-y-4">
+            <div id="security" className="scroll-mt-24 bg-[#FFFFFF] border border-[#EAE8E0] rounded-xl p-5 shadow-2xs space-y-4">
               <div className="flex items-center gap-2 border-b border-[#EAE8E0] pb-3">
                 <Shield className="w-4 h-4 text-[#626B45]" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#252821]">
-                  Security Credentials
+                  Account security
                 </h3>
               </div>
 
@@ -403,7 +406,7 @@ export function ProfilePage() {
                 <div className="p-3 bg-[#FAF9F5] border border-[#EAE8E0] rounded-lg text-xs text-[#73766F] space-y-1">
                   <div className="font-semibold text-[#252821] flex items-center gap-1.5">
                     <Shield className="w-3.5 h-3.5 text-[#626B45]" />
-                    <span>Google OAuth Authentication</span>
+                    <span>Google sign-in</span>
                   </div>
                   <p className="leading-relaxed text-[11px]">
                     You sign in using your Google account. Application password reset is not applicable for Google-authenticated accounts.
@@ -432,7 +435,7 @@ export function ProfilePage() {
                         setMessage('Password reset email dispatched. Check your inbox.');
                       } catch (err: any) {
                         setIsSuccess(false);
-                        setMessage(err?.message || 'Failed to dispatch reset email.');
+                        setMessage(authErrorMessage(err, 'Unable to send a reset email. Please try again.'));
                       } finally {
                         setBusy(false);
                       }
@@ -457,7 +460,7 @@ export function ProfilePage() {
 
               <div className="space-y-3">
                 <p className="text-xs text-[#73766F] leading-relaxed">
-                  Permanently delete your ResearchLens account. This irreversibly purges your private papers, extracted layout elements, embeddings, evaluations, and user profile.
+                  Permanently delete your ResearchLens account. This irreversibly purges your private papers, extracted content, and profile. Deletion continues securely in the background.
                 </p>
 
                 <button

@@ -43,6 +43,12 @@ test('empty evidence refusal is valid', () => {
   assert.equal(validateSynthesisResponse(response, 'Accuracy?'), response);
 });
 
+test('uncited factual responses cannot render as answered or partial', () => {
+  for (const outcome of ['answered', 'partial']) {
+    assert.throws(() => validateSynthesisResponse({ ...answer(), outcome, citations: [], answer_text: 'Accuracy was 90%.' }, 'Accuracy?'));
+  }
+});
+
 const retrieval = () => ({ mode: 'dense_fallback', tokenizer_version: 'technical_nfkc_casefold_v1',
   bm25_k1: 1.2, bm25_b: .75, rrf_k: 20, dense_candidate_count: 1, bm25_candidate_count: 0,
   fused_candidate_count: 0, final_candidate_count: 1, bm25_build_ms: 1, bm25_scoring_ms: 0,
@@ -54,8 +60,8 @@ test('degraded retrieval is validated and shown even for an answered synthesis',
   } };
   validateSynthesisResponse(a, 'Accuracy?');
   const markup = renderToStaticMarkup(AnswerOutcomeNotice({ answer: a }));
-  assert.match(markup, /Keyword search was unavailable/);
-  assert.match(markup, /semantic retrieval only/);
+  assert.match(markup, /Some search capabilities are temporarily unavailable/);
+  assert.doesNotMatch(markup, /BM25|cosine|semantic retrieval only/);
 });
 
 test('invalid or contradictory retrieval diagnostics fail validation', () => {
@@ -124,7 +130,7 @@ test('partial and insufficient outcomes render truthful notices with current evi
     ],
   }};
   assert.equal(validateSynthesisResponse(partial, 'Accuracy?'), partial);
-  assert.match(renderToStaticMarkup(AnswerOutcomeNotice({ answer: partial })), /Only part of this question/);
+  assert.match(renderToStaticMarkup(AnswerOutcomeNotice({ answer: partial })), /support only part of this question/);
   const refusal = { ...partial, outcome: 'insufficient_evidence', is_insufficient_evidence: true,
     finish_reason: 'insufficient_evidence', answer_text: 'Insufficient evidence.', citations: [],
     evidence_diagnostics: { ...partial.evidence_diagnostics, parts: [] } };
@@ -169,6 +175,6 @@ test('context exhaustion notice identifies the budget rather than missing paper 
     } };
   validateSynthesisResponse(response, 'Accuracy?');
   const markup = renderToStaticMarkup(AnswerOutcomeNotice({ answer: response }));
-  assert.match(markup, /context budget/);
+  assert.match(markup, /Try a narrower question/);
   assert.doesNotMatch(markup, /do not contain sufficient evidence/);
 });

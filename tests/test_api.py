@@ -233,7 +233,9 @@ class TestSystemAPI(BaseAPITestCase):
         self.assertEqual(data["app"], "ResearchLens")
 
     def test_system_status_never_exposes_api_keys(self) -> None:
-        """GET /api/system/status should return booleans and model info, never secret keys."""
+        """Configuration is admin-only and never returns credentials."""
+        self.assertEqual(self.client.get('/api/system/status').status_code, 403)
+        self.app.dependency_overrides[require_user] = lambda: Principal('12345678-1234-1234-1234-123456789abc', 'test', {}, {'role':'ADMIN','is_active':True})
         resp = self.client.get("/api/system/status")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()

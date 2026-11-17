@@ -1,3 +1,4 @@
+import { userError } from '../../api/errors';
 import React, { useEffect, useState } from 'react';
 import {
   Download,
@@ -39,8 +40,8 @@ export const ExportView: React.FC<ExportViewProps> = ({
       })
       .catch((err) => {
         if (isMounted) {
-          console.error('Export fetch failed:', err);
-          setError(err.response?.data?.detail || err.message || 'Failed to generate document export.');
+          console.error('This view could not be loaded.');
+          setError(userError(err, 'Failed to generate document export. Please try again.'));
           setIsLoading(false);
         }
       });
@@ -83,14 +84,14 @@ export const ExportView: React.FC<ExportViewProps> = ({
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-[#252821] tracking-tight flex items-center gap-2">
             <Download className="w-5 h-5 text-[#626B45]" />
-            Document Export & Representations
+            Export paper
           </h1>
           <p className="text-xs text-[#73766F] mt-0.5">
-            Export structured paper content in Markdown, JSON domain model, or plain text.
+            Export structured paper content in Markdown, JSON, or plain text.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-[#F5F4EE] p-1 rounded-md border border-[#EAE8E0] text-xs">
+        <div className="flex flex-wrap items-center gap-1 bg-[#F5F4EE] p-1 rounded-md border border-[#EAE8E0] text-xs">
           <button
             onClick={() => setActiveFormat('markdown')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded font-medium transition-all cursor-pointer ${
@@ -128,12 +129,12 @@ export const ExportView: React.FC<ExportViewProps> = ({
       </div>
 
       {/* Action Buttons */}
-      <div className="flex items-center justify-between bg-[#FFFFFF] p-3 rounded-lg border border-[#EAE8E0] text-xs shadow-2xs">
-        <div className="text-[#73766F] font-mono text-[11px]">
-          Target: <span className="text-[#252821] font-semibold">{documentFilename}.{activeFormat === 'markdown' ? 'md' : activeFormat === 'json' ? 'json' : 'txt'}</span>
+      <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between bg-[#FFFFFF] p-3 rounded-lg border border-[#EAE8E0] text-xs shadow-2xs">
+        <div className="text-[#73766F] min-w-0 break-all text-[11px]">
+          File: <span className="text-[#252821] font-semibold">{documentFilename}.{activeFormat === 'markdown' ? 'md' : activeFormat === 'json' ? 'json' : 'txt'}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             onClick={handleCopy}
             disabled={isLoading || !previewContent}

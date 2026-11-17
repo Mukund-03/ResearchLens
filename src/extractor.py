@@ -46,7 +46,7 @@ def _extract_bounding_box(raw_bbox: Any) -> Optional[BoundingBox]:
             coord_origin=coord_origin,
         )
     except Exception as exc:
-        logger.debug("Failed to extract bounding box: %s", exc)
+        logger.debug('Bounding box extraction failed error_type=%s', type(exc).__name__)
         return None
 
 
@@ -56,7 +56,10 @@ def _extract_provenance(item: Any) -> list[ProvenanceInfo]:
     raw_prov_list = getattr(item, "prov", None) or []
     for prov in raw_prov_list:
         try:
-            page_no = int(getattr(prov, "page_no", 0))
+            raw_page = getattr(prov, 'page_no', None)
+            # Preserve invalid/unknown locations as invalid; never truncate a
+            # fractional page or coerce a boolean/string into a citation page.
+            page_no = raw_page if type(raw_page) is int else 0
             bbox = _extract_bounding_box(getattr(prov, "bbox", None))
             charspan = getattr(prov, "charspan", None)
             charspan_tuple = (
@@ -68,7 +71,7 @@ def _extract_provenance(item: Any) -> list[ProvenanceInfo]:
                 ProvenanceInfo(page_no=page_no, bbox=bbox, charspan=charspan_tuple)
             )
         except Exception as exc:
-            logger.debug("Error processing provenance item: %s", exc)
+            logger.debug('Provenance extraction failed error_type=%s', type(exc).__name__)
     return provenances
 
 
@@ -181,6 +184,8 @@ def build_parsed_document(
     pages_map: dict[int, PageInfo] = {}
     if hasattr(doc, "pages") and isinstance(doc.pages, dict):
         for page_no, page_obj in doc.pages.items():
+            if type(page_no) is not int or page_no <= 0:
+                raise ValueError('Extraction page map contains an invalid source page.')
             width = float(getattr(page_obj.size, "width", 0.0)) if page_obj.size else 0.0
             height = float(getattr(page_obj.size, "height", 0.0)) if page_obj.size else 0.0
             pages_map[int(page_no)] = PageInfo(
@@ -228,13 +233,13 @@ def build_parsed_document(
             try:
                 table_df = item.export_to_dataframe(doc)
             except Exception as exc:
-                logger.warning("Could not export table to DataFrame: %s", exc)
+                logger.warning('Table DataFrame export failed error_type=%s', type(exc).__name__)
                 extraction_errors.append(f"{elem_id}: table DataFrame export failed: {exc}")
 
             try:
                 table_md = item.export_to_markdown(doc)
             except Exception as exc:
-                logger.warning("Could not export table to markdown: %s", exc)
+                logger.warning('Table Markdown export failed error_type=%s', type(exc).__name__)
                 extraction_errors.append(f"{elem_id}: table Markdown export failed: {exc}")
 
             if table_md is None and (table_df is None or table_df.empty):
@@ -301,12 +306,12 @@ def build_parsed_document(
     try:
         full_md = doc.export_to_markdown()
     except Exception as exc:
-        logger.warning("Could not export full markdown: %s", exc)
+        logger.warning('Full Markdown export failed error_type=%s', type(exc).__name__)
         extraction_errors.append(f"Full Markdown export failed; structured elements retained: {exc}")
         full_md = "\n\n".join(e.text for e in elements if e.text)
 
     # Determine num pages
-    num_pages = len(pages_map) if pages_map else 1
+    num_pages = len(pages_map)
     if hasattr(doc, "num_pages") and callable(doc.num_pages):
         try:
             num_pages = doc.num_pages()

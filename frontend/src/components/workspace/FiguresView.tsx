@@ -1,3 +1,4 @@
+import { userError } from '../../api/errors';
 import React, { useEffect, useState } from 'react';
 import {
   Image as ImageIcon,
@@ -11,6 +12,12 @@ import { getFigureImageUrl } from '../../api/client';
 import type { FigureItem } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { fetchFigureMetadata, getCachedFigureMetadata } from '../../cache/figureCache';
+import { useDialog } from '../useDialog';
+
+function FigureDialog({onClose,children}:{onClose:()=>void;children:React.ReactNode}) {
+  const dialog = useDialog(onClose);
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 sm:p-6" onClick={onClose}><section ref={dialog} role="dialog" aria-modal="true" aria-label="Figure details" className="bg-white rounded-xl max-w-4xl max-h-[90dvh] w-full p-4 sm:p-5 flex flex-col gap-4 shadow-xl border border-academic-border overflow-y-auto" onClick={event=>event.stopPropagation()}>{children}</section></div>;
+}
 
 interface FiguresViewProps {
   documentId: string;
@@ -58,7 +65,7 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
         if (isMounted) {
           console.warn('Figure metadata could not be loaded');
           if (!cachedFigs) {
-            setError(err.response?.data?.detail || err.message || 'Failed to load figures.');
+            setError(userError(err, 'Failed to load figures. Please try again.'));
           }
           setIsLoading(false);
         }
@@ -81,7 +88,7 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
             </div>
             <div>
               <h1 className="text-lg sm:text-xl font-bold text-[#252821] tracking-tight">
-                Extracted Document Figures
+                Figures
               </h1>
               <p className="text-xs text-[#73766F] mt-0.5">
                 Diagrams, plots, and visual assets extracted directly with page numbers and captions.
@@ -115,7 +122,7 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
             <div className="space-y-1">
               <h3 className="text-sm font-semibold text-[#252821]">No figures detected in document</h3>
               <p className="text-xs text-[#73766F] leading-relaxed">
-                The layout parser did not find picture or diagram elements in this research paper.
+                No figures were found in this paper. You can still explore its text and tables.
               </p>
             </div>
           </div>
@@ -195,22 +202,15 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
 
       {/* Enlarged Figure Modal */}
       {enlargedFigure && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 sm:p-6"
-          onClick={() => setEnlargedFigure(null)}
-        >
-          <div
-            className="bg-[#FFFFFF] rounded-xl max-w-4xl max-h-[90vh] w-full p-4 sm:p-5 flex flex-col gap-4 shadow-xl border border-[#EAE8E0] overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[#EAE8E0] pb-3 shrink-0">
+        <FigureDialog onClose={() => setEnlargedFigure(null)}>
+            <div className="flex flex-wrap gap-3 items-center justify-between border-b border-[#EAE8E0] pb-3 shrink-0">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-sm text-[#252821] font-mono">
                   Figure #{Math.max(1, figures.findIndex((f) => f.element_id === enlargedFigure.element_id) + 1)}
                 </span>
                 {enlargedFigure.page_no && (
                   <span className="text-xs text-[#73766F] font-mono">
-                    • Page {enlargedFigure.page_no}
+                    · Page {enlargedFigure.page_no}
                   </span>
                 )}
               </div>
@@ -230,14 +230,14 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
                 <button
                   onClick={() => setEnlargedFigure(null)}
                   className="p-1.5 text-[#73766F] hover:text-[#252821] rounded-md hover:bg-[#F5F4EE] transition-colors cursor-pointer"
-                  title="Close modal"
+                  title="Close modal" aria-label="Close figure"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto flex items-center justify-center bg-[#FDFCF8] rounded-lg border border-[#EAE8E0] p-4 min-h-[300px]">
+            <div className="overflow-auto flex items-center justify-center bg-[#FDFCF8] rounded-lg border border-[#EAE8E0] p-4 min-h-[180px]">
               <PrivateImage
                 src={enlargedFigure.image_url || getFigureImageUrl(documentId, enlargedFigure.element_id)}
                 alt={enlargedFigure.caption || 'Enlarged figure'}
@@ -255,8 +255,7 @@ export const FiguresView: React.FC<FiguresViewProps> = ({
                 {enlargedFigure.caption}
               </p>
             )}
-          </div>
-        </div>
+        </FigureDialog>
       )}
     </div>
   );

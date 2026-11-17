@@ -69,6 +69,7 @@ export function validateSynthesisResponse(value: unknown, question: string): Syn
   const evidence = passages(result.retrieved_passages);
   if (result.question !== question || !text(result.answer_text) || !text(result.model) || typeof result.is_insufficient_evidence !== 'boolean' || !Array.isArray(result.invalid_citations) || result.invalid_citations.length || !Array.isArray(result.citations)) throw new Error('Incomplete answer response.');
   if (result.finish_reason !== 'stop' && !(['no_evidence', 'insufficient_evidence'].includes(String(result.finish_reason)) && result.is_insufficient_evidence && result.citations.length === 0 && (result.finish_reason !== 'no_evidence' || evidence.length === 0))) throw new Error('Answer completion failed validation.');
+  if (!result.is_insufficient_evidence && result.citations.length === 0) throw new Error('Answer has no evidence citations.');
   if (result.outcome !== undefined) {
     if (typeof result.outcome !== 'string' || !['answered', 'partial', 'insufficient_evidence'].includes(result.outcome)) throw new Error('Invalid answer outcome.');
     if ((result.outcome === 'insufficient_evidence') !== result.is_insufficient_evidence || result.outcome === 'partial' && result.finish_reason !== 'stop') throw new Error('Inconsistent answer outcome.');

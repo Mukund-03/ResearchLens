@@ -185,7 +185,7 @@ def transport_timeout(read: float = 15.0) -> httpx.Timeout:
                          write=socket_timeout(15.0), pool=socket_timeout(5.0))
 
 
-def retry_after(value: Any, maximum: float = 30.0) -> float | None:
+def retry_after(value: Any, maximum: float | None = 30.0) -> float | None:
     if not isinstance(value, str):
         return None
     try:
@@ -200,16 +200,16 @@ def retry_after(value: Any, maximum: float = 30.0) -> float | None:
             return None
     if not math.isfinite(seconds) or seconds < 0:
         return None
-    return min(seconds, maximum)
+    return min(seconds, maximum) if maximum is not None else seconds
 
 
 def status_failure(status: int, headers: Any = None) -> ProviderError:
     if status in (401, 403):
         return ProviderAuthenticationError('authentication_failed')
     if status == 429:
-        return ProviderError('rate_limited', True, retry_after((headers or {}).get('retry-after')))
+        return ProviderError('rate_limited', True, retry_after((headers or {}).get('retry-after'), maximum=None))
     if status == 408 or 500 <= status <= 599:
-        return ProviderError('upstream_unavailable', True, retry_after((headers or {}).get('retry-after')))
+        return ProviderError('upstream_unavailable', True, retry_after((headers or {}).get('retry-after'), maximum=None))
     return ProviderError('model_unavailable' if status == 404 else 'invalid_request')
 
 

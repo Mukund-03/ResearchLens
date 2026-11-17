@@ -1,3 +1,4 @@
+import { userError } from '../../api/errors';
 import React, { useEffect, useState } from 'react';
 import {
   Table as TableIcon,
@@ -70,7 +71,7 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
         if (isMounted) {
           console.warn('Visual asset metadata could not be loaded');
           if (!cachedFigs) {
-            setError(err.response?.data?.detail || err.message || 'Failed to load visual assets.');
+            setError(userError(err, 'Failed to load visual assets. Please try again.'));
           }
           setIsLoading(false);
         }
@@ -290,7 +291,7 @@ export const TablesFiguresView: React.FC<TablesFiguresViewProps> = ({
               <ImageIcon className="w-8 h-8 text-[#73766F]/50 mx-auto" />
               <div className="text-sm font-semibold text-[#252821]">No figures detected in document</div>
               <div className="text-xs text-[#73766F]">
-                Docling layout model did not identify figure elements in this research paper.
+                No figures were found in this paper.
               </div>
             </div>
           ) : (

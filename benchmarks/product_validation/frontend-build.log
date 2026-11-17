@@ -1,0 +1,19 @@
+
+> frontend@0.0.0 build
+> tsc -b && vite build --configLoader native
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 2078 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   1.00 kB │ gzip:   0.57 kB
+dist/assets/index-Bs2-3PQt.css   46.91 kB │ gzip:   9.41 kB
+dist/assets/index-FWPjc_cc.js   730.16 kB │ gzip: 204.11 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 446ms

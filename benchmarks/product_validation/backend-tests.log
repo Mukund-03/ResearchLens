@@ -1,0 +1,1140 @@
+test_admin_probes_and_demotion (tests.test_admin_operations.AdminAuthorizationTests.test_admin_probes_and_demotion) ... ok
+test_guest_and_legacy_secret_cannot_access_admin (tests.test_admin_operations.AdminAuthorizationTests.test_guest_and_legacy_secret_cannot_access_admin) ... ok
+test_user_direct_calls_denied_before_probes (tests.test_admin_operations.AdminAuthorizationTests.test_user_direct_calls_denied_before_probes) ... ok
+test_aggregate_sql_restricts_execution_without_widening_rls (tests.test_admin_operations.HealthObservationTests.test_aggregate_sql_restricts_execution_without_widening_rls) ... ok
+test_cancelled_total_budget_skips_unexecuted_providers (tests.test_admin_operations.HealthObservationTests.test_cancelled_total_budget_skips_unexecuted_providers) ... ok
+test_configuration_does_not_imply_external_or_idle_worker_health (tests.test_admin_operations.HealthObservationTests.test_configuration_does_not_imply_external_or_idle_worker_health) ... ok
+test_database_failure_and_missing_aggregate_are_truthful (tests.test_admin_operations.HealthObservationTests.test_database_failure_and_missing_aggregate_are_truthful) ... ok
+test_expired_worker_leases_and_active_leases_distinguished (tests.test_admin_operations.HealthObservationTests.test_expired_worker_leases_and_active_leases_distinguished) ... ok
+test_external_checks_first_request_and_throttle_no_raw_results (tests.test_admin_operations.HealthObservationTests.test_external_checks_first_request_and_throttle_no_raw_results) ... ok
+test_failure_keeps_last_success_and_safe_category_without_message (tests.test_admin_operations.HealthObservationTests.test_failure_keeps_last_success_and_safe_category_without_message) ... ok
+test_observations_expire_after_five_minutes (tests.test_admin_operations.HealthObservationTests.test_observations_expire_after_five_minutes) ... ok
+test_recent_events_bounded_private_and_optional (tests.test_admin_operations.HealthObservationTests.test_recent_events_bounded_private_and_optional) ... ok
+test_auth_outage_and_malformed_response_do_not_reach_database (tests.test_cloud_auth.TestAuth.test_auth_outage_and_malformed_response_do_not_reach_database) ... ok
+test_email_and_google_accounts_follow_the_same_verified_profile_boundary (tests.test_cloud_auth.TestAuth.test_email_and_google_accounts_follow_the_same_verified_profile_boundary) ... ok
+test_foreign_expired_unverified_or_mismatched_context (tests.test_cloud_auth.TestAuth.test_foreign_expired_unverified_or_mismatched_context) ... ok
+test_google_picture_uses_provider_identity_and_safe_host (tests.test_cloud_auth.TestAuth.test_google_picture_uses_provider_identity_and_safe_host) ... ok
+test_guests_and_old_shared_keys_are_rejected (tests.test_cloud_auth.TestAuth.test_guests_and_old_shared_keys_are_rejected) ... ok
+test_inactive_profile_is_denied (tests.test_cloud_auth.TestAuth.test_inactive_profile_is_denied) ... ok
+test_invalid_token_is_never_cached (tests.test_cloud_auth.TestAuth.test_invalid_token_is_never_cached) ... ok
+test_missing_profile_is_denied_without_creating_or_linking_accounts (tests.test_cloud_auth.TestAuth.test_missing_profile_is_denied_without_creating_or_linking_accounts) ... ok
+test_nonobject_token_claims_are_unauthorized (tests.test_cloud_auth.TestAuth.test_nonobject_token_claims_are_unauthorized) ... ok
+test_nullable_or_malformed_google_identity_does_not_break_account_loading (tests.test_cloud_auth.TestAuth.test_nullable_or_malformed_google_identity_does_not_break_account_loading) ... ok
+test_profile_cannot_set_role_email_or_active (tests.test_cloud_auth.TestAuth.test_profile_cannot_set_role_email_or_active) ... ok
+test_token_cache_expires_with_jwt_exp (tests.test_cloud_auth.TestAuth.test_token_cache_expires_with_jwt_exp) ... ok
+test_token_cache_isolation_and_capacity_bound (tests.test_cloud_auth.TestAuth.test_token_cache_isolation_and_capacity_bound) ... ok
+test_token_cache_reuses_principal_within_ttl (tests.test_cloud_auth.TestAuth.test_token_cache_reuses_principal_within_ttl) ... ok
+test_validated_identity_uses_fresh_database_role (tests.test_cloud_auth.TestAuth.test_validated_identity_uses_fresh_database_role) ... ok
+test_me_reports_database_outage_as_503_after_successful_native_auth (tests.test_cloud_auth.TestAuthHTTPFailures.test_me_reports_database_outage_as_503_after_successful_native_auth) ... ok
+test_readiness_checks_database_but_liveness_does_not (tests.test_cloud_auth.TestAuthHTTPFailures.test_readiness_checks_database_but_liveness_does_not) ... ok
+test_unexpected_errors_do_not_log_secrets_or_exception_messages (tests.test_cloud_auth.TestAuthHTTPFailures.test_unexpected_errors_do_not_log_secrets_or_exception_messages) ... ok
+test_connection_pool_setup_rpc_and_commit_phases (tests.test_database_reliability.TestDatabaseDiagnostics.test_connection_pool_setup_rpc_and_commit_phases) ... ok
+test_connection_sanitizer_preserves_original_metadata_and_rejects_permanent_config (tests.test_database_reliability.TestDatabaseDiagnostics.test_connection_sanitizer_preserves_original_metadata_and_rejects_permanent_config) ... ok
+test_existing_http_validation_mappings_are_preserved_with_metadata (tests.test_database_reliability.TestDatabaseDiagnostics.test_existing_http_validation_mappings_are_preserved_with_metadata) ... ok
+test_failed_rollback_does_not_mask_application_validation_error (tests.test_database_reliability.TestDatabaseDiagnostics.test_failed_rollback_does_not_mask_application_validation_error) ... ok
+test_failed_rollback_does_not_mask_permanent_rpc_error (tests.test_database_reliability.TestDatabaseDiagnostics.test_failed_rollback_does_not_mask_permanent_rpc_error) ... ok
+test_permanent_errors_are_sanitized_and_not_retryable (tests.test_database_reliability.TestDatabaseDiagnostics.test_permanent_errors_are_sanitized_and_not_retryable) ... ok
+test_safe_metadata_is_logged_without_raw_diagnostics (tests.test_database_reliability.TestDatabaseDiagnostics.test_safe_metadata_is_logged_without_raw_diagnostics) ... ok
+test_transient_sqlstates_retain_class_category_phase_and_elapsed (tests.test_database_reliability.TestDatabaseDiagnostics.test_transient_sqlstates_retain_class_category_phase_and_elapsed) ... ok
+test_conflicting_committed_vector_aborts_without_overwrite (tests.test_database_reliability.TestVectorPersistenceRetry.test_conflicting_committed_vector_aborts_without_overwrite) ... ok
+test_each_transient_failure_reuses_jina_batch_and_asset_validation (tests.test_database_reliability.TestVectorPersistenceRetry.test_each_transient_failure_reuses_jina_batch_and_asset_validation) ... ok
+test_lease_loss_before_retry_prevents_another_write (tests.test_database_reliability.TestVectorPersistenceRetry.test_lease_loss_before_retry_prevents_another_write) ... ok
+test_lease_loss_between_reconciliation_and_write_is_fenced_by_sql (tests.test_database_reliability.TestVectorPersistenceRetry.test_lease_loss_between_reconciliation_and_write_is_fenced_by_sql) ... ok
+test_lost_commit_ack_on_last_write_is_reconciled_without_fourth_write (tests.test_database_reliability.TestVectorPersistenceRetry.test_lost_commit_ack_on_last_write_is_reconciled_without_fourth_write) ... ok
+test_lost_commit_acknowledgement_reconciles_some_or_all_vectors (tests.test_database_reliability.TestVectorPersistenceRetry.test_lost_commit_acknowledgement_reconciles_some_or_all_vectors) ... ok
+test_partial_checkpoint_before_generation_and_after_failure_is_never_overwritten (tests.test_database_reliability.TestVectorPersistenceRetry.test_partial_checkpoint_before_generation_and_after_failure_is_never_overwritten) ... ok
+test_permanent_failures_do_not_retry_or_reembed (tests.test_database_reliability.TestVectorPersistenceRetry.test_permanent_failures_do_not_retry_or_reembed) ... ok
+test_permanent_reconciliation_error_does_not_retry_or_write (tests.test_database_reliability.TestVectorPersistenceRetry.test_permanent_reconciliation_error_does_not_retry_or_write) ... ok
+test_real_asset_checks_are_not_repeated_during_vector_retry (tests.test_database_reliability.TestVectorPersistenceRetry.test_real_asset_checks_are_not_repeated_during_vector_retry) ... ok
+test_reconciliation_failure_is_bounded_and_never_uses_stale_checkpoint (tests.test_database_reliability.TestVectorPersistenceRetry.test_reconciliation_failure_is_bounded_and_never_uses_stale_checkpoint) ... ok
+test_revision_chunk_input_or_asset_metadata_change_aborts_retry (tests.test_database_reliability.TestVectorPersistenceRetry.test_revision_chunk_input_or_asset_metadata_change_aborts_retry) ... ok
+test_stop_or_expired_budget_prevents_retry (tests.test_database_reliability.TestVectorPersistenceRetry.test_stop_or_expired_budget_prevents_retry) ... ok
+test_write_retries_are_bounded_and_fall_back_to_existing_job_failure (tests.test_database_reliability.TestVectorPersistenceRetry.test_write_retries_are_bounded_and_fall_back_to_existing_job_failure) ... ok
+test_admin_models_and_history_preserved (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_admin_models_and_history_preserved) ... ERROR
+test_admin_overview_and_cache_preserved (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_admin_overview_and_cache_preserved) ... ERROR
+test_guests_and_old_admin_keys_denied (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_guests_and_old_admin_keys_denied) ... ERROR
+test_role_demotion_takes_effect_next_request (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_role_demotion_takes_effect_next_request) ... ERROR
+test_user_denied_all_dashboard_endpoints (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_user_denied_all_dashboard_endpoints) ... ERROR
+test_failure_isolation_tracking_error_does_not_break_answer_generation (tests.test_usage.TestGenerationServiceUsageTracking.test_failure_isolation_tracking_error_does_not_break_answer_generation)
+A failure inside usage tracking must never cause answer generation to fail. ... ERROR
+test_generation_failure_records_failed_usage (tests.test_usage.TestGenerationServiceUsageTracking.test_generation_failure_records_failed_usage)
+When LLM generation fails, a failure usage record must be persisted. ... ERROR
+test_missing_prompt_tokens_details_graceful_handling (tests.test_usage.TestGenerationServiceUsageTracking.test_missing_prompt_tokens_details_graceful_handling)
+Verify zero cached tokens when prompt_tokens_details is missing. ... ERROR
+test_missing_usage_metadata_graceful_handling (tests.test_usage.TestGenerationServiceUsageTracking.test_missing_usage_metadata_graceful_handling)
+Verify generation succeeds when Groq returns None or missing usage attribute. ... ERROR
+test_successful_usage_extraction_with_cached_tokens (tests.test_usage.TestGenerationServiceUsageTracking.test_successful_usage_extraction_with_cached_tokens)
+Verify full usage metadata including prompt_tokens_details.cached_tokens is captured. ... ERROR
+test_cost_calculation_unknown_model_returns_none (tests.test_usage.TestUsageModelAndPricing.test_cost_calculation_unknown_model_returns_none)
+Unknown models without pricing configuration return None. ... ok
+test_cost_calculation_with_cached_tokens (tests.test_usage.TestUsageModelAndPricing.test_cost_calculation_with_cached_tokens)
+Verify cost calculation applies 50% discount to cached prompt tokens. ... ok
+test_default_pricing_table (tests.test_usage.TestUsageModelAndPricing.test_default_pricing_table)
+Verify standard Groq models have configured pricing. ... ok
+test_usage_record_roundtrip (tests.test_usage.TestUsageModelAndPricing.test_usage_record_roundtrip)
+Verify UsageRecord serialization and deserialization. ... ok
+test_cache_stats_breakdown (tests.test_usage.TestUsageStorePersistence.test_cache_stats_breakdown)
+Verify get_cache_stats aggregates total cached tokens and timeline. ... ERROR
+test_history_pagination_and_filters (tests.test_usage.TestUsageStorePersistence.test_history_pagination_and_filters)
+Verify pagination, model filtering, and status filtering. ... ERROR
+test_model_stats_breakdown (tests.test_usage.TestUsageStorePersistence.test_model_stats_breakdown)
+Verify per-model aggregation divides stats correctly. ... ERROR
+test_overview_aggregations_and_cache_hit_rate (tests.test_usage.TestUsageStorePersistence.test_overview_aggregations_and_cache_hit_rate)
+Verify overview metrics, token totals, and cache hit percentages. ... ERROR
+test_record_failure_persists (tests.test_usage.TestUsageStorePersistence.test_record_failure_persists)
+Verify recorded failures persist error type and zero tokens. ... ERROR
+test_record_success_persists_to_disk (tests.test_usage.TestUsageStorePersistence.test_record_success_persists_to_disk)
+Verify recorded successful invocations survive reload from storage file. ... ERROR
+test_get_document_status_returns_progress (tests.test_api.TestDocumentUploadAndProcessingAPI.test_get_document_status_returns_progress)
+GET /api/documents/{id}/status should return stage and progress. ... ERROR
+test_upload_rejects_corrupted_pdf_header (tests.test_api.TestDocumentUploadAndProcessingAPI.test_upload_rejects_corrupted_pdf_header)
+POST /api/documents/upload should reject files with invalid PDF magic bytes. ... ERROR
+test_upload_rejects_empty_file (tests.test_api.TestDocumentUploadAndProcessingAPI.test_upload_rejects_empty_file)
+POST /api/documents/upload should reject empty files with 400 Bad Request. ... ERROR
+test_upload_rejects_non_pdf_file (tests.test_api.TestDocumentUploadAndProcessingAPI.test_upload_rejects_non_pdf_file)
+POST /api/documents/upload should reject non-PDF files with 400 Bad Request. ... ERROR
+test_upload_valid_pdf_initiates_pipeline (tests.test_api.TestDocumentUploadAndProcessingAPI.test_upload_valid_pdf_initiates_pipeline)
+POST /api/documents/upload should accept valid PDF and return 202 with task_id. ... ERROR
+test_export_document_json (tests.test_api.TestDocumentViewsAndExportAPI.test_export_document_json)
+GET /api/documents/{id}/export?format=json returns valid structured JSON. ... ERROR
+test_export_document_markdown (tests.test_api.TestDocumentViewsAndExportAPI.test_export_document_markdown)
+GET /api/documents/{id}/export?format=markdown returns markdown content. ... ERROR
+test_export_document_text (tests.test_api.TestDocumentViewsAndExportAPI.test_export_document_text)
+GET /api/documents/{id}/export?format=text returns plain text content. ... ERROR
+test_get_document_detail (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_detail)
+GET /api/documents/{id} should return structured metadata and elements. ... ERROR
+test_get_document_detail_filtered_by_page (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_detail_filtered_by_page)
+GET /api/documents/{id}?page=2 should filter elements by page number. ... ERROR
+test_get_document_detail_filtered_by_type (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_detail_filtered_by_type)
+GET /api/documents/{id}?type=section_header should filter by element type. ... ERROR
+test_get_document_figures (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_figures)
+GET /api/documents/{id}/figures should return figure entries and captions. ... ERROR
+test_get_document_outline (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_outline)
+GET /api/documents/{id}/outline should return hierarchical section headings. ... ERROR
+test_get_document_tables (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_tables)
+GET /api/documents/{id}/tables should return structured table data. ... ERROR
+test_get_figure_image (tests.test_api.TestDocumentViewsAndExportAPI.test_get_figure_image)
+GET /api/documents/{id}/figures/{element_id}/image should return image/png bytes. ... ERROR
+test_get_figure_image_invalid_id (tests.test_api.TestDocumentViewsAndExportAPI.test_get_figure_image_invalid_id)
+GET /api/documents/{id}/figures/{element_id}/image with invalid characters returns 400. ... ERROR
+test_get_figure_image_nonexistent_element (tests.test_api.TestDocumentViewsAndExportAPI.test_get_figure_image_nonexistent_element)
+GET /api/documents/{id}/figures/{element_id}/image for missing element returns 404. ... ERROR
+test_evaluation_metrics_calculation (tests.test_api.TestEvaluationAPI.test_evaluation_metrics_calculation)
+GET /api/evaluation/metrics should compute Precision@K and MRR. ... ERROR
+test_export_and_import_evaluation_csv (tests.test_api.TestEvaluationAPI.test_export_and_import_evaluation_csv)
+Exporting and importing evaluation CSV should round-trip without data loss. ... ERROR
+test_get_document_figures_and_serve_image (tests.test_api.TestEvaluationAPI.test_get_document_figures_and_serve_image)
+GET /api/documents/{id}/figures should list figures and serve image bytes. ... ERROR
+test_get_document_tables_structured_columns_rows (tests.test_api.TestEvaluationAPI.test_get_document_tables_structured_columns_rows)
+GET /api/documents/{id}/tables should return structured columns, rows, and captions. ... ERROR
+test_get_evaluation_records (tests.test_api.TestEvaluationAPI.test_get_evaluation_records)
+GET /api/evaluation/records should list saved evaluation runs. ... ERROR
+test_get_figure_image_path_traversal_rejection (tests.test_api.TestEvaluationAPI.test_get_figure_image_path_traversal_rejection)
+Path traversal or invalid identifiers should be rejected with HTTP 400. ... ERROR
+test_retrieval_search_scores_cosine_similarity (tests.test_api.TestEvaluationAPI.test_retrieval_search_scores_cosine_similarity)
+Search results must include genuine cosine_similarity and raw_similarity scores. ... ERROR
+test_update_relevance_label_persists (tests.test_api.TestEvaluationAPI.test_update_relevance_label_persists)
+POST /api/evaluation/records/{id}/label should update relevance label in storage. ... ERROR
+test_synthesis_rejects_empty_question (tests.test_api.TestGenerationAPI.test_synthesis_rejects_empty_question)
+POST /api/generation/{id}/synthesis should reject blank questions. ... ERROR
+test_synthesis_returns_grounded_answer_and_citations (tests.test_api.TestGenerationAPI.test_synthesis_returns_grounded_answer_and_citations)
+POST /api/generation/{id}/synthesis should return answer citing retrieved passages. ... ERROR
+test_configured_jina_completes_pipeline_and_indexes_vectors (tests.test_api.TestJinaIngestionPipeline.test_configured_jina_completes_pipeline_and_indexes_vectors)
+When JINA_API_KEY is configured, pipeline runs Jina embedding and marks document ready. ... ERROR
+test_embedding_service_is_jina_only (tests.test_api.TestJinaIngestionPipeline.test_embedding_service_is_jina_only)
+Verify AppState keeps Jina as its sole provider even without credentials. ... ERROR
+test_unconfigured_jina_fails_pipeline_loudly (tests.test_api.TestJinaIngestionPipeline.test_unconfigured_jina_fails_pipeline_loudly)
+When JINA_API_KEY is not configured and cache is missing, pipeline must fail loudly. ... ERROR
+test_corrupted_cache_cannot_report_indexed_or_serve_synthesis (tests.test_api.TestPhaseOneAPI.test_corrupted_cache_cannot_report_indexed_or_serve_synthesis) ... ERROR
+test_incomplete_extraction_never_reaches_embeddings_or_ready (tests.test_api.TestPhaseOneAPI.test_incomplete_extraction_never_reaches_embeddings_or_ready) ... ERROR
+test_invalid_embedding_cannot_be_cached_or_marked_ready (tests.test_api.TestPhaseOneAPI.test_invalid_embedding_cannot_be_cached_or_marked_ready) ... ERROR
+test_truncated_or_invalid_citation_answers_return_controlled_502 (tests.test_api.TestPhaseOneAPI.test_truncated_or_invalid_citation_answers_return_controlled_502) ... ERROR
+test_get_retrieval_status_ready (tests.test_api.TestRetrievalAPI.test_get_retrieval_status_ready)
+GET /api/retrieval/{id}/status should report is_indexed=True for ready document. ... ERROR
+test_search_evidence_rejects_empty_query (tests.test_api.TestRetrievalAPI.test_search_evidence_rejects_empty_query)
+POST /api/retrieval/{id}/search should reject empty queries with 400. ... ERROR
+test_search_evidence_returns_ranked_passages (tests.test_api.TestRetrievalAPI.test_search_evidence_returns_ranked_passages)
+POST /api/retrieval/{id}/search should retrieve top passages with provenance. ... ERROR
+test_health_check (tests.test_api.TestSystemAPI.test_health_check)
+GET /api/health should return ok status. ... ERROR
+test_system_status_never_exposes_api_keys (tests.test_api.TestSystemAPI.test_system_status_never_exposes_api_keys)
+Configuration is admin-only and never returns credentials. ... ERROR
+test_long_retry_after_exhausts_deadline_without_early_retry (tests.test_deployment.TestDeploymentAcceptance.test_long_retry_after_exhausts_deadline_without_early_retry) ... ok
+test_malformed_source_pages_are_never_coerced_to_page_one (tests.test_deployment.TestDeploymentAcceptance.test_malformed_source_pages_are_never_coerced_to_page_one) ... ok
+test_source_download_checks_registered_hash_and_size (tests.test_deployment.TestDeploymentAcceptance.test_source_download_checks_registered_hash_and_size) ... ok
+test_uncited_generation_fails_but_full_refusal_remains_usable (tests.test_deployment.TestDeploymentAcceptance.test_uncited_generation_fails_but_full_refusal_remains_usable) ... ok
+test_worker_closes_resources_when_startup_cleanup_fails (tests.test_deployment.TestDeploymentAcceptance.test_worker_closes_resources_when_startup_cleanup_fails) ... ok
+test_api_shutdown_closes_initialized_clients_and_pool_even_on_error (tests.test_deployment.TestProductionConfiguration.test_api_shutdown_closes_initialized_clients_and_pool_even_on_error) ... ok
+test_production_never_loads_dotenv_even_via_provider_fallback (tests.test_deployment.TestProductionConfiguration.test_production_never_loads_dotenv_even_via_provider_fallback) ... ok
+test_production_schema_hidden_health_public_and_auth_required (tests.test_deployment.TestProductionConfiguration.test_production_schema_hidden_health_public_and_auth_required) ... ok
+test_startup_rejects_incomplete_production (tests.test_deployment.TestProductionConfiguration.test_startup_rejects_incomplete_production) ... ok
+test_tls_cors_and_provider_keys_fail_closed (tests.test_deployment.TestProductionConfiguration.test_tls_cors_and_provider_keys_fail_closed) ... ok
+test_worker_requires_absolute_model_and_staging_paths (tests.test_deployment.TestProductionConfiguration.test_worker_requires_absolute_model_and_staging_paths) ... ok
+
+======================================================================
+ERROR: test_admin_models_and_history_preserved (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_admin_models_and_history_preserved)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 405, in setUp
+    self.store=UsageStore(storage_dir=self.temp_dir.name)
+               ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp0b1wuu1f\\usage_7x70dryl.tmp'
+
+======================================================================
+ERROR: test_admin_overview_and_cache_preserved (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_admin_overview_and_cache_preserved)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 405, in setUp
+    self.store=UsageStore(storage_dir=self.temp_dir.name)
+               ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpblyncsxb\\usage_lalna13p.tmp'
+
+======================================================================
+ERROR: test_guests_and_old_admin_keys_denied (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_guests_and_old_admin_keys_denied)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 405, in setUp
+    self.store=UsageStore(storage_dir=self.temp_dir.name)
+               ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpl1x2e9_2\\usage_m7lwg3eg.tmp'
+
+======================================================================
+ERROR: test_role_demotion_takes_effect_next_request (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_role_demotion_takes_effect_next_request)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 405, in setUp
+    self.store=UsageStore(storage_dir=self.temp_dir.name)
+               ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmps93uwe3h\\usage_8lucveq3.tmp'
+
+======================================================================
+ERROR: test_user_denied_all_dashboard_endpoints (tests.test_usage.TestAdminAuthorizationAndEndpoints.test_user_denied_all_dashboard_endpoints)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 405, in setUp
+    self.store=UsageStore(storage_dir=self.temp_dir.name)
+               ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpy1cz61if\\usage_xk_p5odc.tmp'
+
+======================================================================
+ERROR: test_failure_isolation_tracking_error_does_not_break_answer_generation (tests.test_usage.TestGenerationServiceUsageTracking.test_failure_isolation_tracking_error_does_not_break_answer_generation)
+A failure inside usage tracking must never cause answer generation to fail.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 237, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp0hfzussn\\usage_vru3fs3p.tmp'
+
+======================================================================
+ERROR: test_generation_failure_records_failed_usage (tests.test_usage.TestGenerationServiceUsageTracking.test_generation_failure_records_failed_usage)
+When LLM generation fails, a failure usage record must be persisted.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 237, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmplw2c0p3h\\usage_vrxb4m3i.tmp'
+
+======================================================================
+ERROR: test_missing_prompt_tokens_details_graceful_handling (tests.test_usage.TestGenerationServiceUsageTracking.test_missing_prompt_tokens_details_graceful_handling)
+Verify zero cached tokens when prompt_tokens_details is missing.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 237, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp1wducglo\\usage_8ts5obnt.tmp'
+
+======================================================================
+ERROR: test_missing_usage_metadata_graceful_handling (tests.test_usage.TestGenerationServiceUsageTracking.test_missing_usage_metadata_graceful_handling)
+Verify generation succeeds when Groq returns None or missing usage attribute.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 237, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmppjgfwwnh\\usage_edsi8ass.tmp'
+
+======================================================================
+ERROR: test_successful_usage_extraction_with_cached_tokens (tests.test_usage.TestGenerationServiceUsageTracking.test_successful_usage_extraction_with_cached_tokens)
+Verify full usage metadata including prompt_tokens_details.cached_tokens is captured.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 237, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp_t8w965l\\usage_so50htum.tmp'
+
+======================================================================
+ERROR: test_cache_stats_breakdown (tests.test_usage.TestUsageStorePersistence.test_cache_stats_breakdown)
+Verify get_cache_stats aggregates total cached tokens and timeline.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 116, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp8ucvmy5u\\usage_bmatgo0s.tmp'
+
+======================================================================
+ERROR: test_history_pagination_and_filters (tests.test_usage.TestUsageStorePersistence.test_history_pagination_and_filters)
+Verify pagination, model filtering, and status filtering.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 116, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp5r5j9qdv\\usage_lnke4y49.tmp'
+
+======================================================================
+ERROR: test_model_stats_breakdown (tests.test_usage.TestUsageStorePersistence.test_model_stats_breakdown)
+Verify per-model aggregation divides stats correctly.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 116, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmptrlp85w2\\usage_90j6pa5r.tmp'
+
+======================================================================
+ERROR: test_overview_aggregations_and_cache_hit_rate (tests.test_usage.TestUsageStorePersistence.test_overview_aggregations_and_cache_hit_rate)
+Verify overview metrics, token totals, and cache hit percentages.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 116, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmph7mwbmkh\\usage_o3ge_axj.tmp'
+
+======================================================================
+ERROR: test_record_failure_persists (tests.test_usage.TestUsageStorePersistence.test_record_failure_persists)
+Verify recorded failures persist error type and zero tokens.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 116, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmplktiwwpn\\usage_xspods6f.tmp'
+
+======================================================================
+ERROR: test_record_success_persists_to_disk (tests.test_usage.TestUsageStorePersistence.test_record_success_persists_to_disk)
+Verify recorded successful invocations survive reload from storage file.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_usage.py", line 116, in setUp
+    self.store = UsageStore(storage_dir=self.temp_dir.name)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 181, in __init__
+    self._ensure_storage()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 189, in _ensure_storage
+    self._save_records_locked([])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "E:\Projects\ReasearchLens\src\usage.py", line 217, in _save_records_locked
+    tmp_fd, tmp_path = tempfile.mkstemp(
+                       ~~~~~~~~~~~~~~~~^
+        dir=str(self.storage_dir), prefix="usage_", suffix=".tmp"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 354, in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\tempfile.py", line 255, in _mkstemp_inner
+    fd = _os.open(file, flags, 0o600)
+PermissionError: [Errno 13] Permission denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpt2y2j1oe\\usage_utdre691.tmp'
+
+======================================================================
+ERROR: test_get_document_status_returns_progress (tests.test_api.TestDocumentUploadAndProcessingAPI.test_get_document_status_returns_progress)
+GET /api/documents/{id}/status should return stage and progress.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpnkq76mp1\\cache'
+
+======================================================================
+ERROR: test_upload_rejects_corrupted_pdf_header (tests.test_api.TestDocumentUploadAndProcessingAPI.test_upload_rejects_corrupted_pdf_header)
+POST /api/documents/upload should reject files with invalid PDF magic bytes.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpn0cjw5od\\cache'
+
+======================================================================
+ERROR: test_upload_rejects_empty_file (tests.test_api.TestDocumentUploadAndProcessingAPI.test_upload_rejects_empty_file)
+POST /api/documents/upload should reject empty files with 400 Bad Request.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp0qfkbdi5\\cache'
+
+======================================================================
+ERROR: test_upload_rejects_non_pdf_file (tests.test_api.TestDocumentUploadAndProcessingAPI.test_upload_rejects_non_pdf_file)
+POST /api/documents/upload should reject non-PDF files with 400 Bad Request.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpc1ne0pl7\\cache'
+
+======================================================================
+ERROR: test_upload_valid_pdf_initiates_pipeline (tests.test_api.TestDocumentUploadAndProcessingAPI.test_upload_valid_pdf_initiates_pipeline)
+POST /api/documents/upload should accept valid PDF and return 202 with task_id.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpcds90qvs\\cache'
+
+======================================================================
+ERROR: test_export_document_json (tests.test_api.TestDocumentViewsAndExportAPI.test_export_document_json)
+GET /api/documents/{id}/export?format=json returns valid structured JSON.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpxusmrbg2\\cache'
+
+======================================================================
+ERROR: test_export_document_markdown (tests.test_api.TestDocumentViewsAndExportAPI.test_export_document_markdown)
+GET /api/documents/{id}/export?format=markdown returns markdown content.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpjhu4z4qy\\cache'
+
+======================================================================
+ERROR: test_export_document_text (tests.test_api.TestDocumentViewsAndExportAPI.test_export_document_text)
+GET /api/documents/{id}/export?format=text returns plain text content.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpif8bqexa\\cache'
+
+======================================================================
+ERROR: test_get_document_detail (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_detail)
+GET /api/documents/{id} should return structured metadata and elements.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpwnt5i0_k\\cache'
+
+======================================================================
+ERROR: test_get_document_detail_filtered_by_page (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_detail_filtered_by_page)
+GET /api/documents/{id}?page=2 should filter elements by page number.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpwfzmlktb\\cache'
+
+======================================================================
+ERROR: test_get_document_detail_filtered_by_type (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_detail_filtered_by_type)
+GET /api/documents/{id}?type=section_header should filter by element type.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp8dueajsw\\cache'
+
+======================================================================
+ERROR: test_get_document_figures (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_figures)
+GET /api/documents/{id}/figures should return figure entries and captions.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpo7f_mia5\\cache'
+
+======================================================================
+ERROR: test_get_document_outline (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_outline)
+GET /api/documents/{id}/outline should return hierarchical section headings.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp0ruu3s1x\\cache'
+
+======================================================================
+ERROR: test_get_document_tables (tests.test_api.TestDocumentViewsAndExportAPI.test_get_document_tables)
+GET /api/documents/{id}/tables should return structured table data.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpp6h0f6y6\\cache'
+
+======================================================================
+ERROR: test_get_figure_image (tests.test_api.TestDocumentViewsAndExportAPI.test_get_figure_image)
+GET /api/documents/{id}/figures/{element_id}/image should return image/png bytes.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpkt5tavoe\\cache'
+
+======================================================================
+ERROR: test_get_figure_image_invalid_id (tests.test_api.TestDocumentViewsAndExportAPI.test_get_figure_image_invalid_id)
+GET /api/documents/{id}/figures/{element_id}/image with invalid characters returns 400.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpve0h3v79\\cache'
+
+======================================================================
+ERROR: test_get_figure_image_nonexistent_element (tests.test_api.TestDocumentViewsAndExportAPI.test_get_figure_image_nonexistent_element)
+GET /api/documents/{id}/figures/{element_id}/image for missing element returns 404.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 314, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpmlnyi8jc\\cache'
+
+======================================================================
+ERROR: test_evaluation_metrics_calculation (tests.test_api.TestEvaluationAPI.test_evaluation_metrics_calculation)
+GET /api/evaluation/metrics should compute Precision@K and MRR.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 502, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpcmt8i0hf\\cache'
+
+======================================================================
+ERROR: test_export_and_import_evaluation_csv (tests.test_api.TestEvaluationAPI.test_export_and_import_evaluation_csv)
+Exporting and importing evaluation CSV should round-trip without data loss.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 502, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpbral6v_r\\cache'
+
+======================================================================
+ERROR: test_get_document_figures_and_serve_image (tests.test_api.TestEvaluationAPI.test_get_document_figures_and_serve_image)
+GET /api/documents/{id}/figures should list figures and serve image bytes.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 502, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp9i5gvs5t\\cache'
+
+======================================================================
+ERROR: test_get_document_tables_structured_columns_rows (tests.test_api.TestEvaluationAPI.test_get_document_tables_structured_columns_rows)
+GET /api/documents/{id}/tables should return structured columns, rows, and captions.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 502, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmppu3v5s41\\cache'
+
+======================================================================
+ERROR: test_get_evaluation_records (tests.test_api.TestEvaluationAPI.test_get_evaluation_records)
+GET /api/evaluation/records should list saved evaluation runs.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 502, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpdhk01v52\\cache'
+
+======================================================================
+ERROR: test_get_figure_image_path_traversal_rejection (tests.test_api.TestEvaluationAPI.test_get_figure_image_path_traversal_rejection)
+Path traversal or invalid identifiers should be rejected with HTTP 400.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 502, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpszmrfjvt\\cache'
+
+======================================================================
+ERROR: test_retrieval_search_scores_cosine_similarity (tests.test_api.TestEvaluationAPI.test_retrieval_search_scores_cosine_similarity)
+Search results must include genuine cosine_similarity and raw_similarity scores.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 502, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpf3kwnvax\\cache'
+
+======================================================================
+ERROR: test_update_relevance_label_persists (tests.test_api.TestEvaluationAPI.test_update_relevance_label_persists)
+POST /api/evaluation/records/{id}/label should update relevance label in storage.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 502, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpawfq96vl\\cache'
+
+======================================================================
+ERROR: test_synthesis_rejects_empty_question (tests.test_api.TestGenerationAPI.test_synthesis_rejects_empty_question)
+POST /api/generation/{id}/synthesis should reject blank questions.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 466, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp7wxwkzcn\\cache'
+
+======================================================================
+ERROR: test_synthesis_returns_grounded_answer_and_citations (tests.test_api.TestGenerationAPI.test_synthesis_returns_grounded_answer_and_citations)
+POST /api/generation/{id}/synthesis should return answer citing retrieved passages.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 466, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp4rcd6dbf\\cache'
+
+======================================================================
+ERROR: test_configured_jina_completes_pipeline_and_indexes_vectors (tests.test_api.TestJinaIngestionPipeline.test_configured_jina_completes_pipeline_and_indexes_vectors)
+When JINA_API_KEY is configured, pipeline runs Jina embedding and marks document ready.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 712, in setUp
+    self.state = AppState(
+                 ~~~~~~~~^
+        cache_dir=os.path.join(self.temp_dir.name, "cache"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+        usage_storage_dir=os.path.join(self.temp_dir.name, "usage"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "E:\Projects\ReasearchLens\src\api\state.py", line 105, in __init__
+    self.cache_dir.mkdir(parents=True, exist_ok=True)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\pathlib\_local.py", line 722, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp8sotfip9\\cache'
+
+======================================================================
+ERROR: test_embedding_service_is_jina_only (tests.test_api.TestJinaIngestionPipeline.test_embedding_service_is_jina_only)
+Verify AppState keeps Jina as its sole provider even without credentials.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 712, in setUp
+    self.state = AppState(
+                 ~~~~~~~~^
+        cache_dir=os.path.join(self.temp_dir.name, "cache"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+        usage_storage_dir=os.path.join(self.temp_dir.name, "usage"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "E:\Projects\ReasearchLens\src\api\state.py", line 105, in __init__
+    self.cache_dir.mkdir(parents=True, exist_ok=True)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\pathlib\_local.py", line 722, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpjukvhv9e\\cache'
+
+======================================================================
+ERROR: test_unconfigured_jina_fails_pipeline_loudly (tests.test_api.TestJinaIngestionPipeline.test_unconfigured_jina_fails_pipeline_loudly)
+When JINA_API_KEY is not configured and cache is missing, pipeline must fail loudly.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 712, in setUp
+    self.state = AppState(
+                 ~~~~~~~~^
+        cache_dir=os.path.join(self.temp_dir.name, "cache"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+        usage_storage_dir=os.path.join(self.temp_dir.name, "usage"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "E:\Projects\ReasearchLens\src\api\state.py", line 105, in __init__
+    self.cache_dir.mkdir(parents=True, exist_ok=True)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\pathlib\_local.py", line 722, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmphm5agqe2\\cache'
+
+======================================================================
+ERROR: test_corrupted_cache_cannot_report_indexed_or_serve_synthesis (tests.test_api.TestPhaseOneAPI.test_corrupted_cache_cannot_report_indexed_or_serve_synthesis)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp6z7iebxw\\cache'
+
+======================================================================
+ERROR: test_incomplete_extraction_never_reaches_embeddings_or_ready (tests.test_api.TestPhaseOneAPI.test_incomplete_extraction_never_reaches_embeddings_or_ready)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp2gt_6c34\\cache'
+
+======================================================================
+ERROR: test_invalid_embedding_cannot_be_cached_or_marked_ready (tests.test_api.TestPhaseOneAPI.test_invalid_embedding_cannot_be_cached_or_marked_ready)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmphh1uce1m\\cache'
+
+======================================================================
+ERROR: test_truncated_or_invalid_citation_answers_return_controlled_502 (tests.test_api.TestPhaseOneAPI.test_truncated_or_invalid_citation_answers_return_controlled_502)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpnaqwxsi_\\cache'
+
+======================================================================
+ERROR: test_get_retrieval_status_ready (tests.test_api.TestRetrievalAPI.test_get_retrieval_status_ready)
+GET /api/retrieval/{id}/status should report is_indexed=True for ready document.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 422, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmp16brzabc\\cache'
+
+======================================================================
+ERROR: test_search_evidence_rejects_empty_query (tests.test_api.TestRetrievalAPI.test_search_evidence_rejects_empty_query)
+POST /api/retrieval/{id}/search should reject empty queries with 400.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 422, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpxqzlbtt9\\cache'
+
+======================================================================
+ERROR: test_search_evidence_returns_ranked_passages (tests.test_api.TestRetrievalAPI.test_search_evidence_returns_ranked_passages)
+POST /api/retrieval/{id}/search should retrieve top passages with provenance.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 422, in setUp
+    super().setUp()
+    ~~~~~~~~~~~~~^^
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpg40tzjnl\\cache'
+
+======================================================================
+ERROR: test_health_check (tests.test_api.TestSystemAPI.test_health_check)
+GET /api/health should return ok status.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpwla1xj58\\cache'
+
+======================================================================
+ERROR: test_system_status_never_exposes_api_keys (tests.test_api.TestSystemAPI.test_system_status_never_exposes_api_keys)
+Configuration is admin-only and never returns credentials.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Projects\ReasearchLens\tests\test_api.py", line 48, in setUp
+    os.makedirs(self.cache_dir, exist_ok=True)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+PermissionError: [WinError 5] Access is denied: 'E:\\Projects\\ReasearchLens\\.cache\\product-validation-tmp\\tmpizg8tlrs\\cache'
+
+----------------------------------------------------------------------
+Ran 122 tests in 1.989s
+
+FAILED (errors=55)

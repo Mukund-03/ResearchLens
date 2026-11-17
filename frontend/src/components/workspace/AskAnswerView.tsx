@@ -5,7 +5,6 @@ import {
   BookOpen,
   AlertCircle,
   HelpCircle,
-  Hash,
   Info,
   FileText,
 } from 'lucide-react';
@@ -13,9 +12,8 @@ import {
   searchEvidence,
   synthesizeAnswer,
 } from '../../api/client';
-import type {
-  SystemStatus,
-} from '../../api/client';
+import { userError } from '../../api/errors';
+import type { GroundedCitation } from '../../api/client';
 
 import { CitationChips } from './CitationChips';
 import { answerReducer, initialAnswerState } from './answerState';
@@ -25,18 +23,18 @@ import { getCachedRagState, setCachedRagState } from '../../cache/documentCache'
 interface AskAnswerViewProps {
   documentId: string;
   documentFilename: string;
-  systemStatus: SystemStatus | null;
   revisionId?: string;
 }
 
-export const AskAnswerView: React.FC<AskAnswerViewProps> = (props) => (
-  <AskAnswerSession key={props.documentId} {...props} />
-);
+export const AskAnswerView: React.FC<AskAnswerViewProps> = (props) => {
+  const { session, account } = useAuth();
+  const userId = account?.user_id || session?.user?.id || 'anonymous';
+  return <AskAnswerSession key={JSON.stringify([userId, props.documentId, props.revisionId || 'active'])} {...props} />;
+};
 
 const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
   documentId,
   documentFilename,
-  systemStatus,
   revisionId,
 }) => {
   const { session, account } = useAuth();
@@ -45,6 +43,7 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
 
   const cachedRag = getCachedRagState(effectiveUserId, documentId, effectiveRevisionId);
 
+  const [selectedPane, setSelectedPane] = useState<'answer' | 'sources'>('answer');
   const [question, setQuestion] = useState(() => cachedRag?.question ?? '');
   const [topK, setTopK] = useState(() => cachedRag?.topK ?? 5);
   const initialAnswer = cachedRag?.answerState
@@ -95,6 +94,7 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
   ];
 
   const scrollToEvidence = (chunkId: string) => {
+    setSelectedPane('sources');
     dispatch({ type: 'update', requestId: requestSequence.current, values: { activeCitationId: chunkId } });
     setTimeout(() => {
       try {
@@ -128,42 +128,22 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
     const finish = () => { if (current()) { pending.current = false; update({ isLoading: false }); } };
     dispatch({ type: 'begin', requestId });
 
-    const isGroqReady = Boolean(systemStatus?.groq_configured);
+    setSelectedPane('answer');
+    try {
+      const resp = await synthesizeAnswer(documentId, q, topK);
+      update({ synthesis: resp, evidencePassages: resp.retrieved_passages });
+    } catch (failure: unknown) {
+      if (!current()) return;
+      update({ error: userError(failure, "We couldn't prepare an answer. Try a more specific question.") });
+      try {
+        const sources = await searchEvidence(documentId, q, topK);
+        update({ synthesis: null, evidencePassages: sources.results, notice: sources.retrieval_diagnostics?.degraded
+          ? 'Some search capabilities are temporarily unavailable. You can still review these passages.'
+          : 'You can still explore the supporting passages below.' });
+        if (current() && sources.results.length) setSelectedPane('sources');
+      } catch { /* Preserve the original error and the failed outcome. */ }
+    } finally { finish(); }
 
-    if (isGroqReady) {
-      try {
-        const resp = await synthesizeAnswer(documentId, q, topK);
-        update({ synthesis: resp, evidencePassages: resp.retrieved_passages });
-      } catch (err: any) {
-        console.error('Synthesis failed:', err);
-        const errMsg = err.response?.data?.detail || err.message || 'Grounded answer generation failed.';
-        if (!current()) return;
-        update({ error: `Synthesis error: ${errMsg}` });
-        try {
-          const fallbackResp = await searchEvidence(documentId, q, topK);
-          update({ synthesis: null, evidencePassages: fallbackResp.results, notice: fallbackResp.retrieval_diagnostics?.degraded
-            ? 'Displaying retrieved evidence. Keyword search was unavailable; results use semantic retrieval only.'
-            : 'Displaying retrieved evidence passages.' });
-        } catch (searchErr: any) {
-          console.error('Evidence search failed:', searchErr);
-        }
-      } finally {
-        finish();
-      }
-    } else {
-      update({ notice: 'Groq API is not configured on the backend. Displaying retrieved evidence passages from the vector index.' });
-      try {
-        const searchResp = await searchEvidence(documentId, q, topK);
-        update({ synthesis: null, evidencePassages: searchResp.results, notice: searchResp.retrieval_diagnostics?.degraded
-          ? 'Groq API is not configured. Displaying retrieved evidence. Keyword search was unavailable; results use semantic retrieval only.'
-          : 'Groq API is not configured on the backend. Displaying retrieved evidence passages.' });
-      } catch (err: any) {
-        console.error('Evidence search failed:', err);
-        update({ error: err.response?.data?.detail || err.message || 'Evidence retrieval failed.' });
-      } finally {
-        finish();
-      }
-    }
   };
 
   return (
@@ -196,16 +176,16 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                   },
                 });
               }}
-              placeholder={`Ask a scientific question about ${documentFilename}...`}
+              aria-label="Question about this paper" placeholder="Ask about the methods, results, or limitations…"
               className="w-full bg-[#FDFCF8] border border-[#EAE8E0] focus:border-[#626B45] rounded-md py-2 px-3 text-xs text-[#252821] placeholder-[#73766F] focus:outline-none focus:ring-1 focus:ring-[#626B45]"
               disabled={isLoading}
             />
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="flex items-center gap-1.5 bg-[#FDFCF8] border border-[#EAE8E0] px-2.5 py-1.5 rounded-md text-xs text-[#73766F]">
-              <span className="font-mono text-[11px]">Top-K:</span>
-              <select
+            <details className="text-xs text-academic-secondary"><summary className="cursor-pointer py-2">Advanced settings</summary>            <div className="flex items-center gap-1.5 bg-[#FDFCF8] border border-[#EAE8E0] px-2.5 py-1.5 rounded-md text-xs text-[#73766F]">
+              <label htmlFor="passage-count">Passages to consider</label>
+              <select id="passage-count"
                 disabled={isLoading}
                 value={topK}
                 onChange={(e) => {
@@ -223,14 +203,14 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                     },
                   });
                 }}
-                className="bg-transparent text-[#252821] font-mono text-xs focus:outline-none cursor-pointer"
+                className="bg-transparent text-[#252821]  text-xs focus:outline-none cursor-pointer"
               >
                 <option value={3}>3</option>
                 <option value={5}>5</option>
                 <option value={8}>8</option>
                 <option value={10}>10</option>
               </select>
-            </div>
+            </div></details>
 
             <button
               type="submit"
@@ -240,12 +220,12 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
               {isLoading ? (
                 <>
                   <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  <span>Synthesizing...</span>
+                  <span>Preparing answer…</span>
                 </>
               ) : (
                 <>
                   <Send className="w-3.5 h-3.5" />
-                  <span>Ask Paper</span>
+                  <span>Ask question</span>
                 </>
               )}
             </button>
@@ -253,7 +233,8 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
         </form>
 
         {/* Suggested Questions */}
-        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+        <details className="sm:hidden text-xs text-academic-secondary"><summary className="cursor-pointer py-2">Suggested questions</summary><div className="flex flex-col gap-2 pt-2">{sampleQuestions.map(sq => <button key={sq} disabled={isLoading} className="text-left rounded-md border border-academic-border bg-academic-muted px-3 py-2" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); setQuestion(sq); void handleAsk(sq); }}>{sq}</button>)}</div></details>
+        <div className="hidden sm:flex items-center gap-1.5 flex-wrap pt-0.5">
           <span className="text-[11px] text-[#73766F] font-medium">Suggested:</span>
           {sampleQuestions.map((sq, idx) => (
             <button
@@ -300,22 +281,23 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
         </div>
       )}
 
+      <div className="flex lg:hidden gap-2" role="tablist" aria-label="Answer and sources">
+        {(['answer', 'sources'] as const).map(pane => <button key={pane} role="tab" aria-selected={selectedPane === pane} onClick={() => setSelectedPane(pane)} className={selectedPane === pane ? 'primary-button flex-1' : 'product-link flex-1'}>{pane === 'answer' ? 'Answer' : `Sources (${evidencePassages.length})`}</button>)}
+      </div>
       {/* Genuine Desktop Split Layout (45% Evidence Left, 55% Synthesis Right) */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-0 overflow-hidden">
         
         {/* Left Column (~42-45%): Supporting Evidence Passages */}
-        <div className="lg:col-span-5 flex flex-col h-full overflow-hidden bg-[#FFFFFF] border border-[#EAE8E0] rounded-lg shadow-2xs">
+        <div className={`lg:col-span-5 min-h-0 lg:flex flex-col h-full overflow-hidden bg-white border border-academic-border rounded-xl ${selectedPane === 'sources' ? 'flex' : 'hidden'}`}>
           {/* Column Header */}
           <div className="p-3 border-b border-[#EAE8E0] bg-[#FDFCF8] flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[#626B45]" />
               <h2 className="text-xs font-bold uppercase tracking-wider text-[#252821]">
-                Retrieved Evidence ({evidencePassages?.length ?? 0})
+                Sources & Passages ({evidencePassages?.length ?? 0})
               </h2>
             </div>
-            <span className="text-[10px] text-[#73766F] font-mono">
-              Cosine Ranked
-            </span>
+
           </div>
 
           {/* Passages Scroll Stream */}
@@ -326,9 +308,9 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
             {(!evidencePassages || evidencePassages.length === 0) ? (
               <div className="p-8 text-center text-[#73766F] space-y-2">
                 <FileText className="w-7 h-7 text-[#73766F]/50 mx-auto" />
-                <p className="text-xs font-medium text-[#252821]">No Evidence Retrieved Yet</p>
+                <p className="text-xs font-medium text-[#252821]">Your sources will appear here</p>
                 <p className="text-[11px] text-[#73766F]">
-                  Enter a research question above to retrieve the highest-scoring passages from the vector index.
+                  Ask a question to find supporting passages and their locations in this paper.
                 </p>
               </div>
             ) : (
@@ -338,6 +320,8 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                   <div
                     key={passage.chunk_id || idx}
                     id={`evidence-${passage.chunk_id}`}
+                    role="button" tabIndex={0} aria-label={`Inspect source on page ${passage.page_no || 'unknown'}`}
+                    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); scrollToEvidence(passage.chunk_id); } }}
                     onClick={() => dispatch({ type: 'update', requestId: requestSequence.current, values: { activeCitationId: passage.chunk_id } })}
                     className={`p-3.5 rounded-md border text-xs transition-all cursor-pointer ${
                       isSelected
@@ -345,40 +329,27 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                         : 'border-[#EAE8E0] bg-[#FFFFFF] hover:border-[#626B45]/50'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[11px] text-[#73766F] mb-1.5 font-mono">
+                    <div className="flex items-center justify-between text-[11px] text-[#73766F] mb-1.5 ">
                       <div className="flex items-center gap-1.5 truncate">
-                        <span className="px-1.5 py-0.5 rounded bg-[#F5F4EE] text-[#626B45] font-semibold border border-[#EAE8E0]">
-                          #{passage.rank ?? idx + 1}
-                        </span>
-                        {passage.page_no && (
-                          <span className="text-[#252821] font-medium">Page {passage.page_no}</span>
+
+                        {(
+                          <span className="text-[#252821] font-medium">{passage.page_numbers?.length ? `Pages ${passage.page_numbers.join(', ')}` : passage.page_no ? `Page ${passage.page_no}` : 'Location unknown'}</span>
                         )}
                         {passage.section_heading && (
                           <span className="text-[#73766F] truncate max-w-[130px]" title={passage.section_heading}>
-                            • {passage.section_heading}
+                            · {passage.section_heading}
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span>Cosine:</span>
-                        <span className="text-[#626B45] font-bold">
-                          {(() => {
-                            const val = passage.raw_similarity ?? passage.cosine_similarity ?? passage.similarity_score ?? passage.score;
-                            return typeof val === 'number' && !isNaN(val) ? val.toFixed(3) : 'N/A';
-                          })()}
-                        </span>
-                      </div>
+
                     </div>
 
-                    <p className="text-[#252821] text-xs leading-relaxed whitespace-pre-wrap font-sans break-words">
+                    <p className="text-[#252821] text-sm leading-relaxed whitespace-pre-wrap font-sans break-words">
                       {passage.text}
                     </p>
 
-                    <div className="mt-2.5 pt-2 border-t border-[#EAE8E0]/70 flex items-center justify-between text-[10px] text-[#73766F] font-mono">
-                      <div className="flex items-center gap-1 text-[#73766F]/80" title={`Chunk ID: ${passage.chunk_id}`}>
-                        <Hash className="w-3 h-3 text-[#73766F]/60" />
-                        <span className="truncate max-w-[140px]">{passage.chunk_id}</span>
-                      </div>
+                    <div className="mt-2.5 pt-2 border-t border-[#EAE8E0]/70 flex items-center justify-between text-[10px] text-[#73766F] ">
+                      <span className="truncate max-w-44" title={documentFilename}>{documentFilename}</span>
                       {isSelected ? (
                         <span className="px-1.5 py-0.5 rounded bg-[#626B45] text-white font-semibold text-[10px]">
                           Active Citation
@@ -394,21 +365,21 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
           </div>
         </div>
 
-        {/* Right Column (~55-58%): Grounded Synthesis */}
-        <div className="lg:col-span-7 flex flex-col h-full overflow-hidden bg-[#FFFFFF] border border-[#EAE8E0] rounded-lg shadow-2xs">
+        {/* Right Column (~55-58%): Answer */}
+        <div className={`lg:col-span-7 min-h-0 lg:flex flex-col h-full overflow-hidden bg-white border border-academic-border rounded-xl ${selectedPane === 'answer' ? 'flex' : 'hidden'}`}>
           {/* Column Header */}
           <div className="p-3 border-b border-[#EAE8E0] bg-[#FDFCF8] flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#626B45]"></span>
               <h2 className="text-xs font-bold uppercase tracking-wider text-[#252821]">
-                Grounded Synthesis
+                Answer
               </h2>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-[#73766F] font-mono">
-              {synthesis?.model && <span>Model: {synthesis.model}</span>}
+            <div className="flex items-center gap-2 text-[11px] text-[#73766F] ">
+
               {synthesis?.citations && synthesis.citations.length > 0 && (
                 <span className="bg-[#E9DFC0]/60 text-[#252821] border border-[#EAE8E0] px-2 py-0.5 rounded font-medium">
-                  {synthesis.citations.length} resolved citation(s)
+                  {synthesis.citations.length} sources cited
                 </span>
               )}
             </div>
@@ -421,10 +392,10 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                 <div className="w-8 h-8 rounded-full border-2 border-[#626B45] border-t-transparent animate-spin"></div>
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-[#252821]">
-                    Synthesizing Grounded Answer
+                    Preparing your answer
                   </p>
                   <p className="text-[11px] text-[#73766F]">
-                    Retrieving evidence passages and compiling bracket citations...
+                    Finding relevant passages and checking their references…
                   </p>
                 </div>
               </div>
@@ -434,15 +405,18 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                 <AnswerOutcomeNotice answer={synthesis} />
 
                 {/* Synthesis Answer Text */}
-                <div className="text-[#252821] text-xs sm:text-sm leading-relaxed whitespace-pre-wrap font-sans">
-                  {synthesis.answer_text}
+                <div className="text-[#252821] text-sm leading-relaxed whitespace-pre-wrap font-sans">
+                  {synthesis.answer_text.split(/(\[\d+\])/g).map((part: string,index: number) => {
+                    const citation = synthesis.citations.find((item: GroundedCitation) => part === `[${item.citation_id}]`);
+                    return citation ? <button key={index} aria-label={`Open source ${citation.citation_id}`} className="inline text-academic-olive underline font-semibold" onClick={() => scrollToEvidence(citation.chunk_id)}>{part}</button> : part;
+                  })}
                 </div>
 
                 {/* Interactive Citation Chips */}
                 {Boolean(synthesis?.citations && synthesis.citations.length > 0) && (
                   <div className="pt-3 border-t border-[#EAE8E0] space-y-2">
-                    <div className="text-[10px] font-semibold text-[#73766F] uppercase tracking-wider font-mono">
-                      Referenced Citations (Click to highlight passage on left):
+                    <div className="text-[10px] font-semibold text-[#73766F] uppercase tracking-wider ">
+                      Select a citation to open its passage:
                     </div>
                     <CitationChips citations={synthesis.citations} activeCitationId={activeCitationId} onSelect={scrollToEvidence} />
                   </div>
@@ -455,10 +429,10 @@ const AskAnswerSession: React.FC<AskAnswerViewProps> = ({
                 </div>
                 <div className="space-y-1 max-w-sm">
                   <h4 className="text-xs font-semibold text-[#252821]">
-                    Ready to Synthesize Research Answers
+                    {error ? 'No answer available yet' : 'What would you like to understand?'}
                   </h4>
                   <p className="text-[11px] text-[#73766F] leading-relaxed">
-                    Type a question in the query bar above. ResearchLens extracts relevant passages from the paper and composes a grounded answer with citations.
+                    {error ? 'Please try again. You can review any available sources while the answer is unavailable.' : 'Ask about the methods, findings, or limitations. Read the answer and check its sources in the paper.'}
                   </p>
                 </div>
               </div>

@@ -339,4 +339,7 @@ class CloudState:
         if not self.row(document_id): raise HTTPException(404,'Document unavailable')
         with self.db.transaction(self.user.user_id) as conn:
             row=Database.call(conn,'lock_document_storage',(document_id,None))
-            return Storage(self.runtime.settings).get(row['source_bucket'],row['source_key'],self.user.token)
+            content=Storage(self.runtime.settings).get(row['source_bucket'],row['source_key'],self.user.token)
+            if len(content) != row['size_bytes'] or hashlib.sha256(content).hexdigest() != row['sha256']:
+                raise HTTPException(503, 'Source PDF integrity validation failed')
+            return content

@@ -17,7 +17,7 @@ const errorHelpers=load('../src/auth/errors.ts');
 const sessionHelpers=load('../src/auth/session.ts',{'./errors':errorHelpers});
 test('safe return destination rejects external, protocol-relative and malformed paths',()=>{
   for(const input of [null,'https://evil.test','//evil.test','/admin/other','/workspace/x/../../admin','/workspace/x\\evil','/library\r\nLocation:evil','/auth/callback']) assert.equal(safeReturn(input),'/');
-  for(const input of ['/','/library','/profile','/workspace/uuid','/admin/usage','/workspace/uuid?tab=reader']) assert.equal(safeReturn(input),input);
+  for(const input of ['/','/library','/profile','/workspace/uuid','/admin','/admin/usage','/workspace/uuid?tab=reader']) assert.equal(safeReturn(input),input);
 });
 const React=require('react');
 const {renderToStaticMarkup}=require('react-dom/server');
@@ -76,10 +76,11 @@ test('account validation uses the session subject and an active freshly returned
   }
 });
 
-test('API 503 details reach the user and transport errors do not dump the request',()=>{
+test('API 503 and transport errors display safe connection advice without details',()=>{
   const message='Replace the example placeholders in: DATABASE_URL.';
-  assert.equal(errorHelpers.authErrorMessage({isAxiosError:true,response:{status:503,data:{detail:message}}}),message);
-  assert.match(errorHelpers.authErrorMessage({isAxiosError:true,config:{headers:{Authorization:'do-not-display'}}}),/backend is running/);
+  assert.match(errorHelpers.authErrorMessage({isAxiosError:true,response:{status:503,data:{detail:message}}}),/Check your connection/);
+  assert.doesNotMatch(errorHelpers.authErrorMessage({isAxiosError:true,response:{status:503,data:{detail:message}}}),/DATABASE_URL/);
+  assert.match(errorHelpers.authErrorMessage({isAxiosError:true,config:{headers:{Authorization:'do-not-display'}}}),/Check your connection/);
   assert.equal(errorHelpers.authErrorMessage({isAxiosError:true,response:{data:{detail:{private:'do-not-display'}}}},'Failed'),'Failed');
 });
 

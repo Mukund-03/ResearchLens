@@ -1,269 +1,73 @@
-import React, { useEffect, useState } from 'react';
-import { 
-  CheckCircle2, 
-  CircleDashed, 
-  AlertTriangle, 
-  FileSearch, 
-  RotateCcw, 
-  ArrowRight,
-  Shield,
-  Binary,
-  Layers,
-  Database
-} from 'lucide-react';
-import type { ProgressSource } from '../api/client';
-import { createProgressEventSource, getDocumentStatus } from '../api/client';
-import type { ProgressStatus } from '../api/client';
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, CircleDashed, AlertCircle, ArrowRight } from 'lucide-react';
+import { createProgressEventSource, getDocumentStatus, retryDocument } from '../api/client';
+import type { ProgressSource, ProgressStatus } from '../api/client';
+import { processingLabel, processingStages } from './processingStatus';
+import { userError } from '../api/errors';
+import { useDialog } from './useDialog';
 
-interface ProcessingModalProps {
-  documentId: string;
-  filename: string;
-  onComplete: (documentId: string) => void;
-  onRetry: () => void;
-  onCancel: () => void;
-}
-
-const STAGES = [
-  { id: 1, name: 'Validate & Hash', desc: 'SHA-256 integrity and PDF header check', icon: Shield },
-  { id: 2, name: 'Docling Layout Analysis', desc: 'Two-column detection, tables, formulas & figures', icon: FileSearch },
-  { id: 3, name: 'Structure Normalization', desc: 'Canonical reading order & element classification', icon: Layers },
-  { id: 4, name: 'Semantic Chunking', desc: 'Section-aware passage segmentation', icon: Binary },
-  { id: 5, name: 'Vector Indexing', desc: 'Jina AI embedding & local cache persistence', icon: Database },
-];
-
-export const ProcessingModal: React.FC<ProcessingModalProps> = ({
-  documentId,
-  filename,
-  onComplete,
-  onRetry,
-  onCancel,
-}) => {
-  const [taskStatus, setTaskStatus] = useState<ProgressStatus>({
-    task_id: '',
-    document_id: documentId,
-    stage: 1,
-    total_stages: 5,
-    stage_name: 'Validate & Hash',
-    progress: 0.05,
-    status: 'processing',
-    error: null,
-    details: 'Connecting to processing pipeline...',
-  });
-
+interface ProcessingModalProps { documentId: string; filename: string; onComplete: (id: string) => void; onCancel: () => void }
+export function ProcessingModal({ documentId, filename, onComplete, onCancel }: ProcessingModalProps) {
+  const [task, setTask] = useState<ProgressStatus | null>(null);
+  const [connectionError, setConnectionError] = useState('');
+  const [retrying, setRetrying] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const completed = useRef(false);
+  const completeRef = useRef(onComplete); completeRef.current = onComplete;
+  const dialog = useDialog(onCancel);
   useEffect(() => {
-    let alive = true;
-    let completionTimer: ReturnType<typeof setTimeout> | null = null;
-    let eventSource: ProgressSource | null = null;
-    let pollInterval: ReturnType<typeof setInterval> | null = null;
-
-    try {
-      eventSource = createProgressEventSource(documentId);
-
-      eventSource.onmessage = (event) => {
-        try {
-          const data: ProgressStatus = JSON.parse(event.data);
-          if (!alive || data.document_id !== documentId) return;
-          setTaskStatus(data);
-
-          if (data.status === 'ready') {
-            eventSource?.close();
-            completionTimer = setTimeout(() => { if (alive) onComplete(documentId); }, 600);
-          } else if (data.status === 'error') {
-            eventSource?.close();
-          }
-        } catch {
-          // ignore parsing error
-        }
-      };
-
-      eventSource.onerror = () => {
-        if (eventSource) {
-          eventSource.close();
-          eventSource = null;
-        }
-
-        if (!pollInterval) {
-          pollInterval = setInterval(async () => {
-            try {
-              const data = await getDocumentStatus(documentId);
-              if (!alive || data.document_id !== documentId) return;
-          setTaskStatus(data);
-              if (data.status === 'ready') {
-                if (pollInterval) clearInterval(pollInterval);
-                completionTimer = setTimeout(() => { if (alive) onComplete(documentId); }, 600);
-              } else if (data.status === 'error') {
-                if (pollInterval) clearInterval(pollInterval);
-              }
-            } catch {
-              // keep polling
-            }
-          }, 1500);
-        }
-      };
-    } catch {
-      pollInterval = setInterval(async () => {
-        try {
-          const data = await getDocumentStatus(documentId);
-          if (!alive || data.document_id !== documentId) return;
-          setTaskStatus(data);
-          if (data.status === 'ready') {
-            if (pollInterval) clearInterval(pollInterval);
-            completionTimer = setTimeout(() => { if (alive) onComplete(documentId); }, 600);
-          } else if (data.status === 'error') {
-            if (pollInterval) clearInterval(pollInterval);
-          }
-        } catch {
-          // ignore
-        }
-      }, 1500);
-    }
-
-    return () => {
-      alive = false;
-      if (completionTimer) clearTimeout(completionTimer);
-      if (eventSource) eventSource.close();
-      if (pollInterval) clearInterval(pollInterval);
+    let alive = true; let source: ProgressSource | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let completeTimer: ReturnType<typeof setTimeout> | null = null;
+    let terminal = false;
+    let polling = false; let failures = 0;
+    completed.current = false;
+    const accept = (data: ProgressStatus) => {
+      if (!alive || terminal || data.document_id !== documentId) return;
+      setTask(data); setConnectionError('');
+      if (data.status === 'ready' || data.status === 'error') { terminal = true; source?.close(); if (timer) clearTimeout(timer); }
+      if (data.status === 'ready' && !completed.current) {
+        completed.current = true; completeTimer = setTimeout(() => { if (alive) completeRef.current(documentId); }, 700);
+      }
     };
-  }, [documentId, onComplete]);
-
-  const percent = Math.min(100, Math.max(5, Math.round(taskStatus.progress * 100)));
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#252821]/40 backdrop-blur-xs">
-      <div className="relative w-full max-w-lg rounded-lg border border-[#EAE8E0] bg-[#FFFFFF] p-6 sm:p-8 shadow-xl overflow-hidden">
-        {/* Header */}
-        <div className="text-center space-y-1.5 mb-6">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F4EE] px-3 py-1 text-[11px] font-medium text-[#626B45] border border-[#EAE8E0]">
-            <Layers className="h-3.5 w-3.5" />
-            <span>Document Pipeline</span>
-          </div>
-
-          <h2 className="text-xl font-bold text-[#252821] tracking-tight">
-            {taskStatus.status === 'ready'
-              ? 'Analysis Complete'
-              : taskStatus.status === 'error'
-              ? 'Processing Interrupted'
-              : 'Analyzing Research Paper'}
-          </h2>
-
-          <p className="text-xs text-[#73766F] truncate max-w-sm mx-auto font-mono">
-            {filename}
-          </p>
-        </div>
-
-        {/* Progress Bar & Stage Indicator */}
-        <div className="space-y-2 mb-6">
-          <div className="flex justify-between items-center text-xs font-medium">
-            <span className="text-[#626B45] font-semibold">{taskStatus.stage_name}</span>
-            <span className="text-[#73766F] font-mono">{percent}%</span>
-          </div>
-
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#EAE8E0]">
-            <div
-              className={`h-full transition-all duration-500 ease-out ${
-                taskStatus.status === 'error'
-                  ? 'bg-[#DC2626]'
-                  : 'bg-[#626B45]'
-              }`}
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-
-          {taskStatus.details && (
-            <p className="text-[11px] text-[#73766F] italic text-center font-mono">
-              {taskStatus.details}
-            </p>
-          )}
-        </div>
-
-        {/* Stage List */}
-        <div className="space-y-2.5 mb-6 rounded-md bg-[#F5F4EE] p-3.5 border border-[#EAE8E0]">
-          {STAGES.map((s) => {
-            const isCompleted = taskStatus.stage > s.id || taskStatus.status === 'ready';
-            const isCurrent = taskStatus.stage === s.id && taskStatus.status === 'processing';
-            const isFailed = taskStatus.stage === s.id && taskStatus.status === 'error';
-
-            return (
-              <div
-                key={s.id}
-                className={`flex items-start gap-3 rounded p-1.5 transition-colors ${
-                  isCurrent ? 'bg-[#FFFFFF] border border-[#EAE8E0]' : ''
-                }`}
-              >
-                <div className="mt-0.5 shrink-0">
-                  {isCompleted ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#626B45]" />
-                  ) : isFailed ? (
-                    <AlertTriangle className="h-4 w-4 text-[#DC2626]" />
-                  ) : isCurrent ? (
-                    <CircleDashed className="h-4 w-4 animate-spin text-[#626B45]" />
-                  ) : (
-                    <div className="h-4 w-4 rounded-full border border-[#D8D5CB] bg-[#FFFFFF]" />
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <p
-                    className={`text-xs font-semibold ${
-                      isCompleted
-                        ? 'text-[#252821]'
-                        : isCurrent
-                        ? 'text-[#626B45]'
-                        : isFailed
-                        ? 'text-[#DC2626]'
-                        : 'text-[#73766F]'
-                    }`}
-                  >
-                    {s.name}
-                  </p>
-                  <p className="text-[11px] text-[#73766F] truncate">{s.desc}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Actions */}
-        {taskStatus.status === 'error' ? (
-          <div className="space-y-3">
-            <div className="rounded bg-[#FEF2F2] p-3 border border-[#FCA5A5] text-xs text-[#991B1B]">
-              <p className="font-semibold mb-1">Pipeline Error Details:</p>
-              <p className="font-mono break-words">{taskStatus.error || 'Unknown error occurred during processing.'}</p>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={onCancel}
-                className="flex-1 rounded-md border border-[#EAE8E0] bg-[#FFFFFF] px-4 py-2 text-xs font-medium text-[#252821] hover:bg-[#F5F4EE] transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={onRetry}
-                className="flex-1 flex items-center justify-center gap-1.5 rounded-md bg-[#626B45] px-4 py-2 text-xs font-semibold text-white hover:bg-[#505738] transition-colors"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Retry Analysis</span>
-              </button>
-            </div>
-          </div>
-        ) : taskStatus.status === 'ready' ? (
-          <button
-            type="button"
-            onClick={() => onComplete(documentId)}
-            className="flex w-full items-center justify-center gap-2 rounded-md bg-[#626B45] py-2.5 text-xs font-semibold text-white hover:bg-[#505738] transition-all cursor-pointer shadow-xs"
-          >
-            <span>Open Document Workspace</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        ) : (
-          <p className="text-center text-[11px] text-[#73766F]">
-            Extracting layout, structured tables, and generating Jina AI vector embeddings...
-          </p>
-        )}
+    const poll = async () => {
+      try { const data = await getDocumentStatus(documentId); if (!alive) return; accept(data); failures = 0;
+        if (data.status === 'ready' || data.status === 'error') return;
+      } catch (error) { if (alive) { failures++; setConnectionError(userError(error, 'Updates paused. We will reconnect automatically.')); } }
+      if (alive && !terminal) timer = setTimeout(poll, document.visibilityState === 'hidden' ? 10000 : Math.min(15000, 3000 * 2 ** Math.min(failures, 2)));
+    };
+    const fallback = () => { source?.close(); if (!alive || terminal || polling) return; polling = true; void poll(); };
+    source = createProgressEventSource(documentId);
+    source.onmessage = event => { try { accept(JSON.parse(event.data)); } catch { fallback(); } };
+    source.onerror = fallback;
+    // Refresh/revisit recovers durable status even if the stream is delayed.
+    void getDocumentStatus(documentId).then(accept).catch(fallback);
+    return () => { alive = false; source?.close(); if (timer) clearTimeout(timer); if (completeTimer) clearTimeout(completeTimer); };
+  }, [documentId, revision]);
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-academic-primary/40 p-3 sm:p-6">
+    <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="processing-title" className="product-card w-full max-w-lg p-5 sm:p-8 max-h-[92dvh] overflow-y-auto">
+      <p className="text-xs text-academic-secondary truncate mb-3" title={filename}>{filename}</p>
+      <h1 id="processing-title" className="text-xl font-bold">{task?.status === 'ready' ? 'Ready to explore' : task?.status === 'error' ? 'Processing needs your attention' : 'Preparing your paper'}</h1>
+      <p role="status" aria-live="polite" className="text-sm text-academic-secondary mt-2">{task ? processingLabel(task.stage) : 'Connecting to your paper…'}</p>
+      <ol className="my-6 space-y-4">{processingStages.map((label, index) => {
+        const done = task?.status === 'ready' || Boolean(task && task.stage > index + 1);
+        const current = task?.stage === index + 1;
+        return <li key={label} aria-current={current ? 'step' : undefined} className="flex gap-3 text-sm items-center">
+          {done ? <CheckCircle2 className="text-academic-olive shrink-0" size={19}/> : current && task?.status !== 'error' ? <CircleDashed className="text-academic-olive animate-spin shrink-0" size={19}/> : <span className="h-5 w-5 rounded-full border border-academic-border shrink-0"/>}
+          <span className={current ? 'font-semibold text-academic-olive' : 'text-academic-secondary'}>{label}</span>
+        </li>;
+      })}</ol>
+      {connectionError && <p role="alert" className="text-sm text-amber-800 mb-4">{connectionError}</p>}
+      {task?.status === 'error' && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 mb-4 flex gap-2"><AlertCircle size={19} className="shrink-0"/><p>We couldn't process this paper. Try again, or choose another PDF if the problem continues.</p></div>}
+      <div className="flex flex-wrap gap-3">
+        <button className="product-link flex-1" onClick={onCancel}>Back to library</button>
+        {task?.status === 'error' && <button disabled={retrying} className="primary-button flex-1" onClick={async () => {
+          setRetrying(true); try { await retryDocument(documentId); setTask(null); setRevision(value => value + 1); }
+          catch (error) { setConnectionError(userError(error)); } finally { setRetrying(false); }
+        }}>{retrying ? 'Restarting…' : 'Try again'}</button>}
+        {task?.status === 'ready' && <button className="primary-button flex items-center gap-2" onClick={() => completeRef.current(documentId)}>Open paper<ArrowRight size={17}/></button>}
       </div>
-    </div>
-  );
-};
+      {task?.status !== 'error' && task?.status !== 'ready' && <p className="text-xs text-academic-secondary mt-4">You can leave this page. Processing continues, and your library will keep the latest status.</p>}
+    </section>
+  </div>;
+}

@@ -6,11 +6,8 @@ import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass
+from src.cloud.settings import load_environment
+load_environment()
 import hashlib
 import io
 import json

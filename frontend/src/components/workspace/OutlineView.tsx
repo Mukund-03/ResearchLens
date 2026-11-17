@@ -1,3 +1,4 @@
+import { userError } from '../../api/errors';
 import React, { useEffect, useState } from 'react';
 import {
   ListTree,
@@ -48,12 +49,10 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
       })
       .catch((err) => {
         if (isMounted) {
-          console.error('Failed to load outline:', err);
+          console.error('This view could not be loaded.');
           if (!cached) {
             setError(
-              err.response?.data?.detail ||
-                err.message ||
-                'Failed to load document outline. Please retry.'
+              userError(err, 'Failed to load document outline. Please retry. Please try again.')
             );
           }
           setIsLoading(false);
@@ -79,7 +78,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
                 Paper Outline & Section Hierarchy
               </h1>
               <p className="text-xs text-[#73766F] mt-0.5">
-                Hierarchical structure of sections extracted directly from document layout analysis.
+                Find a section and open it in the reader.
               </p>
             </div>
           </div>
@@ -110,7 +109,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
             <div className="space-y-1">
               <h3 className="text-sm font-semibold text-[#252821]">No outline headings detected</h3>
               <p className="text-xs text-[#73766F] leading-relaxed">
-                The document layout parser did not detect explicit section headers in this research paper.
+                No section headings were found. Explore the full paper in the reader instead.
               </p>
             </div>
           </div>

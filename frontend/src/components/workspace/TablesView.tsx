@@ -1,3 +1,4 @@
+import { userError } from '../../api/errors';
 import React, { useEffect, useState } from 'react';
 import {
   Table as TableIcon,
@@ -46,9 +47,9 @@ export const TablesView: React.FC<TablesViewProps> = ({ documentId }) => {
       })
       .catch((err) => {
         if (isMounted) {
-          console.error('Failed to load tables:', err);
+          console.error('This view could not be loaded.');
           if (!cached) {
-            setError(err.response?.data?.detail || err.message || 'Failed to load tables.');
+            setError(userError(err, 'Failed to load tables. Please try again.'));
           }
           setIsLoading(false);
         }
@@ -95,10 +96,10 @@ export const TablesView: React.FC<TablesViewProps> = ({ documentId }) => {
             </div>
             <div>
               <h1 className="text-lg sm:text-xl font-bold text-[#252821] tracking-tight">
-                Extracted Document Tables
+                Tables
               </h1>
               <p className="text-xs text-[#73766F] mt-0.5">
-                Structured tabular datasets parsed from document layout with preserved column schemas.
+                Compare results from the paper. Scroll sideways to explore wide tables.
               </p>
             </div>
           </div>
@@ -129,7 +130,7 @@ export const TablesView: React.FC<TablesViewProps> = ({ documentId }) => {
             <div className="space-y-1">
               <h3 className="text-sm font-semibold text-[#252821]">No tables detected in document</h3>
               <p className="text-xs text-[#73766F] leading-relaxed">
-                The layout parser did not detect structured tabular elements in this research paper.
+                No readable tables were found in this paper. You can still explore its text in the reader.
               </p>
             </div>
           </div>
@@ -158,7 +159,7 @@ export const TablesView: React.FC<TablesViewProps> = ({ documentId }) => {
                           Page {table.page_no}
                         </span>
                       )}
-                      <span className="text-xs text-[#73766F]">•</span>
+                      <span className="text-xs text-[#73766F]">·</span>
                       <span className="text-xs text-[#73766F] font-mono">
                         {table.rows?.length ?? 0} rows × {table.columns?.length ?? 0} cols
                       </span>
@@ -204,7 +205,7 @@ export const TablesView: React.FC<TablesViewProps> = ({ documentId }) => {
                   )}
 
                   {/* Interactive Responsive Table */}
-                  <div className="p-4 overflow-x-auto max-h-[500px]">
+                <div tabIndex={0} role="region" aria-label={`Table ${idx + 1} data`} className="p-4 overflow-x-auto max-h-[500px]">
                     {hasColumns && hasRows ? (
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>

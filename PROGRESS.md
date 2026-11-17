@@ -1,5 +1,30 @@
 # ResearchLens Development Progress
 
+## Database diagnostics and vector persistence retries — 2026-11-16
+
+Database failures now retain only original exception class, SQLSTATE (or explicit unknown), controlled category, transaction phase and elapsed time. Sanitized wrappers supply `database_*` codes while preserving existing HTTP quota/lifecycle mappings and unavailable-service handling. Permanent RPC errors remain permanent even if rollback also fails; raw driver messages, parameters, vectors and document content are not emitted by the new diagnostics.
+
+The worker retains each successful Jina batch through up to two persistence-only retries with 0.5/1-second backoff, bounded by a 90-second local budget and the existing ingestion deadline. Before retrying it reloads the lease-fenced SQL checkpoint, requires the same building revision and immutable chunk/asset metadata, validates any already committed vectors against the generated float32 batch, and submits only missing vectors. A final lost commit acknowledgement can be resolved by one read without a fourth write. SQL overwrite rejection, lease checks, vector batch limits and whole-job retry scheduling are unchanged. Asset integrity checks run once within this uninterrupted attempt; exhausted retries and worker restarts still perform the normal asset checks. No cross-attempt embedding cache was introduced.
+
+Verification: **50 focused offline tests passed**, including **22 new reliability tests** covering transient/permanent errors, transaction phases, rollback masking, ambiguous commits, partial persistence, lease loss, checkpoint changes and one Jina/asset-check pass. The relevant persistence/ingestion/figure run executed **64 tests: 57 passed and seven staging-dependent tests failed before parsing because of Windows temporary-directory access restrictions**. The disposable PostgreSQL fixture failed during `initdb` setup with the same temporary-root restriction; its **13 SQL tests did not execute**. Syntax checks and `git diff --check` passed. No hosted PostgreSQL/pgvector fault injection, provider calls, schema/migration edits, timeout increases, dependency changes, frontend changes, commit, push or deployment occurred. The original historical database failure remains unidentified.
+
+Operator rerun after resolving the local temporary-directory/process restrictions:
+
+```powershell
+.\.venv-new\Scripts\python.exe -m unittest tests.test_database_reliability tests.test_cloud_database tests.test_cloud_checks tests.test_cloud_auth -v
+.\.venv-new\Scripts\python.exe -m unittest tests.test_cloud_persistence tests.test_ingestion_regression tests.test_phase2_database tests.test_figure_images -v
+```
+
+## Private beta implementation and deployment preparation — 2026-11-16
+
+Closed confirmed gaps without redoing Phase 1–3, hybrid retrieval or figure loading: provider Retry-After now preserves the upstream wait for deadline decisions; uncited factual generation fails acceptance and wholly uncited refusals use controlled server text; same-document owner/revision changes remount answer sessions; malformed source-page values cannot become page 1; PDF downloads verify registered size/hash; parser/export logs omit raw errors and filenames; API/worker shutdown closes initialized resources. Explicit production mode disables dotenv credential discovery, requires verified database TLS and deployed HTTPS CORS origins, checks startup configuration and hides public schema routes. Frontend builds validate public Auth settings and reject server secrets.
+
+Prepared API/worker/test Docker targets, build-time offline Docling model provisioning, hardened Compose and Vercel settings, separate production environment templates and exact operator acceptance/startup steps in [DEPLOYMENT.md](DEPLOYMENT.md). The optional 24-case G22/G23 experiment uses the existing Groq adapter, only actually cited evidence, four-way labels and false-acceptance/rejection/latency/token/cost metrics. Human review and live semantic results are pending; no verifier was added to normal queries.
+
+Verification boundaries: the initial full backend run passed **434 tests with one Linux-only skip**, including real Windows parser and disposable PostgreSQL checks. After changes, **38 focused tests** passed; final independent provider/semantic/database tests passed **47**, and six selected production/deadline/refusal/shutdown regressions passed. Frontend **67 tests**, explicit TypeScript checks and production build passed; lint completed with **30 warnings**. Frozen benchmark integrity passed **7 tests** again. A later full backend rerun was blocked by an unreadable installed Torch header; Windows sandbox temp/process limits and a failed automatic approval service also prevent final native/hosted checks. Docker/WSL are unavailable. No fresh hosted Supabase/provider/real-paper result is claimed. The user requested exact operator commands for blocked checks.
+
+Remaining deployment blockers are final clean Linux/Docker acceptance (including real-paper parsing), verified hard host restrictions for both API admission and worker, and current hosted migration/Auth/ownership acceptance. A worker provider has not been selected or created. No production migration, deployment, new dependency, paid service, commit, push, benchmark edit or destructive cleanup occurred. [DEPLOYMENT_IMPLEMENTATION.md](DEPLOYMENT_IMPLEMENTATION.md) distinguishes completed implementation from pending runtime acceptance.
+
 ## Cloud ingestion checkpoint regression - 2026-11-13
 
 Reproduced `ValueError: Persisted chunk parity mismatch` with both reported source PDFs, through offline Docling and then the actual worker with mocked external I/O. The Sensors paper produced 91 chunks, 24 assets and six tables (one with duplicate headers); the mental-health paper produced 74 chunks, 17 assets and no tables. Every mismatch was a character-span JSON list compared to a Python tuple. Document hashes and serialized chunk digests matched. The retry logs showed asset verification of existing checkpoints, not repeated PDF parsing. Initial failures were labeled persistence stage 3; retries misleadingly retained stage 1.
@@ -691,6 +716,19 @@ VITE_API_BASE_URL="http://localhost:8000"
 ## 6. Known Limitations
 - **Jina AI Free Tier Limits**: 100 RPM and 100,000 TPM restrictions enforced by centralized global rate limiter.
 - **Groq Free Tier Rate Limits**: Standard TPM/RPM limits apply per model. Model defaults to `openai/gpt-oss-20b`.
+
+## Product UI and protected operations — 2026-11-17
+
+- Implemented research-focused landing/library/workspace copy, shared account actions and mobile drawer; removed normal diagnostics, provider/ranking labels and frontend Evaluation while preserving backend/offline evaluation. Ask & Answer retains citations/acceptance and unchanged advanced Top-K; mobile Answer/Sources tabs keep evidence readable.
+- Profile is one centered column with existing avatar/email/security/deletion actions. Auth uses single-flight resolution and one same-account 401 replay, ignores obsolete results, and preserves verified UI during routine refresh/temporary outages. `VITE_AUTH_PERSIST_SESSION` controls browser persistence only; hosted JWT/session policies remain unverified.
+- Durable processing uses honest backend stage labels/SSE/status recovery; no invented percentage. Terminal duplicate events and retry preserve the existing document/pipeline. Figure dialogs, forms, tables and account menus gained accessible focus/keyboard/mobile behavior.
+- Admin `/admin` (existing `/admin/usage` alias) integrates existing Groq usage with actual restricted database and optional provider/private bucket observations, bounded safe API events and lease/queue observations. Backend ADMIN authorization protects the new endpoints and legacy system diagnostics. The read-only admin aggregate migration is prepared only; no RLS/table/policy changes or hosted role promotions were applied.
+- Final local validation: 87 frontend tests passed, 64 focused backend tests passed; both TypeScript checks and production build passed. Lint exits 0 with 39 warnings; build retains a 730.16 kB JS chunk warning. The broader backend attempt ran 122 tests: 67 passed and 55 Windows temporary-directory PermissionError setup errors; operator rerun required. Actual fixture browser rendering recorded 60 page/viewport combinations at 360/390/430/768/1440 CSS pixels, no page overflow; citations/menu/logout/recovery/table scrolling and outcome/status flows were exercised.
+- Hosted Auth/Storage/RLS/provider checks, administrator presence and Linux deployment acceptance are unverified. See `UI_IMPLEMENTATION.md` for A–L results/limitations, `ADMIN_ACCESS.md` for secure access/provisioning and `SESSION_CONFIGURATION.md` for the lifetime/settings table. No commit, push, deployment or production migration occurred.
+
+### Local admin operations 404 recovery — 2026-11-17
+
+Confirmed the source router and `/api` registration were correct, but the port-8000 Uvicorn process had started before the operations implementation and had reload disabled. Restarted only that verified API process; both live operations routes now reach authentication (401 without a token) and appear in live OpenAPI. AdminOperations now gives a backend-specific 404 message instead of a missing-paper message. Added exported-app/factory registration and reachability tests plus GET/POST panel-error regression coverage. Admin backend tests: 15 passed; complete frontend: 88 passed; TypeScript/production build and diff checks passed. Authorization, roles, RLS, migrations and workers remain unchanged. See `ADMIN_ROUTING_FIX.md` for exact evidence and restart command.
 
 
 

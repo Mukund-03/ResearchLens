@@ -8,4 +8,13 @@ data
 models
 __pycache__
 *.pyc
-tests
+benchmarks/*
+!benchmarks/semantic_verification
+benchmarks/semantic_verification/*
+!benchmarks/semantic_verification/dataset.json
+scratch
+supabase
+*.md
+**/.env
+**/.env.*
+**/node_modules

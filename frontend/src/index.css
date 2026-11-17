@@ -48,3 +48,21 @@
   background-image: radial-gradient(#EAE8E0 0.75px, transparent 0.75px);
   background-size: 24px 24px;
 }
+
+/* Product primitives share the existing academic palette. */
+.product-card { background: white; border: 1px solid #EAE8E0; border-radius: 16px; }
+.primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; background: #626B45; color: white; border-radius: 9px; font-size: 14px; font-weight: 600; }
+.primary-button:hover { background: #4e5537; }
+.primary-button:disabled { opacity: .5; cursor: not-allowed; }
+.product-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border-radius: 9px; }
+.product-link:hover, .account-item:hover { background: #F5F4EE; }
+.account-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px; width: 100%; border-radius: 8px; font-size: 14px; text-align: left; }
+.navbar-account .account-dropdown { bottom: auto; top: 100%; margin-top: 8px; }
+.session-notice { position: fixed; z-index: 60; bottom: 12px; left: 12px; right: 12px; max-width: 600px; margin: auto; padding: 10px 14px; border-radius: 10px; border: 1px solid #E9DFC0; background: #F7F3E8; font-size: 13px; }
+.session-notice button { text-decoration: underline; font-weight: 600; margin-left: 8px; }
+:focus-visible { outline: 2px solid #626B45; outline-offset: 3px; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+img { max-width: 100%; }
+@media (max-width: 1023px) { button, select, input:not([type=checkbox]), a.primary-button { min-height: 44px; } input, textarea, select { font-size: 16px !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }

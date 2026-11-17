@@ -7,11 +7,20 @@ export interface Account {
   profile: { role: 'USER' | 'ADMIN'; display_name: string | null; avatar_path: string | null; is_active: boolean };
 }
 
+const sessionFlights = new WeakMap<SupabaseClient, { promise: Promise<Session | null>; forced: boolean }>();
+
 export async function loadSession(
   client: SupabaseClient | null,
   options?: { forceRefresh?: boolean },
 ): Promise<Session | null> {
   if (!client) return null;
+  const pending = sessionFlights.get(client);
+  if (pending) {
+    await pending.promise;
+    if (options?.forceRefresh && !pending.forced) return loadSession(client, options);
+    return pending.promise;
+  }
+  const promise = (async () => {
   // getSession waits for the client's automatic PKCE exchange and refreshes persisted tokens.
   const { data, error } = await client.auth.getSession();
   if (error) throw error;
@@ -22,6 +31,10 @@ export async function loadSession(
     return refreshed.data.session;
   }
   return data.session;
+  })();
+  sessionFlights.set(client, { promise, forced: Boolean(options?.forceRefresh) });
+  try { return await promise; }
+  finally { if (sessionFlights.get(client)?.promise === promise) sessionFlights.delete(client); }
 }
 
 export async function verifyAuthRedirect(client: SupabaseClient | null, currentUrl: () => URL): Promise<void> {

@@ -14,11 +14,8 @@ import re
 import time
 from typing import Any, Optional, Sequence
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass
+from src.cloud.settings import load_environment
+load_environment()
 
 from src.models import (
     GeneratedAnswer,
@@ -361,11 +358,7 @@ class GenerationService:
     def is_configured(self) -> bool:
         """Check whether valid API credentials exist, re-reading environment if needed."""
         if not self._explicit_key and not self.api_key and self._client is None:
-            try:
-                from dotenv import load_dotenv
-                load_dotenv()
-            except ImportError:
-                pass
+            load_environment()
             key = (os.environ.get("GROQ_API_KEY") or "").strip()
             if key:
                 self.api_key = key
@@ -377,11 +370,7 @@ class GenerationService:
             return self._client
 
         if not self._explicit_key and not self.api_key:
-            try:
-                from dotenv import load_dotenv
-                load_dotenv()
-            except ImportError:
-                pass
+            load_environment()
             self.api_key = (os.environ.get("GROQ_API_KEY") or "").strip()
 
         if not self.api_key:
@@ -484,9 +473,15 @@ class GenerationService:
                 "cannot answer based on the provided",
             )
             is_refusal = any(phrase in answer_text.lower() for phrase in refusal_phrases)
+            if is_refusal and not valid_citations:
+                # Refusal phrases can appear beside uncited factual assertions.
+                # Deliver only our controlled refusal, never that ungrounded text.
+                answer_text = 'The provided passages from this research paper do not contain sufficient information to answer this question.'
             missing = [part for part in plan.parts if part["status"] in ("no_evidence", "budget_excluded")]
             outcome = ("partial" if valid_citations and (missing or is_refusal)
                        else "insufficient_evidence" if is_refusal else "partial" if missing else "answered")
+            if not valid_citations and outcome != 'insufficient_evidence':
+                raise GenerationValidationError('Groq answer has no evidence citations.', code='uncited_answer')
             # A total refusal makes no measurement claims. Partial answers still
             # have to retain the citations for competing retrieved measurements.
             if outcome != "insufficient_evidence":

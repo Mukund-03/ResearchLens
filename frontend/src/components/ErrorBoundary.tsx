@@ -24,7 +24,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('ErrorBoundary caught rendering error:', error, errorInfo);
+    console.error('A view could not be rendered.');
+    void error; void errorInfo;
   }
 
   public handleReset = () => {
@@ -47,11 +48,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <p className="text-xs text-[#73766F] leading-relaxed">
                 An unexpected rendering issue occurred while displaying this section.
               </p>
-              {this.state.error?.message && (
-                <div className="text-[11px] font-mono text-red-600 bg-red-50 p-2 rounded border border-red-100 text-left overflow-auto max-h-24">
-                  {this.state.error.message}
-                </div>
-              )}
+
             </div>
             <div>
               <button

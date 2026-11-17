@@ -2,12 +2,21 @@ import { isAxiosError } from 'axios';
 
 export function authErrorMessage(error: unknown, fallback = 'Authentication failed. Please try again.'): string {
   if (isAxiosError(error)) {
-    const detail: unknown = error.response?.data?.detail;
-    if (typeof detail === 'string' && detail.length <= 1200) return detail;
-    if (!error.response) return 'ResearchLens could not reach the API. Check that the backend is running.';
+    const status = error.response?.status;
+    if (status === 401) return 'Your session has expired. Please sign in again.';
+    if (status === 403) return 'Your account does not have access to this action.';
+    if (status === 429) return 'Please wait a moment before trying again.';
+    if (!error.response || (status && status >= 500)) return 'We could not verify your account right now. Check your connection and try again.';
     return fallback;
   }
-  return error instanceof Error ? error.message : fallback;
+  const code = (error as { code?: string })?.code;
+  const messages: Record<string, string> = {
+    invalid_credentials: 'The email or password is incorrect.', email_not_confirmed: 'Check your inbox and confirm your email before signing in.',
+    user_already_exists: 'An account already exists for this email. Try signing in.', weak_password: 'Choose a stronger password.',
+    over_request_rate_limit: 'Please wait a moment before trying again.', otp_expired: 'This link has expired. Request a new one.',
+    refresh_token_not_found: 'Your session has expired. Please sign in again.', refresh_token_already_used: 'Your session has expired. Please sign in again.',
+  };
+  return code && messages[code] ? messages[code] : fallback;
 }
 
 /** Provider URL descriptions may contain arbitrary text; show a controlled message. */
@@ -41,7 +50,7 @@ export function redirectNotice(url: URL): RedirectNotice | null {
       kind: 'partial_email_change',
       title: 'First Confirmation Accepted (Step 1 of 2)',
       message:
-        'This confirmation link was accepted, so your registered email has NOT changed yet. Supabase Secure Email Change requires clicking the confirmation link sent to BOTH your new email inbox and your current email inbox before updating your account email.',
+        'This confirmation link was accepted, so your registered email has NOT changed yet. Secure email change requires clicking the confirmation link sent to BOTH your new email inbox and your current email inbox before updating your account email.',
     };
   }
   return {
