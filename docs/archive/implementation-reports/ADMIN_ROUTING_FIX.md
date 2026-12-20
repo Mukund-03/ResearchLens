@@ -1,5 +1,7 @@
 # Admin operations routing fix — 17 November 2026
 
+> Historical document — preserved as a development record. Its implementation and deployment status reflect the date it was written and must not be treated as the current system specification.
+
 **Exact cause:** the local API on port 8000 was running an older in-memory application. Its listener was PID 21172, started 16 November at 22:40:39 from this repository with `python -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000`. Process metadata confirmed `--reload` was absent. The operations router/main registration was saved at 00:22:37 on 17 November, after the server started.
 
 The running OpenAPI document contained all four existing Groq usage endpoints but neither operations endpoint. Both `GET /api/admin/operations` and `POST /api/admin/operations/check` returned 404. A fresh import from `E:\Projects\ReasearchLens\src\api\main.py` included both routes. This establishes a stale process, rather than an authorization or migration problem.

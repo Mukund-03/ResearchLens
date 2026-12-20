@@ -1,5 +1,7 @@
 # ResearchLens ingestion regression - 2026-11-13
 
+> Historical document — preserved as a development record. Its implementation and deployment status reflect the date it was written and must not be treated as the current system specification.
+
 The exact failure was **`ValueError: Persisted chunk parity mismatch`**, raised by `Worker._ingest` at the strict comparison of persisted chunks with chunks reconstructed from the persisted document. Both actual source PDFs reproduce it offline. It is corrected locally and regression-tested; neither live document has been retried or published by this work.
 
 ## Evidence and reproduction

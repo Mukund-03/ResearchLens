@@ -1,6 +1,6 @@
 # Technical Architecture & Design Decisions
 
-This document records significant technical decisions made during the development of ResearchLens. Current runtime decisions use React/FastAPI, Docling, Jina embeddings exclusively, Groq, Supabase PostgreSQL + pgvector, native Auth/RLS and a durable ingestion worker. Earlier local UI/storage milestones below are historical and are explicitly superseded where applicable.
+This document records significant technical decisions made during the development of ResearchLens. Current runtime decisions use React/Vite on Vercel, FastAPI on Render, Docling/PyPDFium2 in an Azure Ubuntu VM Dockerized worker, Jina embeddings (`jina-embeddings-v5-text-small`, 1024 dimensions) with hybrid BM25 + RRF retrieval (Decision 21), Groq (`openai/gpt-oss-20b`), and Supabase PostgreSQL + pgvector, Auth/RLS, and private Storage (Decision 22). Earlier local UI/storage and dense-only milestones below are preserved for historical context and explicitly note where superseded.
 
 ## RAG Guardrails Phase 2 — 2026-11-12
 
@@ -18,16 +18,16 @@ This document records significant technical decisions made during the developmen
 - **TLS/configuration:** Load the real root `.env` without replacing host-supplied values. Supply the official public Supabase CA for hosted verified connections only when no operator CA was supplied. Keep configured TLS modes and explicit roots; never disable verification or use an owner login to fix connectivity. Both restricted logins now work after the operator corrected the API password privately.
 - **Native email scope:** Keep the existing Resend → Supabase SMTP integration and configured ResearchLens sender. Customize existing confirmation/recovery/email-change slots; preserve notification toggles and unsupported passwordless/invitation/MFA flows. No separate Resend API, email backend or custom verification URL is needed.
 - **Parser boundary:** Shared PDF crop code belongs outside API modules. Disable dotenv loading in the secret-filtered parser child so figure fallback cannot reload server credentials. Preserve crop pixels/coordinates and close native PDFium resources.
-- **Acceptance/reporting:** Distinguish schema/provider configuration, local deterministic or mocked tests, real-database read-only checks and completed browser/paper flows. The 263/20 passing tests and build do not complete live migration acceptance. Continue the existing scope through four acceptance/hardening gates in `SUPABASE_STATUS.md`; leave broader Phase 2 research explicitly separate.
+- **Acceptance/reporting:** Distinguish schema/provider configuration, local deterministic or mocked tests, real-database read-only checks and completed browser/paper flows. The 263/20 passing tests and build do not complete live migration acceptance. Continue the existing scope through four acceptance/hardening gates in `../archive/historical-checkpoints/SUPABASE_STATUS.md`; leave broader Phase 2 research explicitly separate.
 
 ## Supabase implementation decisions — 2026-11-09
 
 - **Approved scope:** Start a fresh application dataset. Do not import, back up, convert or delete historical local PDFs/assets/vectors/evaluations/usage. The planning report's earlier legacy-import assumptions are superseded.
 - **Identity and authorization:** Supabase Auth exclusively manages email/credentials, including native verified email changes. Profiles contain application data and USER/ADMIN roles. Operator-controlled ADMIN grants analytics access only; papers remain private to their owner. Shared admin API keys and development fallback authorization are removed.
 - **Database access:** FastAPI uses a non-owner, non-BYPASSRLS restricted role with transaction-local verified identity and scoped write functions; a separate restricted worker role manages durable fenced jobs. All seven application tables have RLS. Privileged Storage/Auth keys stay server-side and their operations require ownership/lifecycle checks.
-- **Retrieval compatibility:** PostgreSQL persists ordered float32-compatible 1024-dimensional Jina vectors and domain provenance. Initial retrieval reloads the owned revision into the existing exact NumPy cosine/section-ranking implementation. No HNSW, algorithm/model change, arbitrary threshold adjustment or legacy cache fallback.
-- **Operations:** One API process and one persistent/recoverable ingestion worker initially; bounded parsing/resources/quotas and retryable deletion. Docker/Compose are preparation only, with model cache/operator secrets still required. Hosting remains undecided and no service was purchased.
-- **Acceptance:** Automated tests verify deterministic boundaries and fixture parity. Live two-user RLS/Storage, delivered Auth/OAuth flows, crash/deletion races, adversarial RAG and Linux operational checks remain required before completion/deployment claims. See `PROGRESS.md` and `SUPABASE_SETUP.md`.
+- **Retrieval compatibility:** PostgreSQL persists ordered float32-compatible 1024-dimensional Jina vectors and domain provenance. Initial retrieval reloads the owned revision into the existing exact NumPy cosine/section-ranking implementation. *(Superseded for default query execution by Decision 21, which wraps dense scoring with request-local BM25 and RRF while preserving exact NumPy cosine calculation.)*
+- **Operations:** One API process and one persistent/recoverable ingestion worker initially; bounded parsing/resources/quotas and retryable deletion. Docker/Compose are preparation only, with model cache/operator secrets still required. Hosting remains undecided and no service was purchased. *(Superseded by Decision 22 for the deployed production topology.)*
+- **Acceptance:** Automated tests verify deterministic boundaries and fixture parity. Live two-user RLS/Storage, delivered Auth/OAuth flows, crash/deletion races, adversarial RAG and Linux operational checks remain required before completion/deployment claims. See `../archive/historical-checkpoints/PROGRESS.md` and `../deployment/SUPABASE_SETUP.md`.
 
 ## Phase 1 guardrail acceptance policy — 2026-11-08
 
@@ -191,6 +191,7 @@ This document records significant technical decisions made during the developmen
   - *Using an LLM to re-rank*: Violates zero-additional-latency and offline test constraints, introducing extra API cost.
 - **Trade-offs**: Uses regex and keyword heuristics for section and query intent detection. If section metadata is missing or unrecognized, the system gracefully falls back to pure raw cosine similarity.
 - **Revisit Conditions**: If cross-lingual research papers or complex non-standard academic formats require learned neural re-rankers (learned rerankers) in future phases.
+- **Current status**: Retained inside the dense branch of `HybridRetriever` (Decision 21); section adjustments apply prior to Reciprocal Rank Fusion and are not re-applied to fused scores.
 
 ---
 
@@ -248,6 +249,7 @@ This document records significant technical decisions made during the developmen
   - *Next.js / SSR*: Unnecessary complexity and server requirements for a local research workbench; Vite SPA provides fast builds and minimal footprint.
 - **Trade-offs**: Local development runs FastAPI on 8000, Vite on 5173 and one independent ingestion worker.
 - **Revisit Conditions**: If server-side rendering or static generation becomes necessary for public paper indexing.
+- **Current status**: Production deployment follows Decision 22 (Vercel frontend, Render API, Supabase backend, Azure Ubuntu VM Docker worker).
 
 ---
 
@@ -325,4 +327,35 @@ This document records significant technical decisions made during the developmen
 - **Immutable compatibility**: New parses record `content_hash_policy=ordered-tables-v2` in the existing runtime fingerprint and hash every table cell. Unmarked revisions retain their original `legacy-v1` document hash material solely for integrity/cache compatibility. Actual table API/persistence payloads remain complete. No stored revision, key, chunk, asset reference or valid vector is upgraded in place. Asset recovery compares content using the stored revision's hash policy.
 - **Diagnostics**: Stage 3 explicitly includes recovery/validation. Worker logs carry controlled exception details and source operation plus job/revision/checkpoint context. Unknown exception bodies are withheld rather than risking PDF text in logs; end-user failures remain controlled.
 - **Validation**: Both real source PDFs reproduce the original exception offline and reach READY in worker simulations with fake Jina vectors after the correction. Full backend/frontend checks and focused table, retry, immutable-checkpoint and privacy regressions pass; hosted READY remains subject to manual verification.
-- **Scope**: No new dependencies, production migration, provider change, retrieval/generation policy change, hybrid retrieval, commit or deployment.
+- **Scope**: No new dependencies, production migration, provider change, retrieval/generation policy change, hybrid retrieval, commit or deployment. *(Note: Hybrid retrieval was subsequently implemented as documented in Decision 21.)*
+
+---
+
+## Decision 21: Hybrid Retrieval Architecture (Dense Jina + Request-Local BM25 + RRF)
+
+- **Status**: Active production implementation. Supersedes dense-only default retrieval in `SemanticRetrievalService` while preserving `SemanticRetriever` as the dense branch.
+- **Decision**: Default `SemanticRetrievalService` (`src/retrieval.py`) to `HybridRetriever` (`src/hybrid_retrieval.py`), fusing full-corpus dense scoring (`SemanticRetriever` with Jina `jina-embeddings-v5-text-small` 1024-dim vectors, NumPy cosine similarity, and section-aware adjustments) with a request-local sparse BM25 branch (`src/bm25.py`) via Reciprocal Rank Fusion (RRF, default `rrf_k=20`).
+- **Implementation details**:
+  - **Candidate caps**: Up to `40` deduplicated dense candidates and up to `40` sparse BM25 candidates (≤`80` union), fused by `(revision_id, chunk_id)` and deduplicated to `top_k` (`1–20`).
+  - **Request-local BM25**: Built in memory per request/multipart batch over validated active `READY` revision chunks (`k1=1.2`, `b=0.75`, positive-smoothed IDF, `max_chunks=5000`), using `technical_nfkc_casefold_v1` tokenization (NFKC, casefold, dash normalization, retaining identifiers like `C++`, `SHA-256`, `DS18B20`, and Greek symbols without stemming or stop-word removal). No persistent sparse index or extra database column is required.
+  - **Graceful fallback**: Operational sparse failures (`BM25OperationalError` or `MemoryError`) degrade deterministically to `dense_fallback` (`diverse_passages(dense_all, top_k)`) and mark `mode="dense_fallback"`, `degraded=True` in diagnostics. Authentication, integrity, dense/provider, and deadline errors fail rather than degrading.
+  - **Synthesis safety gate**: `usable_for_synthesis` (`src/evidence.py`) still requires positive raw cosine similarity and non-quarantined passages; sparse/RRF scores cannot override this gate.
+- **Reason**: Purely dense retrieval can under-rank exact technical identifiers, acronyms, hardware codes, and domain symbols. Request-local BM25 + RRF improves exact lexical recall without introducing an external search engine, stale index synchronization risk, or embedding model changes.
+- **References**:
+  - [src/hybrid_retrieval.py](../../src/hybrid_retrieval.py)
+  - [src/bm25.py](../../src/bm25.py)
+  - [src/retrieval.py](../../src/retrieval.py)
+  - [benchmarks/hybrid_retrieval_baseline/HYBRID_COMPARISON.md](../../benchmarks/hybrid_retrieval_baseline/HYBRID_COMPARISON.md)
+
+---
+
+## Decision 22: Production Deployment Topology (Vercel + Render + Supabase + Azure VM)
+
+- **Status**: Active production deployment topology. Supersedes undecided hosting notes in earlier migration planning and [DEPLOYMENT_IMPLEMENTATION.md](../archive/implementation-reports/DEPLOYMENT_IMPLEMENTATION.md).
+- **Decision**: Deploy ResearchLens across four separated components:
+  1. **Vercel** hosts the static React/Vite SPA (`frontend/`).
+  2. **Render** hosts the FastAPI Docker container (`Dockerfile` `api` target, single Uvicorn worker, `/api/ready` health check).
+  3. **Supabase** provides managed PostgreSQL + `pgvector`, Supabase Auth + RLS, and private Storage buckets (`research-pdfs`, `research-assets`, `profile-avatars`).
+  4. **Azure Ubuntu VM** runs the Dockerized durable ingestion worker (`Dockerfile` `worker` target, `python -m src.cloud.worker`, preloaded offline Docling models in `/models/huggingface`).
+- **Cost & Lifecycle Control**: The Azure Ubuntu VM is started and stopped manually by the operator to control compute costs; its Docker container starts automatically when the VM boots. Queued documents persist safely in PostgreSQL while the worker VM is stopped and are claimed when the VM is running.
+- **Scope Boundary**: Hosted dashboard configurations (e.g., Supabase Auth JWT/session limits, applied remote migration history, Render instance tier, Azure VM SKU, and systemd/Docker restart policies) are managed externally by the operator and are not independently verifiable from repository files alone.

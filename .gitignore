@@ -66,3 +66,9 @@ models/
 # OS-generated files
 .DS_Store
 Thumbs.db
+
+# Local development environments
+.venv-new/
+
+# Local AI coding assistant settings
+.claude/settings.local.json

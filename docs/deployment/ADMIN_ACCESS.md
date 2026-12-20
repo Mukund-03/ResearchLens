@@ -1,6 +1,9 @@
-# ResearchLens administrator access
+# ResearchLens Administrator Access & Authorization
 
-Prepared 17 November 2026. No account was promoted, no hosted migration was applied, and no deployment was performed.
+This guide documents administrator provisioning, runtime role authorization, permission boundaries, and protected operational endpoints.
+
+> [!NOTE]
+> Hosted Supabase profile records and whether [supabase/migrations/20261117090000_researchlens_admin_operations.sql](../../supabase/migrations/20261117090000_researchlens_admin_operations.sql) is applied remotely are **operator-verified** and cannot be established from repository files alone.
 
 ## Open the dashboard
 
@@ -67,11 +70,11 @@ Local tests verified 401 for guests and 403 for regular users on the new operati
 
 ## Aggregate function required for global queue visibility
 
-The existing RLS intentionally gives administrators only their own papers. Accurate global queue counts therefore require the narrowly scoped read-only function prepared in `supabase/migrations/20261117090000_researchlens_admin_operations.sql`.
+The existing RLS intentionally gives administrators only their own papers. Accurate global queue counts therefore require the narrowly scoped read-only function defined in [supabase/migrations/20261117090000_researchlens_admin_operations.sql](../../supabase/migrations/20261117090000_researchlens_admin_operations.sql).
 
 It adds no tables/columns and changes no RLS policies. It uses an empty search path, checks `researchlens_private.is_admin()` internally, and grants execution only to `researchlens_api`. Execution is revoked from public, anon, authenticated and worker roles. It returns counts, lease observations, timestamps, document IDs, stages, attempts and a controlled generic failure category, never filenames, owners, content, vectors, tokens or raw error messages.
 
-Review and test the migration in staging before requesting separate approval to apply it in production. Do not replay all migrations or assume the hosted schema matches local files. Without this function, the dashboard shows queue/worker observations as **Unknown** while the other checks remain usable. It is required for the requested complete operations dashboard, not for granting the existing ADMIN role.
+**Hosted migration status:** Unverified from repository files alone. Confirm in the Supabase operator dashboard whether this migration has already been applied; never replay already-applied migrations. Without this function installed, the dashboard shows queue/worker observations as **Unknown** while the other checks remain usable. It is required for full operations-dashboard queue visibility, not for granting the existing `ADMIN` role.
 
 ## Health and retention limits
 
@@ -102,4 +105,4 @@ foreach ($path in @('admin/operations','system/status','admin/usage/overview','a
 (Invoke-WebRequest "$productApi/api/admin/operations/check" -Method Post -Headers $adminHeaders).StatusCode
 ```
 
-Then verify the dashboard in the browser, USER direct denials, demotion, and A/B/admin document isolation. No live check is claimed by this report.
+Then verify the dashboard in the browser, USER direct denials, demotion, and A/B/admin document isolation.

@@ -1,6 +1,8 @@
 # ResearchLens migration status — 2026-11-10
 
-Phase 2 repository hardening was added on 2026-11-12; see [PHASE2_REPORT.md](PHASE2_REPORT.md). Its migration is prepared only. Disposable local PostgreSQL lifecycle/RLS tests and Windows resource tests do not establish hosted Supabase, delivered OAuth/email or Linux production acceptance. Earlier live results below are historical evidence and were not repeated by this task.
+> Historical document — preserved as a development record. Its implementation and deployment status reflect the date it was written and must not be treated as the current system specification.
+
+Phase 2 repository hardening was added on 2026-11-12; see [PHASE2_REPORT.md](../phase-reports/PHASE2_REPORT.md). Its migration is prepared only. Disposable local PostgreSQL lifecycle/RLS tests and Windows resource tests do not establish hosted Supabase, delivered OAuth/email or Linux production acceptance. Earlier live results below are historical evidence and were not repeated by this task.
 
 The major Supabase application components are implemented. The migration is **not yet accepted end to end or ready for deployment**. Most remaining work is live acceptance and operational hardening, with fixes limited to failures those checks demonstrate. No architectural restart, migration replay, legacy import, new authentication system or replacement of Jina/Groq is needed.
 

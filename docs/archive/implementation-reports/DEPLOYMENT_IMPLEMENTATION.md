@@ -1,5 +1,7 @@
 # Private beta implementation result — 2026-11-16
 
+> Historical document — preserved as a development record. Its implementation and deployment status reflect the date it was written and must not be treated as the current system specification.
+
 Confirmed implementation gaps were fixed; hosted deployment readiness is **conditional on the remaining runtime acceptance below**. Existing Phase 1–3 reports, hybrid implementation and figure measurements were used as evidence, not reimplemented. The original survey was not present in the repository/local project files inspected; the prior reports preserve its guardrail references. Initial Git status was clean. No reset, clean, commit, push, deployment, production migration, benchmark replacement or paid service occurred.
 
 ## Fixed blockers and acceptance gaps

@@ -1,6 +1,6 @@
-# ResearchLens session configuration
+# ResearchLens Session Configuration
 
-Prepared 17 November 2026. Hosted Supabase Auth settings were not inspected. **The actual JWT duration and total session lifetime cannot be established from this repository alone.**
+This document explains Supabase Auth JWT/session behavior, SDK persistence, token refresh, and backend verification. **Code-verified client/API behavior** is distinguished below from **hosted Supabase Auth dashboard settings**, which have not been independently verified from repository files alone.
 
 ## Settings and recommendations
 
@@ -57,8 +57,8 @@ Configure the production site URL and exact `/auth/callback` and `/reset-passwor
 
 Changing persistence requires a new frontend build. Changing hosted JWT/session policies requires provider configuration and validation; it is not controlled by a Vercel `VITE_*` setting.
 
-## Validation and limits
+## Verification scope and limits
 
-Offline tests cover initial resolution, SDK login/PKCE persistence and reopen, expired-token refresh, duplicate auth events, single-flight reads/refreshes, temporary failures, logout, rejected accounts, late-result fencing, identity switching, and one-replay request behavior. Browser fixtures verify protected-route redirects and logout navigation.
+Offline automated tests verify initial session resolution, SDK login/PKCE persistence and reopen, expired-token refresh, duplicate auth events, single-flight reads/refreshes, temporary failures, logout, rejected accounts, late-result fencing, identity switching, and one-replay request behavior. Browser fixtures verify protected-route redirects and logout navigation.
 
-Hosted expiry, refresh reuse, session inactivity/max lifetime, browser restart with a real account, two simultaneously active browser tabs, email delivery and password-change revocation were not executed. Before beta, record the actual provider settings above and smoke-test those behaviors with existing authorized accounts. Do not use the fake transport's token expiry as evidence of hosted configuration.
+Hosted JWT expiry, refresh-token reuse, session inactivity/max lifetime, multi-tab revocation, email delivery, and password-change revocation depend on the operator-configured Supabase Auth dashboard settings and must be verified against the live deployment. Do not use local test-transport token expiries as evidence of hosted configuration.

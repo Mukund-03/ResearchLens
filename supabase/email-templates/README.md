@@ -1,6 +1,6 @@
 # ResearchLens Supabase Auth emails
 
-These HTML bodies customize existing Supabase template slots. They are prepared locally and have not been compared with or saved to the hosted dashboard in this session: browser access was unavailable. Template variables and links follow the [Supabase email template reference](https://supabase.com/docs/guides/auth/auth-email-templates).
+These HTML bodies customize existing Supabase template slots. They are prepared in this repository and **have not been verified against or confirmed saved in the hosted Supabase dashboard** from repository contents alone: browser/dashboard inspection is required to confirm live template state. Template variables and links follow the [Supabase email template reference](https://supabase.com/docs/guides/auth/auth-email-templates).
 
 The sender remains **ResearchLens <no-reply@auth.researchlens.mukundstack.me>** through the user's existing Supabase/Resend SMTP integration. There is no separate Resend API implementation.
 
@@ -27,7 +27,7 @@ The sender remains **ResearchLens <no-reply@auth.researchlens.mukundstack.me>** 
 ## Link and variable contract
 
 - Action buttons and their copyable fallback links use `{{ .ConfirmationURL }}` exactly. Supabase constructs the verification token, action type and allowed `redirect_to`. No application verification endpoint or hand-built token URL is introduced.
-- `{{ .SiteURL }}` is only a general application link. The sending subdomain is not the frontend website. The current Site URL remains `http://localhost:5173`; production links follow the final Site URL when deployment is approved.
+- `{{ .SiteURL }}` is only a general application link. The sending subdomain is not the frontend website. Set the hosted **Site URL** to the deployed frontend origin (for example, the Vercel production URL) and keep exact `/auth/callback` and `/reset-password` redirect URLs allowlisted in Supabase Auth (see [Supabase setup](../../docs/deployment/SUPABASE_SETUP.md)).
 - `{{ .Email }}` is the native account email. `{{ .NewEmail }}` is used only in **Change email address**; `{{ .OldEmail }}` only in **Email address changed**. `{{ .Provider }}` appears only in sign-in method notifications. User metadata is not interpolated.
 - PKCE links require the browser/origin that initiated the request. `localhost` and `127.0.0.1` have separate browser storage. No fixed expiry is promised; the project controls expiry and links are single-use.
 - **Magic link / OTP** remains unchanged because the frontend currently uses email/password and Google OAuth, with no passwordless sign-in UI. Invitation, reauthentication, phone and MFA templates remain the existing Supabase defaults. No additional authentication flow or notification is enabled.

@@ -1,5 +1,7 @@
 # ResearchLens product implementation report
 
+> Historical document — preserved as a development record. Its implementation and deployment status reflect the date it was written and must not be treated as the current system specification.
+
 Prepared 17 November 2026. Product UI, navigation, authentication stability and protected operational visibility are implemented and locally validated. Hosted acceptance remains pending. Nothing was committed, pushed, deployed or applied to a hosted database; existing deployment and ingestion-reliability edits were preserved. The historical vector-persistence failure remains unidentified.
 
 ## A. UI changes
@@ -44,7 +46,7 @@ Health explicitly separates healthy, degraded, unavailable and unknown observati
 
 External observations become Unknown after five minutes. Last observed success/failure/category is retained. Provider checks are explicit, bounded and throttled; no additional provider or global concurrency increase was introduced. Configured models are displayed separately from health. Recent diagnostics contain at most 100 safe events from the API process and reset on restart. Worker-process details remain in worker-host logs; this dashboard does not pretend to aggregate independent process memory.
 
-**Account provisioning, existing administrator presence, permissions and endpoint table:** see [ADMIN_ACCESS.md](ADMIN_ACCESS.md). Existing admin presence is unverified. Provision your own verified account through the existing trusted operator profile-role update; no default credentials or public role-promotion API were created.
+**Account provisioning, existing administrator presence, permissions and endpoint table:** see [ADMIN_ACCESS.md](../../deployment/ADMIN_ACCESS.md). Existing admin presence is unverified. Provision your own verified account through the existing trusted operator profile-role update; no default credentials or public role-promotion API were created.
 
 **Database requirement:** `supabase/migrations/20261117090000_researchlens_admin_operations.sql` is prepared, not applied. Accurate global queue visibility needs this narrowly scoped read-only, ADMIN-gated function because ordinary ADMIN profiles retain owner-only paper RLS. It adds no tables/columns and widens no RLS/private Storage policies. Review/stage it, then obtain separate production approval. Without it, queue/idle-worker observations remain Unknown; other dashboard functionality remains usable. Admin access itself uses the existing role mechanism.
 
@@ -54,7 +56,7 @@ Initial unresolved identity uses a loading state. Routine refresh/account verifi
 
 The only new public session setting is **`VITE_AUTH_PERSIST_SESSION`**, default `true`. `false` uses SDK memory storage and loses login on reload/close. `autoRefreshToken`, PKCE and provider-owned rotation remain. JWT expiration, rotation/reuse policy, inactivity and maximum lifetime are **hosted settings, unverified here**. A one-hour JWT is not a one-hour total session. No misleading frontend timeout variables were added.
 
-See [SESSION_CONFIGURATION.md](SESSION_CONFIGURATION.md) for the full setting/current/recommended/location/environment table, close/reopen/inactivity/logout/security-change behavior and provider limitations. Recommendations are a 3600-second JWT, enabled rotation, provider-supported reuse interval, and conditional 24-hour inactivity/7-day maximum lifetime if supported by the existing plan. No plan upgrade was introduced. Real simultaneous-tab/revocation behavior must be checked against the hosted provider; installed SDK coordination must not be mistaken for acceptance of hosted settings.
+See [SESSION_CONFIGURATION.md](../../deployment/SESSION_CONFIGURATION.md) for the full setting/current/recommended/location/environment table, close/reopen/inactivity/logout/security-change behavior and provider limitations. Recommendations are a 3600-second JWT, enabled rotation, provider-supported reuse interval, and conditional 24-hour inactivity/7-day maximum lifetime if supported by the existing plan. No plan upgrade was introduced. Real simultaneous-tab/revocation behavior must be checked against the hosted provider; installed SDK coordination must not be mistaken for acceptance of hosted settings.
 
 ## G. Document processing experience
 
@@ -66,13 +68,13 @@ SSE retains existing authenticated concurrency/cleanup behavior. Durable status 
 
 Actual browser rendering used the real product components in a **test-only local fixture**, with synthetic session/API data. The fixture is not imported by the production entry and its sentinel values are absent from the production output. These checks establish component layout/interaction, not live provider or hosted Auth acceptance.
 
-Measured **360, 390, 430, 768 and 1440 CSS-pixel widths** (800 CSS-pixel height) across home, login, registration, library, Ask & Answer/workspace, reader, outline, tables, figures, export, profile and admin: **60 combinations**, no measured page-level overflow or out-of-bounds elements. Internal scrolling remains for wide tables/admin tables/tabs. Browser zoom compensation was applied and `innerWidth` measured rather than assumed. See [viewport records](benchmarks/product_validation/viewports.json) and saved screenshots in `benchmarks/product_validation/`.
+Measured **360, 390, 430, 768 and 1440 CSS-pixel widths** (800 CSS-pixel height) across home, login, registration, library, Ask & Answer/workspace, reader, outline, tables, figures, export, profile and admin: **60 combinations**, no measured page-level overflow or out-of-bounds elements. Internal scrolling remains for wide tables/admin tables/tabs. Browser zoom compensation was applied and `innerWidth` measured rather than assumed. See [viewport records](../../../benchmarks/product_validation/viewports.json) and saved screenshots in `benchmarks/product_validation/`.
 
 Observed interactions additionally cover mobile citation-to-source highlighting; USER/ADMIN account entries; keyboard/Escape menu behavior; settings navigation; figure image decoding/dialog fit/focus restoration; partial/insufficient/failed outcomes; durable processing reload and failed-document retry; legacy Evaluation redirects; USER/guest admin redirects; all four usage panels; logout to login; forgotten-password form; expired reset submission disabled; callback without a session; and keyboard horizontal table scrolling. Final failed-answer submission selected Sources; the final answered preview measured 390px width with 390px document scroll width.
 
 Visual inspection of saved mobile screenshots found no clipping/overlap in the sampled views. A physical phone/Safari session, real uploads/provider responses, larger real tables, avatar upload and true hosted multi-tab/refresh/password flows remain operator checks. Do not infer those from synthetic fixtures.
 
-![Local mobile answer preview using synthetic fixture evidence](benchmarks/product_validation/mobile-answer-final.jpg)
+![Local mobile answer preview using synthetic fixture evidence](../../../benchmarks/product_validation/mobile-answer-final.jpg)
 
 ## I. Tests and production build
 
@@ -120,9 +122,9 @@ The temporary browser approval failure was a reviewer token-rate-limit failure, 
 1. Set Vercel's root to `frontend`, build `npm run build`, output `dist`, and production public variables from `frontend/.env.example`. The existing SPA rewrite handles workspace/profile/admin/recovery reloads. Use `APP_ENV=production` at build time and HTTPS deployed API/Auth URLs.
 2. Configure Supabase's exact production site, `/auth/callback`, `/reset-password` and Google callback allowlists. Verify email confirmation/double-confirmation email changes. Privately record actual JWT/rotation/inactivity/max-lifetime settings from the provider.
 3. Use exact frontend origins in backend `FRONTEND_ORIGINS`. Keep API/worker restricted DB roles, verified TLS and all provider/database/service secrets server-side. No secret belongs in `VITE_*`.
-4. Provision your own verified ADMIN using [ADMIN_ACCESS.md](ADMIN_ACCESS.md), then test direct guest/USER denial, ADMIN success and demotion. Review/stage the prepared aggregate function and obtain separate production migration approval.
+4. Provision your own verified ADMIN using [ADMIN_ACCESS.md](../../deployment/ADMIN_ACCESS.md), then test direct guest/USER denial, ADMIN success and demotion. Review/stage the prepared aggregate function and obtain separate production migration approval.
 5. Complete hosted user A/B document/asset/evaluation isolation and actual provider/Storage acceptance; execute the privileged connectivity check intentionally, noting Jina quota use.
-6. Complete parser Linux confinement and host resource/temp limits before allowing uploads. Worker host choice remains open. Use [DEPLOYMENT.md](DEPLOYMENT.md) for exact Docker builds, full test commands, API/worker startup/shutdown, environment configuration and hosted smoke checks. No hosting service was created.
+6. Complete parser Linux confinement and host resource/temp limits before allowing uploads. Worker host choice remains open. Use [DEPLOYMENT.md](../../deployment/DEPLOYMENT.md) for exact Docker builds, full test commands, API/worker startup/shutdown, environment configuration and hosted smoke checks. No hosting service was created.
 
 ## K. Important files changed by the product phase
 
@@ -141,7 +143,7 @@ The temporary browser approval failure was a reviewer token-rate-limit failure, 
 | `frontend/tests/fixtures/product-preview.*`, `product-figure.png`, `benchmarks/product_validation/` | Test-only rendered fixture, actual viewport records/screenshots and validation logs |
 | `frontend/.env.example`, `ADMIN_ACCESS.md`, `SESSION_CONFIGURATION.md`, `UI_IMPLEMENTATION.md`, `DEPLOYMENT.md`, `PROGRESS.md`, `ARCHITECTURE.md` | Public session control, provisioning/session/deployment/report documentation |
 
-The table groups related files; [product-files.txt](benchmarks/product_validation/product-files.txt) lists their exact repository-relative paths, including the removed Evaluation component. Earlier parser/provider/database/deployment changes visible in Git are preserved work from the preceding phase, not new UI changes. No dependencies were added.
+The table groups related files; [product-files.txt](../../../benchmarks/product_validation/product-files.txt) lists their exact repository-relative paths, including the removed Evaluation component. Earlier parser/provider/database/deployment changes visible in Git are preserved work from the preceding phase, not new UI changes. No dependencies were added.
 
 ## L. Remaining work classification
 

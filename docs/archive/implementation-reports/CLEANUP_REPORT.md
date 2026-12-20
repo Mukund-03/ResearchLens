@@ -1,5 +1,7 @@
 # Repository cleanup verification — 2026-11-13
 
+> Historical document — preserved as a development record. Its implementation and deployment status reflect the date it was written and must not be treated as the current system specification.
+
 The earliest Python UI and retired embedding integration have been removed from the active ResearchLens application. Jina `jina-embeddings-v5-text-small` at 1024 dimensions is the sole embedding provider. The frontend source and rebuilt production assets contain no retired runtime/provider names or companion links.
 
 The working tree was clean at the initial inspection. This cleanup leaves all work unstaged and performs no commit, push, deployment, database migration, paid API call or hybrid retrieval implementation.
